@@ -1,0 +1,26 @@
+{
+  "id": "./",
+  "name": "Sakura Dry Cleaners",
+  "short_name": "Sakura",
+  "description": "Premium Dry Cleaning, Steam Ironing, Laundry, Charak, Upholstery & Footwear Care \u2014 Virat Nagar Phase 2, Panipat, Haryana.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FAF9F6",
+  "theme_color": "#0A0A0A",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
