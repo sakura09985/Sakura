@@ -1201,22 +1201,6 @@
         <!-- TAB 1: HOME & CATALOG -->
         <div id="tab-home" class="tab-pane active">
           <div class="container">
-            <!-- Seasonal Celebration Banner (Controlled by Admin) -->
-            <div id="seasonal-festive-bar" class="seasonal-banner" style="display:none;"></div>
-
-            <!-- Live Admin Campaign Strip -->
-            <div id="live-promo-card" class="card card-royal" style="margin-bottom:14px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;">
-              <div style="min-width:0;">
-                <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;">
-                  <span id="promo-badge-text" class="royal-badge"></span>
-                  <span style="font-size:11px;color:var(--muted);font-weight:700;">Panipat Live Offer</span>
-                </div>
-                <div id="promo-headline-text" style="font-size:14px;font-weight:800;color:var(--black);"></div>
-                <div id="promo-subtext-text" style="font-size:12px;color:var(--muted);"></div>
-              </div>
-              <button type="button" id="promo-cta-btn" class="btn btn-royal btn-sm" style="flex-shrink:0;"></button>
-            </div>
-
             <!-- Prominent Instant Pickup & Book Card -->
             <div class="card-dark" style="margin-bottom:16px;">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
@@ -1811,20 +1795,6 @@
       function applySeasonalPreset(preset) {
         var mode = preset || 'none';
         document.body.setAttribute('data-season', mode);
-        var banner = document.getElementById('seasonal-festive-bar');
-        if (!banner) return;
-        if (mode === 'christmas') {
-          banner.style.display = 'flex';
-          banner.innerHTML = '<span>🎄 <strong>Merry Christmas Festive Care</strong> — Special winter &amp; party wear care in Panipat</span><span class="season-pill">Christmas Mode</span>';
-        } else if (mode === 'diwali') {
-          banner.style.display = 'flex';
-          banner.innerHTML = '<span>🪔 <strong>Festive &amp; Ethnic Care</strong> — Sarees, Lehengas, Coats &amp; Curtains</span><span class="season-pill">Festive Mode</span>';
-        } else if (mode === 'monsoon') {
-          banner.style.display = 'flex';
-          banner.innerHTML = '<span>🌧️ <strong>Monsoon Shield</strong> — Moisture-safe care &amp; footwear restoration</span><span class="season-pill">Monsoon Mode</span>';
-        } else {
-          banner.style.display = 'none';
-        }
       }
 
       function generatePresetSeasonLogo(preset) {
@@ -2776,17 +2746,6 @@
         document.getElementById('home-express-pct').textContent = state.settings.expressSurchargePct;
         document.getElementById('cart-express-pct').textContent = state.settings.expressSurchargePct;
 
-        var p = state.promo || DEFAULT_PROMO;
-        var pCard = document.getElementById('live-promo-card');
-        if (pCard) {
-          pCard.style.display = p.active === false ? 'none' : 'flex';
-          document.getElementById('promo-badge-text').textContent = p.badge || 'Festive Care';
-          document.getElementById('promo-headline-text').textContent = p.headline || '';
-          document.getElementById('promo-subtext-text').textContent = p.subtext || '';
-          document.getElementById('promo-cta-btn').textContent = p.ctaText || 'Book Now';
-        }
-        applySeasonalPreset(state.seasonalPreset);
-
         syncDeliveryToggles();
         updateCartBadge();
         renderQuickCategoryGrid();
@@ -3654,15 +3613,13 @@
 
       function buildAdminCloudHtml() {
         var fbUrl = getFirebaseUrl();
-        var pr = state.promo || DEFAULT_PROMO;
-        var rc = state.referralCfg || DEFAULT_REFERRAL_CFG;
         return (
           '<div class="card card-royal" style="margin-bottom:14px;">' +
             '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
-              '<div style="font-size:15px;font-weight:800;">Firebase Realtime Database (Free Spark)</div>' +
+              '<div style="font-size:15px;font-weight:800;">Firebase Realtime Database</div>' +
               '<span class="royal-badge">' + (fbUrl ? 'Connected' : 'Not Connected') + '</span>' +
             '</div>' +
-            '<div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Paste your Firebase Realtime Database URL once so Admin edits, seasonal logos, offers, and orders sync across all phones without editing Firebase manually.</div>' +
+            '<div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Paste your Firebase Realtime Database URL once so Admin changes, seasonal logos, and orders sync across devices.</div>' +
             '<form id="admin-firebase-form">' +
               '<div class="form-group">' +
                 '<label class="form-label">Firebase Database URL</label>' +
@@ -3672,26 +3629,6 @@
                 '<button type="submit" class="btn btn-royal btn-sm">☁️ Save &amp; Push All</button>' +
                 '<button type="button" id="fb-pull-now-btn" class="btn btn-outline btn-sm">🔄 Pull Latest Cloud</button>' +
               '</div>' +
-            '</form>' +
-          '</div>' +
-
-          '<div class="card" style="margin-bottom:14px;">' +
-            '<div style="font-size:15px;font-weight:800;margin-bottom:8px;">Home Banner &amp; Festive Campaign</div>' +
-            '<form id="admin-promo-form">' +
-              '<div class="form-group"><label class="form-label">Badge Label</label><input id="promo-badge-inp" class="form-input" value="' + esc(pr.badge || '') + '" /></div>' +
-              '<div class="form-group"><label class="form-label">Offer / Announcement Headline</label><input id="promo-head-inp" class="form-input" value="' + esc(pr.headline || '') + '" /></div>' +
-              '<div class="form-group"><label class="form-label">Subtext</label><input id="promo-sub-inp" class="form-input" value="' + esc(pr.subtext || '') + '" /></div>' +
-              '<div class="form-group"><label class="form-label">Button Text</label><input id="promo-cta-inp" class="form-input" value="' + esc(pr.ctaText || 'Book Pickup Now') + '" /></div>' +
-              '<div class="form-group"><label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;"><input type="checkbox" id="promo-active-cb"' + (pr.active !== false ? ' checked' : '') + ' /> Show Offer Strip on Customer Home</label></div>' +
-              '<button type="submit" class="btn btn-primary btn-block btn-sm">Save &amp; Sync Offer Strip</button>' +
-            '</form>' +
-          '</div>' +
-
-          '<div class="card">' +
-            '<div style="font-size:15px;font-weight:800;margin-bottom:8px;">Refer &amp; Earn Campaign Label</div>' +
-            '<form id="admin-referral-form">' +
-              '<div class="form-group"><label class="form-label">Reward Offer Text</label><input id="ref-reward-inp" class="form-input" value="' + esc(rc.rewardLabel || '') + '" /></div>' +
-              '<button type="submit" class="btn btn-royal btn-block btn-sm">Save Referral Reward</button>' +
             '</form>' +
           '</div>'
         );
@@ -4319,30 +4256,6 @@
             renderAdminPortal();
             showToast(ok ? 'Firebase connected & synced!' : 'Saved URL—check Firebase Realtime Database rules.');
           });
-          return;
-        }
-
-        if (e.target.id === 'admin-promo-form') {
-          e.preventDefault();
-          state.promo = {
-            active: document.getElementById('promo-active-cb').checked,
-            badge: document.getElementById('promo-badge-inp').value.trim() || 'Festive Care',
-            headline: document.getElementById('promo-head-inp').value.trim(),
-            subtext: document.getElementById('promo-sub-inp').value.trim(),
-            ctaText: document.getElementById('promo-cta-inp').value.trim() || 'Book Pickup Now'
-          };
-          writeJSON(CLOUD_KEYS.PROMO_BANNER, state.promo);
-          pushAllCloudState();
-          showToast('Offer strip saved & synced to cloud!');
-          return;
-        }
-
-        if (e.target.id === 'admin-referral-form') {
-          e.preventDefault();
-          state.referralCfg.rewardLabel = document.getElementById('ref-reward-inp').value.trim() || '₹50 OFF';
-          writeJSON(CLOUD_KEYS.REFERRAL_REWARD, state.referralCfg);
-          pushAllCloudState();
-          showToast('Referral offer saved & synced!');
           return;
         }
 
