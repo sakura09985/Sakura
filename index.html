@@ -9,9 +9,9 @@
   <meta name="apple-mobile-web-app-title" content="Sakura Dry Cleaners" />
   <meta name="description" content="Sakura Dry Cleaners — Premium Dry Cleaning, Steam Ironing, Laundry, Charak, Upholstery & Footwear Care in Virat Nagar Phase 2, Panipat, Haryana." />
   <title>Sakura Dry Cleaners</title>
-  <link id="sakura-favicon" rel="icon" type="image/png" href="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" />
-  <link id="sakura-apple-icon" rel="apple-touch-icon" href="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" />
-  <link id="sakura-manifest" rel="manifest" href="" />
+  <link id="sakura-favicon" rel="icon" type="image/png" href="./icon-192.png" />
+  <link id="sakura-apple-icon" rel="apple-touch-icon" href="./icon-192.png" />
+  <link id="sakura-manifest" rel="manifest" href="./manifest.json" />
 
   <!-- Synchronous Pre-Paint Logo & Dynamic PWA Manifest Bootstrap -->
   <script>
@@ -38,45 +38,44 @@
       }
 
       window.sakuraApplyHeadIcons = function (logoSrc) {
-        var resolved = logoSrc || DEFAULT_LOGO;
+        var isCustom = logoSrc && logoSrc !== DEFAULT_LOGO;
         var fav = document.getElementById('sakura-favicon');
         var apple = document.getElementById('sakura-apple-icon');
-        if (fav) fav.href = resolved;
-        if (apple) apple.href = resolved;
+        if (fav) fav.href = isCustom ? logoSrc : './icon-192.png';
+        if (apple) apple.href = isCustom ? logoSrc : './icon-192.png';
 
+        var manifestLink = document.getElementById('sakura-manifest');
+        if (!manifestLink) return;
+        if (!isCustom) {
+          manifestLink.href = './manifest.json';
+          return;
+        }
         try {
-          var absLogo = toAbsoluteUrl(resolved);
-          var startUrl = './index.html';
-          try {
-            if (window.location.protocol.indexOf('http') === 0) {
-              startUrl = window.location.pathname || './';
-            }
-          } catch (e) {}
-
+          var absLogo = toAbsoluteUrl(logoSrc);
+          var startUrl = './';
           var manifestObj = {
+            id: './',
             name: 'Sakura Dry Cleaners',
             short_name: 'Sakura',
             description: 'Premium Dry Cleaning & Garment Care — Virat Nagar Phase 2, Panipat',
             start_url: startUrl,
+            scope: './',
             display: 'standalone',
             orientation: 'portrait',
             background_color: '#FAF9F6',
             theme_color: '#0A0A0A',
             icons: [
-              { src: absLogo, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+              { src: absLogo, sizes: '192x192', type: 'image/png', purpose: 'any' },
               { src: absLogo, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
             ]
           };
           var jsonStr = JSON.stringify(manifestObj);
-          var manifestLink = document.getElementById('sakura-manifest');
-          if (manifestLink) {
-            if (window.__sakuraManifestBlobUrl) {
-              try { URL.revokeObjectURL(window.__sakuraManifestBlobUrl); } catch (e) {}
-            }
-            var blob = new Blob([jsonStr], { type: 'application/manifest+json' });
-            window.__sakuraManifestBlobUrl = URL.createObjectURL(blob);
-            manifestLink.href = window.__sakuraManifestBlobUrl;
+          if (window.__sakuraManifestBlobUrl) {
+            try { URL.revokeObjectURL(window.__sakuraManifestBlobUrl); } catch (e) {}
           }
+          var blob = new Blob([jsonStr], { type: 'application/manifest+json' });
+          window.__sakuraManifestBlobUrl = URL.createObjectURL(blob);
+          manifestLink.href = window.__sakuraManifestBlobUrl;
         } catch (err) {}
       };
 
@@ -2140,14 +2139,7 @@
       function initSilentPWA() {
         try {
           if ('serviceWorker' in navigator && window.location.protocol.indexOf('http') === 0) {
-            var swCode = [
-              "self.addEventListener('install', function(e) { self.skipWaiting(); });",
-              "self.addEventListener('activate', function(e) { e.waitUntil(self.clients.claim()); });",
-              "self.addEventListener('fetch', function(e) { e.respondWith(fetch(e.request).catch(function() { return new Response('', { status: 200 }); })); });"
-            ].join('\n');
-            var swBlob = new Blob([swCode], { type: 'application/javascript' });
-            var swUrl = URL.createObjectURL(swBlob);
-            navigator.serviceWorker.register(swUrl).catch(function () {});
+            navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function () {});
           }
         } catch (e) {}
       }
