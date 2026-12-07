@@ -9,8 +9,8 @@
   <meta name="apple-mobile-web-app-title" content="Sakura Dry Cleaners" />
   <meta name="description" content="Sakura Dry Cleaners — Dry Cleaning, Steam Ironing, Laundry, Charak, Upholstery & Footwear Care in Virat Nagar Phase 2, Panipat, Haryana." />
   <title>Sakura Dry Cleaners</title>
-  <link id="sakura-favicon" rel="icon" type="image/png" href="./icon-192.png?v=5" />
-  <link id="sakura-apple-icon" rel="apple-touch-icon" href="./icon-192.png?v=5" />
+  <link id="sakura-favicon" rel="icon" type="image/png" href="./icon-192.png?v=6" />
+  <link id="sakura-apple-icon" rel="apple-touch-icon" href="./icon-192.png?v=6" />
   <link id="sakura-manifest" rel="manifest" href="./manifest.json" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
 
@@ -35,7 +35,7 @@
       } catch (e) {}
 
       function toAbsoluteUrl(src) {
-        if (!src) return './icon-192.png?v=5';
+        if (!src) return './icon-192.png?v=6';
         if (src.indexOf('data:') === 0 || src.indexOf('http://') === 0 || src.indexOf('https://') === 0 || src.indexOf('blob:') === 0) {
           return src;
         }
@@ -50,8 +50,8 @@
         var isCustom = logoSrc && logoSrc !== DEFAULT_LOGO;
         var fav = document.getElementById('sakura-favicon');
         var apple = document.getElementById('sakura-apple-icon');
-        if (fav) fav.href = isCustom ? logoSrc : './icon-192.png?v=5';
-        if (apple) apple.href = isCustom ? logoSrc : './icon-192.png?v=5';
+        if (fav) fav.href = isCustom ? logoSrc : './icon-192.png?v=6';
+        if (apple) apple.href = isCustom ? logoSrc : './icon-192.png?v=6';
 
         var manifestLink = document.getElementById('sakura-manifest');
         if (!manifestLink) return;
@@ -66,7 +66,7 @@
             name: 'Sakura Dry Cleaners',
             short_name: 'Sakura',
             description: 'Dry Cleaning, Steam Ironing, Laundry, Charak, Upholstery & Footwear Care — Virat Nagar Phase 2, Panipat',
-            start_url: './?v=5',
+            start_url: './?v=6',
             scope: './',
             display: 'standalone',
             orientation: 'portrait',
@@ -977,7 +977,7 @@
   <div id="splash-screen" role="banner" aria-label="Sakura Dry Cleaners">
     <div class="splash-stage">
       <div class="splash-backlight">
-        <img id="splash-logo-img" data-sakura-logo src="./icon-192.png?v=5" alt="Sakura Dry Cleaners" class="sakura-logo-img" />
+        <img id="splash-logo-img" data-sakura-logo src="./icon-192.png?v=6" alt="Sakura Dry Cleaners" class="sakura-logo-img" />
       </div>
       <div class="splash-brand-title">Sakura Dry Cleaners</div>
     </div>
@@ -996,7 +996,7 @@
     <section id="screen-terms" class="screen">
       <div class="terms-header">
         <div class="terms-header-inner">
-          <img data-sakura-logo src="./icon-192.png?v=5" alt="Sakura Dry Cleaners" class="sakura-logo-img" style="width:42px;height:42px;" />
+          <img data-sakura-logo src="./icon-192.png?v=6" alt="Sakura Dry Cleaners" class="sakura-logo-img" style="width:42px;height:42px;" />
           <div>
             <div style="font-size:17px;font-weight:800;">Sakura Dry Cleaners</div>
             <div style="font-size:12px;color:#93C5FD;font-weight:600;">Service Agreement &amp; Terms of Care</div>
@@ -1042,7 +1042,7 @@
     <section id="screen-login" class="screen">
       <div class="login-hero">
         <div id="login-secret-trigger" class="login-brand-trigger" title="Sakura Dry Cleaners">
-          <img data-sakura-logo src="./icon-192.png?v=5" alt="Sakura Dry Cleaners" class="sakura-logo-img" style="width:94px;height:94px;" />
+          <img data-sakura-logo src="./icon-192.png?v=6" alt="Sakura Dry Cleaners" class="sakura-logo-img" style="width:94px;height:94px;" />
           <h1 style="font-size:24px;font-weight:800;letter-spacing:-0.02em;color:var(--black);">Sakura Dry Cleaners</h1>
         </div>
         <div style="margin-top:6px;">
@@ -1122,13 +1122,13 @@
       <header class="app-topbar">
         <div class="topbar-inner">
           <div class="topbar-brand">
-            <img data-sakura-logo src="./icon-192.png?v=5" alt="Sakura Dry Cleaners" class="sakura-logo-img" style="width:38px;height:38px;flex-shrink:0;" />
+            <img data-sakura-logo src="./icon-192.png?v=6" alt="Sakura Dry Cleaners" class="sakura-logo-img" style="width:38px;height:38px;flex-shrink:0;" />
             <div style="min-width:0;flex:1;">
               <div class="topbar-title">Sakura Dry Cleaners</div>
               <div class="topbar-sub" id="topbar-address-trigger" title="Tap to switch address">📍 <span id="topbar-address-text">Saved Address</span> ▾</div>
             </div>
           </div>
-          <span class="dark-badge" style="flex-shrink:0;">Panipat</span>
+          <button type="button" id="topbar-sync-btn" class="dark-badge" style="flex-shrink:0;cursor:pointer;" title="Tap to sync latest rates">☁️ Live</button>
         </div>
       </header>
 
@@ -1362,7 +1362,7 @@
       <div class="staff-topbar">
         <div style="max-width:720px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;">
           <div style="display:flex;align-items:center;gap:10px;">
-            <img data-sakura-logo src="./icon-192.png?v=5" alt="Sakura Dry Cleaners" class="sakura-logo-img" style="width:36px;height:36px;" />
+            <img data-sakura-logo src="./icon-192.png?v=6" alt="Sakura Dry Cleaners" class="sakura-logo-img" style="width:36px;height:36px;" />
             <div>
               <div style="font-size:15px;font-weight:800;">Sakura Dry Cleaners</div>
               <div id="staff-role-badge" style="font-size:11.5px;color:#93C5FD;font-weight:700;">STAFF PORTAL</div>
@@ -1969,8 +1969,14 @@
         return u;
       }
 
+      var DEFAULT_FIREBASE_URL = 'https://sakura-25c41-default-rtdb.asia-southeast1.firebasedatabase.app';
+
       function getFirebaseBaseUrl() {
-        try { return normalizeFirebaseUrl(localStorage.getItem(KEYS.FIREBASE_URL) || ''); } catch (e) { return ''; }
+        try {
+          var saved = localStorage.getItem(KEYS.FIREBASE_URL);
+          if (saved && saved.trim()) return normalizeFirebaseUrl(saved);
+        } catch (e) {}
+        return DEFAULT_FIREBASE_URL;
       }
 
       function setFirebaseBaseUrl(raw) {
@@ -4050,6 +4056,9 @@
       }
 
       document.getElementById('topbar-address-trigger').addEventListener('click', openAddressBookModal);
+      document.getElementById('topbar-sync-btn').addEventListener('click', function () {
+        pullAllFromCloud(true);
+      });
       document.getElementById('cart-switch-addr-btn').addEventListener('click', openAddressBookModal);
       document.getElementById('open-add-address-btn').addEventListener('click', openAddressBookModal);
 

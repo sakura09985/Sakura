@@ -1,10 +1,10 @@
-const CACHE_NAME = 'sakura-pwa-v4';
+const CACHE_NAME = 'sakura-pwa-v6';
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './icon-192.png?v=4',
-  './icon-512.png?v=4'
+  './icon-192.png?v=6',
+  './icon-512.png?v=6'
 ];
 
 self.addEventListener('install', (event) => {
