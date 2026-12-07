@@ -625,6 +625,22 @@
       cursor: pointer;
     }
 
+    .topbar-weather-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(37, 99, 235, 0.24);
+      color: #DBEAFE;
+      border: 1px solid rgba(147, 197, 253, 0.45);
+      border-radius: 999px;
+      padding: 4px 9px;
+      font-size: 11px;
+      font-weight: 800;
+      white-space: nowrap;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
     .customer-content { padding-bottom: calc(86px + var(--safe-bottom)); }
     .tab-pane { display: none; }
     .tab-pane.active { display: block; animation: tabFadeIn 0.16s ease-out; }
@@ -1139,7 +1155,10 @@
               <div class="topbar-sub" id="topbar-address-trigger" title="Tap to switch address">📍 <span id="topbar-address-text">Saved Address</span> ▾</div>
             </div>
           </div>
-          <button type="button" id="topbar-sync-btn" class="dark-badge" style="flex-shrink:0;cursor:pointer;" title="Tap to sync latest rates">☁️ Live</button>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            <button type="button" id="topbar-weather-pill" class="topbar-weather-pill" title="Weather at pinned location">🌤️ --°</button>
+            <button type="button" id="topbar-sync-btn" class="dark-badge" style="flex-shrink:0;cursor:pointer;" title="Tap to sync latest rates">☁️ Live</button>
+          </div>
         </div>
       </header>
 
@@ -2738,7 +2757,24 @@
         } else {
           box.style.display = 'none';
         }
-        applyThemeMode(state.theme);
+  
+      document.getElementById('topbar-weather-pill').addEventListener('click', function () {
+        var cust = getCurrentCustomer();
+        var addr = getActiveAddress(cust);
+        var lat = (addr && addr.lat != null) ? Number(addr.lat) : Number(state.settings.shopLat || 29.3854421);
+        var lng = (addr && addr.lng != null) ? Number(addr.lng) : Number(state.settings.shopLng || 76.9487159);
+        var coordKey = lat.toFixed(3) + ',' + lng.toFixed(3);
+        var cached = weatherCache[coordKey];
+        if (cached && cached.temp != null) {
+          var info = describeWmoCode(cached.code);
+          showToast(info.icon + ' ' + Math.round(Number(cached.temp)) + '°C • ' + info.label + ' (Saved Pin)');
+        } else {
+          showToast('Updating weather for saved pin...');
+        }
+        updateWeatherForSavedPin(addr);
+      });
+
+      applyThemeMode(state.theme);
         setTimeout(function () {
           initInteractiveMap('login-map-box', state.settings.shopLat, state.settings.shopLng, false, updateLoginPinBanner);
         }, 80);
@@ -2894,6 +2930,84 @@
         if (tabName === 'account') renderAccountTab();
       }
 
+
+      /* =========================================================
+         FREE LOCATION-BASED WEATHER (OPEN-METEO, NO API KEY)
+         Uses saved address pin lat/lng — works even without GPS prompt
+         ========================================================= */
+      var WEATHER_CACHE_KEY = 'sakura_weather_cache_v1';
+      var weatherCache = readJSON(WEATHER_CACHE_KEY, {});
+
+      function describeWmoCode(code) {
+        var c = Number(code);
+        if (c === 0) return { icon: '☀️', label: 'Clear' };
+        if (c === 1 || c === 2) return { icon: '🌤️', label: 'Partly Cloudy' };
+        if (c === 3) return { icon: '☁️', label: 'Cloudy' };
+        if (c === 45 || c === 48) return { icon: '🌫️', label: 'Foggy' };
+        if (c >= 51 && c <= 57) return { icon: '🌦️', label: 'Drizzle' };
+        if (c >= 61 && c <= 67) return { icon: '🌧️', label: 'Rain' };
+        if (c >= 71 && c <= 77) return { icon: '❄️', label: 'Snow' };
+        if (c >= 80 && c <= 82) return { icon: '🌧️', label: 'Showers' };
+        if (c >= 95) return { icon: '⛈️', label: 'Thunderstorm' };
+        return { icon: '🌡️', label: 'Weather' };
+      }
+
+      function renderWeatherPill(data) {
+        var pill = document.getElementById('topbar-weather-pill');
+        if (!pill) return;
+        if (!data || data.temp == null) {
+          pill.textContent = '🌤️ --°';
+          return;
+        }
+        var info = describeWmoCode(data.code);
+        pill.textContent = info.icon + ' ' + Math.round(Number(data.temp)) + '°C';
+        pill.title = info.label + ' (' + Math.round(Number(data.temp)) + '°C) at pinned location';
+      }
+
+      function updateWeatherForSavedPin(addrObj) {
+        var lat = (addrObj && addrObj.lat != null && !isNaN(Number(addrObj.lat)))
+          ? Number(addrObj.lat)
+          : Number(state.settings.shopLat || 29.3854421);
+        var lng = (addrObj && addrObj.lng != null && !isNaN(Number(addrObj.lng)))
+          ? Number(addrObj.lng)
+          : Number(state.settings.shopLng || 76.9487159);
+
+        var coordKey = lat.toFixed(3) + ',' + lng.toFixed(3);
+        var cached = weatherCache[coordKey];
+        if (cached && cached.temp != null) {
+          renderWeatherPill(cached);
+          // Refresh if older than 15 minutes
+          if (Date.now() - Number(cached.fetchedAt || 0) < 900000) {
+            return;
+          }
+        }
+
+        var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + encodeURIComponent(lat) +
+                  '&longitude=' + encodeURIComponent(lng) + '&current_weather=true';
+        try {
+          fetch(url, { cache: 'no-store' })
+            .then(function (res) {
+              if (!res.ok) throw new Error('Weather HTTP ' + res.status);
+              return res.json();
+            })
+            .then(function (json) {
+              var cw = json && json.current_weather;
+              if (!cw || cw.temperature == null) return;
+              var entry = {
+                temp: cw.temperature,
+                code: cw.weathercode,
+                fetchedAt: Date.now()
+              };
+              weatherCache[coordKey] = entry;
+              try {
+                localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify(weatherCache));
+              } catch (e) {}
+              renderWeatherPill(entry);
+            })
+            .catch(function () {});
+        } catch (e) {}
+      }
+
       function refreshCustomerUI() {
         var cust = getCurrentCustomer();
         if (!cust) return;
@@ -2925,6 +3039,7 @@
         updateCloudBadgeUI();
         applyThemeMode(state.theme);
 
+        updateWeatherForSavedPin(addr);
         syncDeliveryToggles();
         updateCartBadge();
         renderQuickCategoryGrid();
