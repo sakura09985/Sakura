@@ -1068,15 +1068,18 @@
 
           <form id="login-form">
             <div class="form-group">
-              <label class="form-label" for="login-name">Title &amp; Full Name *</label>
-              <div style="display:grid;grid-template-columns:112px 1fr;gap:8px;">
+              <label class="form-label" for="login-first-name">Title, First Name &amp; Last Name *</label>
+              <div style="display:grid;grid-template-columns:104px 1fr;gap:8px;">
                 <select class="form-select" id="login-title" required aria-label="Title">
                   <option value="">Select *</option>
                   <option value="Mr.">Mr.</option>
                   <option value="Mrs.">Mrs.</option>
                   <option value="Miss">Miss</option>
                 </select>
-                <input class="form-input" id="login-name" type="text" placeholder="Enter your full name" required />
+                <input class="form-input" id="login-first-name" type="text" placeholder="First Name *" required />
+              </div>
+              <div style="margin-top:8px;">
+                <input class="form-input" id="login-last-name" type="text" placeholder="Last Name (Optional)" />
               </div>
             </div>
 
@@ -2702,7 +2705,11 @@
       function renderLoginScreen() {
         state.loginPinCoords = null;
         var titleEl = document.getElementById('login-title');
+        var firstNameEl = document.getElementById('login-first-name');
+        var lastNameEl = document.getElementById('login-last-name');
         if (titleEl) titleEl.value = '';
+        if (firstNameEl) firstNameEl.value = '';
+        if (lastNameEl) lastNameEl.value = '';
         var st = document.getElementById('login-pin-status');
         st.className = 'pin-status-pill';
         st.textContent = '⚠️ Location pin required: Tap "Locate Me" or tap your house on the map above.';
@@ -2782,7 +2789,8 @@
       document.getElementById('login-form').addEventListener('submit', function (e) {
         e.preventDefault();
         var titleSel = document.getElementById('login-title').value.trim();
-        var rawName = document.getElementById('login-name').value.trim();
+        var rawFirstName = document.getElementById('login-first-name').value.trim();
+        var rawLastName = document.getElementById('login-last-name').value.trim();
         var rawPhone = document.getElementById('login-phone').value.trim();
         var phoneDigits = rawPhone.replace(/\D/g, '');
         var label = document.getElementById('login-addr-label').value;
@@ -2794,12 +2802,19 @@
           document.getElementById('login-title').focus();
           return;
         }
-        if (!rawName || phoneDigits.length < 10 || !addressText) {
-          showToast('Please enter Name, valid 10-digit Mobile Number, and Address.');
+        if (!rawFirstName) {
+          showToast('First Name daalna zaruri hai.');
+          document.getElementById('login-first-name').focus();
           return;
         }
-        var strippedName = rawName.replace(/^(mr\.?|mrs\.?|miss)\s+/i, '').trim();
-        var name = titleSel + ' ' + (strippedName || rawName);
+        if (phoneDigits.length < 10 || !addressText) {
+          showToast('Please enter valid 10-digit Mobile Number and Address.');
+          return;
+        }
+        var cleanFirst = rawFirstName.replace(/^(mr\.?|mrs\.?|miss)\s+/i, '').trim();
+        var cleanLast = rawLastName.trim();
+        var combinedName = (cleanFirst + (cleanLast ? (' ' + cleanLast) : '')).trim();
+        var name = titleSel + ' ' + combinedName;
         if (!state.loginPinCoords || state.loginPinCoords.lat == null) {
           showToast('Location pin is mandatory! Tap "Locate Me" or drop a pin on the map.');
           return;
