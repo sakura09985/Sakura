@@ -584,70 +584,35 @@
       position: sticky;
       top: 0;
       z-index: 100;
-      background: #0A0A0A;
-      color: #FFFFFF;
-      padding: calc(10px + var(--safe-top)) 16px 12px;
-      border-bottom: 2px solid #1D4ED8;
-    }
-
-    .topbar-inner {
-      max-width: 720px;
-      margin: 0 auto;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-
-    .topbar-brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-width: 0;
-      flex: 1;
-    }
-
-    .topbar-title {
-      font-size: 16.5px;
-      font-weight: 800;
-      letter-spacing: -0.01em;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .topbar-sub {
-      font-size: 12px;
-      color: #E4E4E7;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      cursor: pointer;
-    }
-
-    .app-topbar {
+      min-height: 76px;
       overflow: hidden;
       background: linear-gradient(125deg, #090C14 0%, #111827 56%, #1E3A8A 100%);
+      color: #FFFFFF;
+      padding: calc(14px + var(--safe-top)) 16px 14px;
+      border-bottom: 2px solid #1D4ED8;
+      display: flex;
+      align-items: center;
     }
 
+    /* Directional right-side weather glow + fade across toward left */
     .app-topbar::before {
       content: "";
       position: absolute;
       inset: 0;
       z-index: 0;
       pointer-events: none;
-      background: var(--weather-scene, radial-gradient(circle at 82% 28%, rgba(56, 189, 248, 0.24), transparent 58%));
+      background: var(--weather-scene, radial-gradient(ellipse 65% 110% at 96% 50%, rgba(56, 189, 248, 0.34), rgba(29, 78, 216, 0.14) 52%, transparent 82%));
       transition: background 0.45s ease;
     }
 
+    /* Shaded overlay: high highlight on right where weather sits, smoothly fading out toward left brand side */
     .app-topbar::after {
       content: "";
       position: absolute;
       inset: 0;
       z-index: 1;
       pointer-events: none;
-      /* Half-and-half translucent split: left/brand side has soft translucent mist, right temp corner stays solid/crisp */
-      background: linear-gradient(90deg, rgba(10, 12, 18, 0.62) 0%, rgba(10, 12, 18, 0.44) 52%, rgba(10, 12, 18, 0.14) 76%, rgba(10, 12, 18, 0.0) 100%);
+      background: linear-gradient(270deg, rgba(15, 23, 42, 0.12) 0%, rgba(10, 12, 20, 0.42) 38%, rgba(8, 10, 16, 0.84) 76%, rgba(8, 10, 16, 0.95) 100%);
     }
 
     .topbar-fx-layer {
@@ -659,12 +624,9 @@
       transition: opacity 0.4s ease;
     }
 
-    /* Sunny: warm sun glow & rays */
     .app-topbar.wx-sunny .topbar-fx-layer {
       opacity: 1;
-      background:
-        radial-gradient(circle at 80% 24%, rgba(250, 204, 21, 0.36), rgba(245, 158, 11, 0.14) 36%, transparent 65%),
-        radial-gradient(circle at 65% 50%, rgba(254, 240, 138, 0.12), transparent 55%);
+      background: radial-gradient(ellipse 60% 115% at 95% 50%, rgba(250, 204, 21, 0.42), rgba(245, 158, 11, 0.16) 45%, transparent 78%);
       animation: sakuraSunPulse 5.5s ease-in-out infinite alternate;
     }
 
@@ -673,13 +635,11 @@
       100% { transform: scale(1.04); }
     }
 
-    /* Cloudy: soft layered cloud puffs */
     .app-topbar.wx-cloudy .topbar-fx-layer {
       opacity: 1;
       background:
-        radial-gradient(ellipse 46% 36% at 68% 30%, rgba(226, 232, 240, 0.25), transparent 72%),
-        radial-gradient(ellipse 54% 40% at 84% 46%, rgba(148, 163, 184, 0.22), transparent 74%),
-        radial-gradient(ellipse 42% 34% at 48% 24%, rgba(203, 213, 225, 0.16), transparent 70%);
+        radial-gradient(ellipse 52% 85% at 88% 45%, rgba(226, 232, 240, 0.28), transparent 72%),
+        radial-gradient(ellipse 46% 75% at 68% 35%, rgba(148, 163, 184, 0.18), transparent 74%);
       animation: sakuraCloudFloat 9s ease-in-out infinite alternate;
     }
 
@@ -688,13 +648,11 @@
       100% { transform: translateX(10px); }
     }
 
-    /* Foggy: drifting winter fog/mist */
     .app-topbar.wx-fog .topbar-fx-layer {
       opacity: 1;
       background:
-        radial-gradient(ellipse 62% 55% at 20% 55%, rgba(226, 232, 240, 0.26), transparent 72%),
-        radial-gradient(ellipse 54% 48% at 56% 35%, rgba(203, 213, 225, 0.2), transparent 70%),
-        linear-gradient(180deg, rgba(241, 245, 249, 0.1), rgba(226, 232, 240, 0.18));
+        radial-gradient(ellipse 66% 110% at 88% 50%, rgba(226, 232, 240, 0.30), transparent 74%),
+        linear-gradient(270deg, rgba(226, 232, 240, 0.20), rgba(148, 163, 184, 0.08) 65%, transparent 100%);
       animation: sakuraFogDrift 11s ease-in-out infinite alternate;
     }
 
@@ -703,13 +661,12 @@
       100% { transform: translateX(18px) translateY(-2px); }
     }
 
-    /* Rain: angled rain streaks */
     .app-topbar.wx-rain .topbar-fx-layer {
       opacity: 1;
       background-image: repeating-linear-gradient(
         106deg,
-        rgba(147, 197, 253, 0.24) 0px,
-        rgba(147, 197, 253, 0.24) 1.5px,
+        rgba(147, 197, 253, 0.26) 0px,
+        rgba(147, 197, 253, 0.26) 1.5px,
         transparent 1.5px,
         transparent 14px
       );
@@ -721,14 +678,12 @@
       100% { background-position: -24px 36px; }
     }
 
-    /* Snow: gentle snowflakes (supported even though rare in Panipat) */
     .app-topbar.wx-snow .topbar-fx-layer {
       opacity: 1;
       background-image:
-        radial-gradient(circle at 18% 25%, rgba(255, 255, 255, 0.55) 2px, transparent 2.5px),
-        radial-gradient(circle at 46% 65%, rgba(241, 245, 249, 0.5) 2.5px, transparent 3px),
-        radial-gradient(circle at 74% 30%, rgba(255, 255, 255, 0.55) 2px, transparent 2.5px),
-        radial-gradient(circle at 88% 72%, rgba(226, 232, 240, 0.45) 1.8px, transparent 2.3px);
+        radial-gradient(circle at 24% 30%, rgba(255, 255, 255, 0.55) 2px, transparent 2.5px),
+        radial-gradient(circle at 62% 65%, rgba(241, 245, 249, 0.5) 2.5px, transparent 3px),
+        radial-gradient(circle at 86% 35%, rgba(255, 255, 255, 0.55) 2px, transparent 2.5px);
       background-size: 90px 44px;
       animation: sakuraSnowDrift 4.2s linear infinite;
     }
@@ -738,14 +693,13 @@
       100% { background-position: 14px 44px; }
     }
 
-    /* Hail & Hailstorm: crisp ice pellets + storm flash */
     .app-topbar.wx-hail .topbar-fx-layer,
     .app-topbar.wx-hailstorm .topbar-fx-layer {
       opacity: 1;
       background-image:
-        radial-gradient(circle at 24% 30%, rgba(224, 242, 254, 0.72) 2.8px, transparent 3.4px),
-        radial-gradient(circle at 58% 68%, rgba(186, 230, 253, 0.65) 3px, transparent 3.6px),
-        radial-gradient(circle at 82% 38%, rgba(240, 249, 255, 0.75) 2.6px, transparent 3.2px);
+        radial-gradient(circle at 30% 30%, rgba(224, 242, 254, 0.72) 2.8px, transparent 3.4px),
+        radial-gradient(circle at 66% 68%, rgba(186, 230, 253, 0.65) 3px, transparent 3.6px),
+        radial-gradient(circle at 88% 38%, rgba(240, 249, 255, 0.75) 2.6px, transparent 3.2px);
       background-size: 76px 38px;
       animation: sakuraHailBounce 1.35s linear infinite;
     }
@@ -759,15 +713,14 @@
       100% { background-position: -18px 38px; }
     }
 
-    /* High Winds & Windstorm: sweeping wind gusts */
     .app-topbar.wx-wind .topbar-fx-layer,
     .app-topbar.wx-windstorm .topbar-fx-layer {
       opacity: 1;
       background:
         repeating-linear-gradient(
           -8deg,
-          rgba(186, 230, 253, 0.24) 0px,
-          rgba(186, 230, 253, 0.24) 2px,
+          rgba(186, 230, 253, 0.25) 0px,
+          rgba(186, 230, 253, 0.25) 2px,
           transparent 2px,
           transparent 13px
         );
@@ -792,27 +745,63 @@
     .topbar-inner {
       position: relative;
       z-index: 4;
+      width: 100%;
     }
 
-    .topbar-temp-corner {
-      position: relative;
-      z-index: 5;
-      display: inline-flex;
+    .topbar-brand {
+      display: flex;
       align-items: center;
-      justify-content: center;
-      gap: 5px;
-      background: #0A0C12;
-      color: #F8FAFC;
-      border: 1.5px solid rgba(147, 197, 253, 0.55);
-      border-radius: 11px;
-      padding: 6px 11px;
-      font-size: 13.5px;
-      font-weight: 900;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .topbar-title {
+      font-size: 17px;
+      font-weight: 800;
       letter-spacing: -0.01em;
       white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .topbar-sub {
+      font-size: 12px;
+      color: #E4E4E7;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      cursor: pointer;
+    }
+
+    .topbar-wx-right {
+      position: relative;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 2px;
       flex-shrink: 0;
       cursor: pointer;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+      text-align: right;
+    }
+
+    .topbar-wx-main {
+      font-size: 15.5px;
+      font-weight: 900;
+      line-height: 1.15;
+      color: #FFFFFF;
+      letter-spacing: -0.02em;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+    }
+
+    .topbar-wx-meta {
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1.15;
+      color: #E0F2FE;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
     }
 
     .customer-content { padding-bottom: calc(86px + var(--safe-bottom)); }
@@ -1329,7 +1318,10 @@
               <div class="topbar-sub" id="topbar-address-trigger" title="Tap to switch address">📍 <span id="topbar-address-text">Saved Address</span> ▾</div>
             </div>
           </div>
-          <button type="button" id="topbar-weather-pill" class="topbar-temp-corner" title="Weather at pinned location">🌤️ --°</button>
+          <div id="topbar-weather-pill" class="topbar-wx-right" role="button" tabindex="0" title="Weather, Day/Night & Season at pinned location">
+            <span id="topbar-wx-main" class="topbar-wx-main">🌤️ --°</span>
+            <span id="topbar-wx-meta" class="topbar-wx-meta">Loading...</span>
+          </div>
         </div>
         <div id="topbar-weather-fx" class="topbar-fx-layer" aria-hidden="true"></div>
       </header>
@@ -2937,9 +2929,12 @@
         var lng = (addr && addr.lng != null) ? Number(addr.lng) : Number(state.settings.shopLng || 76.9487159);
         var coordKey = lat.toFixed(3) + ',' + lng.toFixed(3);
         var cached = weatherCache[coordKey];
+        var now = new Date();
+        var season = getCurrentSeasonInfo(now);
+        var isDay = resolveIsDaytime(cached && cached.isDay, now);
         if (cached && cached.temp != null) {
-          var wx = classifyWeatherForecast(cached.code, cached.wind);
-          showToast(wx.icon + ' ' + Math.round(Number(cached.temp)) + '°C • ' + wx.label + ' (Saved Pin)');
+          var wx = classifyWeatherForecast(cached.code, cached.wind, isDay);
+          showToast(wx.icon + ' ' + Math.round(Number(cached.temp)) + '°C • ' + wx.label + ' • ' + (isDay ? 'Day' : 'Night') + ' • ' + season.label);
         } else {
           showToast('Updating weather for saved pin...');
         }
@@ -3115,53 +3110,80 @@
         'wx-snow', 'wx-hail', 'wx-hailstorm', 'wx-wind', 'wx-windstorm'
       ];
 
-      function classifyWeatherForecast(code, windKmh) {
+      function getCurrentSeasonInfo(dateObj) {
+        var m = (dateObj || new Date()).getMonth() + 1; // 1..12
+        if (m === 12 || m === 1 || m === 2) return { key: 'winter', label: 'Winter' };
+        if (m >= 3 && m <= 6) return { key: 'summer', label: 'Summer' };
+        if (m >= 7 && m <= 9) return { key: 'monsoon', label: 'Monsoon' };
+        return { key: 'autumn', label: 'Autumn' };
+      }
+
+      function resolveIsDaytime(apiIsDay, dateObj) {
+        if (apiIsDay === 1 || apiIsDay === true) return true;
+        if (apiIsDay === 0 || apiIsDay === false) return false;
+        var hr = (dateObj || new Date()).getHours();
+        return hr >= 6 && hr < 18;
+      }
+
+      function classifyWeatherForecast(code, windKmh, isDay) {
         var c = Number(code);
         var w = Number(windKmh || 0);
+        var day = !!isDay;
 
         if (c === 96 || c === 99) {
-          return { key: 'hailstorm', icon: '⛈️🧊', label: 'Hailstorm', scene: 'linear-gradient(125deg, rgba(30, 41, 59, 0.65), rgba(56, 189, 248, 0.25))' };
+          return { key: 'hailstorm', icon: '⛈️🧊', label: 'Hailstorm', scene: 'radial-gradient(ellipse 68% 115% at 95% 50%, rgba(56, 189, 248, 0.36), rgba(30, 41, 59, 0.25) 60%, transparent 86%)' };
         }
         if (w >= 65 || (c >= 95 && w >= 45)) {
-          return { key: 'windstorm', icon: '🌪️💨', label: 'Windstorm', scene: 'linear-gradient(115deg, rgba(15, 23, 42, 0.6), rgba(125, 211, 252, 0.28))' };
+          return { key: 'windstorm', icon: '🌪️💨', label: 'Windstorm', scene: 'radial-gradient(ellipse 68% 115% at 95% 50%, rgba(125, 211, 252, 0.38), rgba(15, 23, 42, 0.24) 62%, transparent 86%)' };
         }
         if (w >= 38) {
-          return { key: 'wind', icon: '💨', label: 'High Winds', scene: 'radial-gradient(circle at 78% 28%, rgba(186, 230, 253, 0.34), rgba(30, 58, 138, 0.22) 65%, transparent 85%)' };
+          return { key: 'wind', icon: '💨', label: 'High Winds', scene: 'radial-gradient(ellipse 66% 115% at 95% 50%, rgba(186, 230, 253, 0.36), rgba(30, 58, 138, 0.20) 65%, transparent 86%)' };
         }
         if (c === 77 || (c >= 85 && c <= 86)) {
-          return { key: 'hail', icon: '🧊', label: 'Hail', scene: 'radial-gradient(circle at 78% 25%, rgba(186, 230, 253, 0.38), rgba(30, 41, 59, 0.3) 65%, transparent 85%)' };
+          return { key: 'hail', icon: '🧊', label: 'Hail', scene: 'radial-gradient(ellipse 66% 115% at 95% 50%, rgba(186, 230, 253, 0.38), rgba(30, 41, 59, 0.22) 65%, transparent 86%)' };
         }
         if (c >= 71 && c <= 75) {
-          return { key: 'snow', icon: '❄️', label: 'Snow', scene: 'radial-gradient(circle at 78% 24%, rgba(241, 245, 249, 0.34), rgba(59, 130, 246, 0.18) 62%, transparent 85%)' };
+          return { key: 'snow', icon: '❄️', label: 'Snow', scene: 'radial-gradient(ellipse 66% 115% at 95% 50%, rgba(241, 245, 249, 0.36), rgba(59, 130, 246, 0.16) 64%, transparent 86%)' };
         }
         if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c === 95) {
-          return { key: 'rain', icon: c === 95 ? '⛈️' : '🌧️', label: c === 95 ? 'Storm Rain' : 'Rain', scene: 'radial-gradient(circle at 78% 24%, rgba(59, 130, 246, 0.38), rgba(15, 23, 42, 0.32) 65%, transparent 85%)' };
+          return { key: 'rain', icon: c === 95 ? '⛈️' : '🌧️', label: c === 95 ? 'Storm Rain' : 'Rain', scene: 'radial-gradient(ellipse 66% 115% at 95% 50%, rgba(59, 130, 246, 0.40), rgba(15, 23, 42, 0.24) 65%, transparent 86%)' };
         }
         if (c === 45 || c === 48) {
-          return { key: 'fog', icon: '🌫️', label: 'Foggy', scene: 'linear-gradient(115deg, rgba(148, 163, 184, 0.34) 0%, rgba(203, 213, 225, 0.26) 55%, rgba(100, 116, 139, 0.22) 100%)' };
+          return { key: 'fog', icon: '🌫️', label: 'Foggy', scene: 'radial-gradient(ellipse 70% 115% at 92% 50%, rgba(226, 232, 240, 0.34), rgba(148, 163, 184, 0.14) 66%, transparent 88%)' };
         }
         if (c === 0 || c === 1) {
-          return { key: 'sunny', icon: '☀️', label: 'Sunny', scene: 'radial-gradient(circle at 82% 22%, rgba(251, 191, 36, 0.38), rgba(59, 130, 246, 0.16) 56%, transparent 80%)' };
+          if (day) {
+            return { key: 'sunny', icon: '☀️', label: 'Sunny', scene: 'radial-gradient(ellipse 65% 115% at 95% 50%, rgba(251, 191, 36, 0.44), rgba(245, 158, 11, 0.18) 52%, transparent 84%)' };
+          }
+          return { key: 'cloudy', icon: '🌙', label: 'Clear Night', scene: 'radial-gradient(ellipse 65% 115% at 95% 50%, rgba(129, 140, 248, 0.34), rgba(30, 58, 138, 0.18) 58%, transparent 85%)' };
         }
-        return { key: 'cloudy', icon: '☁️', label: 'Cloudy', scene: 'radial-gradient(circle at 76% 24%, rgba(148, 163, 184, 0.34), rgba(30, 58, 138, 0.22) 62%, transparent 84%)' };
+        return { key: 'cloudy', icon: day ? '☁️' : '🌥️', label: 'Cloudy', scene: 'radial-gradient(ellipse 66% 115% at 95% 50%, rgba(148, 163, 184, 0.36), rgba(30, 58, 138, 0.18) 64%, transparent 86%)' };
       }
 
       function renderWeatherPill(data) {
-        var pill = document.getElementById('topbar-weather-pill');
+        var mainEl = document.getElementById('topbar-wx-main');
+        var metaEl = document.getElementById('topbar-wx-meta');
         var header = document.querySelector('#screen-customer .app-topbar');
-        if (!pill) return;
+        if (!mainEl || !metaEl) return;
+
+        var now = new Date();
+        var season = getCurrentSeasonInfo(now);
+        var isDay = resolveIsDaytime(data && data.isDay, now);
+        var todLabel = isDay ? 'Day' : 'Night';
+
         if (header) {
           for (var i = 0; i < ALL_WX_CLASSES.length; i++) header.classList.remove(ALL_WX_CLASSES[i]);
           header.style.removeProperty('--weather-scene');
         }
         if (!data || data.temp == null) {
-          pill.textContent = '🌤️ --°';
+          mainEl.textContent = (isDay ? '🌤️' : '🌙') + ' --°';
+          metaEl.textContent = todLabel + ' • ' + season.label;
           return;
         }
-        var wx = classifyWeatherForecast(data.code, data.wind);
+        var wx = classifyWeatherForecast(data.code, data.wind, isDay);
         var tempRound = Math.round(Number(data.temp));
-        pill.textContent = wx.icon + ' ' + tempRound + '° • ' + wx.label;
-        pill.title = wx.label + ' (' + tempRound + '°C) at pinned location';
+        mainEl.textContent = wx.icon + ' ' + tempRound + '° ' + wx.label;
+        metaEl.textContent = todLabel + ' • ' + season.label;
 
         if (header) {
           header.style.setProperty('--weather-scene', wx.scene);
@@ -3201,6 +3223,7 @@
                 temp: cw.temperature,
                 code: cw.weathercode,
                 wind: cw.windspeed,
+                isDay: cw.is_day,
                 fetchedAt: Date.now()
               };
               weatherCache[coordKey] = entry;
