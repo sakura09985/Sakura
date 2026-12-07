@@ -1999,7 +1999,65 @@
         else el.textContent = '☁️ Cloud Ready';
       }
 
-      function fbRequest(method, subPath, bodyObj, onResult) {
+      var PENDING_QUEUE_KEY = 'sakura_sync_queue_v1';
+      var syncQueue = readJSON(PENDING_QUEUE_KEY, []);
+
+      function saveSyncQueue() {
+        try {
+          localStorage.setItem(PENDING_QUEUE_KEY, JSON.stringify(syncQueue.slice(-100)));
+        } catch (e) {}
+      }
+
+      function enqueueCloudWrite(method, subPath, bodyObj) {
+        if (!subPath) return;
+        // Deduplicate writes to the same subPath so rapid edits keep only the newest payload
+        syncQueue = syncQueue.filter(function (entry) {
+          return !(entry.method === method && entry.subPath === subPath);
+        });
+        syncQueue.push({
+          method: method,
+          subPath: subPath,
+          bodyObj: bodyObj,
+          queuedAt: Date.now()
+        });
+        saveSyncQueue();
+        flushSyncQueue();
+      }
+
+      var isFlushingQueue = false;
+      function flushSyncQueue(onDone) {
+        if (isFlushingQueue) {
+          if (onDone) onDone(true);
+          return;
+        }
+        if (!syncQueue.length) {
+          if (onDone) onDone(true);
+          return;
+        }
+        if (!getFirebaseBaseUrl()) {
+          if (onDone) onDone(false);
+          return;
+        }
+
+        isFlushingQueue = true;
+        var item = syncQueue[0];
+        sendDirectFirebase(item.method, item.subPath, item.bodyObj, function (_, ok) {
+          isFlushingQueue = false;
+          if (ok) {
+            syncQueue.shift();
+            saveSyncQueue();
+            if (syncQueue.length > 0) {
+              flushSyncQueue(onDone);
+            } else if (onDone) {
+              onDone(true);
+            }
+          } else {
+            if (onDone) onDone(false);
+          }
+        });
+      }
+
+      function sendDirectFirebase(method, subPath, bodyObj, onResult) {
         var base = getFirebaseBaseUrl();
         if (!base) {
           if (onResult) onResult(null, false, 'No Firebase URL');
@@ -2028,6 +2086,15 @@
         } catch (e) {
           if (onResult) onResult(null, false, 'Fetch failed');
         }
+      }
+
+      function fbRequest(method, subPath, bodyObj, onResult) {
+        if (method === 'GET') {
+          sendDirectFirebase('GET', subPath, null, onResult);
+          return;
+        }
+        enqueueCloudWrite(method, subPath, bodyObj);
+        if (onResult) onResult(null, true, '');
       }
 
       function pushConfigToCloud(onDone) {
@@ -2154,7 +2221,7 @@
         });
       }
 
-      // Real-time Server-Sent Events (SSE) listener on /sakura.json so Admin edits push within seconds
+      // Real-time Server-Sent Events (SSE) listener on /sakura.json + auto-reconnect + offline retry queue
       var liveEventSource = null;
       function startFirebaseLiveStream() {
         if (liveEventSource) {
@@ -2169,12 +2236,34 @@
             clearTimeout(window.__fbStreamDebounce);
             window.__fbStreamDebounce = setTimeout(function () {
               pullAllFromCloud(false);
-            }, 400);
+            }, 350);
           };
           liveEventSource.addEventListener('put', triggerRefresh);
           liveEventSource.addEventListener('patch', triggerRefresh);
+          liveEventSource.onerror = function () {
+            try { liveEventSource.close(); } catch (err) {}
+            liveEventSource = null;
+            clearTimeout(window.__fbReconnectTimer);
+            window.__fbReconnectTimer = setTimeout(function () {
+              if (document.visibilityState === 'visible') startFirebaseLiveStream();
+            }, 5000);
+          };
         } catch (e) {}
       }
+
+      window.addEventListener('online', function () {
+        flushSyncQueue();
+        pullAllFromCloud(false);
+        startFirebaseLiveStream();
+      });
+
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') {
+          flushSyncQueue();
+          pullAllFromCloud(false);
+          if (!liveEventSource) startFirebaseLiveStream();
+        }
+      });
 
       function rerenderActiveViews() {
         if (document.getElementById('screen-customer') && document.getElementById('screen-customer').classList.contains('active')) {
@@ -4626,8 +4715,11 @@
       startFirebaseLiveStream();
 
       setInterval(function () {
-        if (document.visibilityState === 'visible' && getFirebaseBaseUrl()) {
-          pullAllFromCloud(false);
+        if (getFirebaseBaseUrl()) {
+          flushSyncQueue();
+          if (document.visibilityState === 'visible') {
+            pullAllFromCloud(false);
+          }
         }
       }, 12000);
     })();
