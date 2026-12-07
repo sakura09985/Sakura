@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Sakura Dry Cleaners" />
-  <meta name="description" content="Sakura Dry Cleaners — Premium Dry Cleaning, Steam Ironing, Laundry, Charak, Upholstery & Footwear Care in Virat Nagar Phase 2, Panipat, Haryana." />
+  <meta name="description" content="Sakura Dry Cleaners — Dry Cleaning, Steam Ironing, Laundry, Charak, Upholstery & Footwear Care in Virat Nagar Phase 2, Panipat, Haryana." />
   <title>Sakura Dry Cleaners</title>
   <link id="sakura-favicon" rel="icon" type="image/png" href="./icon-192.png" />
   <link id="sakura-apple-icon" rel="apple-touch-icon" href="./icon-192.png" />
@@ -26,7 +26,7 @@
       window.SAKURA_ACTIVE_LOGO = activeLogo;
 
       function toAbsoluteUrl(src) {
-        if (!src) return DEFAULT_LOGO;
+        if (!src) return './icon-192.png';
         if (src.indexOf('data:') === 0 || src.indexOf('http://') === 0 || src.indexOf('https://') === 0 || src.indexOf('blob:') === 0) {
           return src;
         }
@@ -52,13 +52,12 @@
         }
         try {
           var absLogo = toAbsoluteUrl(logoSrc);
-          var startUrl = './';
           var manifestObj = {
             id: './',
             name: 'Sakura Dry Cleaners',
             short_name: 'Sakura',
-            description: 'Premium Dry Cleaning & Garment Care — Virat Nagar Phase 2, Panipat',
-            start_url: startUrl,
+            description: 'Dry Cleaning, Steam Ironing, Laundry, Charak, Upholstery & Footwear Care — Virat Nagar Phase 2, Panipat',
+            start_url: './',
             scope: './',
             display: 'standalone',
             orientation: 'portrait',
@@ -85,19 +84,20 @@
 
   <style>
     :root {
-      /* 70% Pearl White / 20% Black / 10% Royal Blue */
+      /* 70% Pearl White / 20% Venta Black / 10% Royal Blue */
       --pearl: #FAF9F6;
       --white: #FFFFFF;
       --surface: #F3F2EE;
-      --surface-alt: #ECEAE4;
+      --surface-alt: #EAE8E1;
       --black: #0A0A0A;
-      --black-soft: #18181B;
+      --black-soft: #16181F;
       --muted: #52525B;
       --border: #E4E2DC;
       --royal: #1D4ED8;
       --royal-deep: #1E3A8A;
-      --royal-soft: rgba(29, 78, 216, 0.09);
-      --royal-border: rgba(29, 78, 216, 0.35);
+      --royal-bright: #2563EB;
+      --royal-soft: rgba(29, 78, 216, 0.085);
+      --royal-border: rgba(29, 78, 216, 0.32);
       --green: #16A34A;
       --red: #DC2626;
       --radius-lg: 18px;
@@ -128,7 +128,7 @@
       overflow-x: hidden;
     }
 
-    /* Hide any third-party hosting preview floating badges (e.g. Netlify Drop badge) */
+    /* Hide any third-party hosting preview floating badges */
     iframe[src*="netlify"],
     a[href*="netlify.com"],
     [id*="netlify"],
@@ -141,7 +141,7 @@
       height: 0 !important;
     }
 
-    /* CRITICAL: Preserve original pink Cherry Blossom colors and proportions with ZERO filters, distortion, or decorations */
+    /* Preserve original pink Cherry Blossom colors and proportions with ZERO filters/distortion */
     .sakura-logo-img {
       object-fit: contain !important;
       filter: none !important;
@@ -155,7 +155,7 @@
     }
 
     /* =========================================================
-       ZERO-FLASH 1.5s SPLASH SCREEN
+       1. ZERO-FLASH 1.5s SPLASH SCREEN (ONLY LOGO + BRAND NAME)
        ========================================================= */
     #splash-screen {
       position: fixed;
@@ -221,42 +221,19 @@
     }
 
     @keyframes sakuraSplashReveal {
-      0% {
-        opacity: 0;
-        transform: scale(0.94);
-      }
-      100% {
-        opacity: 1;
-        transform: scale(1);
-      }
+      0% { opacity: 0; transform: scale(0.94); }
+      100% { opacity: 1; transform: scale(1); }
     }
 
     @keyframes sakuraBacklightPulse {
-      0% {
-        opacity: 0;
-        transform: scale(0.7);
-      }
-      60% {
-        opacity: 1;
-        transform: scale(1.06);
-      }
-      100% {
-        opacity: 0.85;
-        transform: scale(1);
-      }
+      0% { opacity: 0; transform: scale(0.7); }
+      60% { opacity: 1; transform: scale(1.06); }
+      100% { opacity: 0.85; transform: scale(1); }
     }
 
     @keyframes sakuraTextUnblur {
-      0% {
-        opacity: 0;
-        filter: blur(10px);
-        transform: translateY(6px);
-      }
-      100% {
-        opacity: 1;
-        filter: blur(0px);
-        transform: translateY(0);
-      }
+      0% { opacity: 0; filter: blur(10px); transform: translateY(6px); }
+      100% { opacity: 1; filter: blur(0px); transform: translateY(0); }
     }
 
     /* All other screens hidden until splash finishes */
@@ -285,7 +262,7 @@
     }
 
     /* =========================================================
-       BUTTONS, INPUTS, CARDS & BADGES (70% Pearl White / 20% Black / 10% Royal Blue)
+       BUTTONS, INPUTS, CARDS, BADGES & LIVELY UI POLISH
        ========================================================= */
     .btn {
       display: inline-flex;
@@ -298,19 +275,24 @@
       padding: 13px 18px;
       border: 1.5px solid transparent;
       cursor: pointer;
-      transition: transform 0.12s ease, opacity 0.15s ease, background-color 0.15s ease;
+      transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease, background-color 0.15s ease, border-color 0.15s ease;
       text-decoration: none;
       user-select: none;
     }
 
+    .btn:hover {
+      box-shadow: 0 4px 14px rgba(10, 10, 10, 0.08);
+    }
+
     .btn:active {
-      transform: scale(0.98);
+      transform: scale(0.975);
     }
 
     .btn:disabled {
       opacity: 0.42;
       cursor: not-allowed;
       transform: none;
+      box-shadow: none;
     }
 
     .btn-primary {
@@ -320,9 +302,10 @@
     }
 
     .btn-royal {
-      background: var(--royal);
+      background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
       color: var(--white);
-      border-color: var(--royal);
+      border-color: var(--royal-deep);
+      box-shadow: 0 4px 14px rgba(29, 78, 216, 0.22);
     }
 
     .btn-outline {
@@ -338,9 +321,10 @@
     }
 
     .btn-whatsapp {
-      background: var(--royal);
+      background: linear-gradient(135deg, #2563EB 0%, #1E3A8A 100%);
       color: var(--white);
       border: 1.5px solid var(--royal-deep);
+      box-shadow: 0 4px 16px rgba(29, 78, 216, 0.25);
     }
 
     .btn-danger {
@@ -365,16 +349,17 @@
       border-radius: var(--radius-lg);
       padding: 16px;
       box-shadow: var(--shadow-sm);
+      transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
     }
 
     .card-royal {
       background: var(--white);
       border: 1.5px solid var(--royal-border);
-      box-shadow: 0 4px 18px rgba(29, 78, 216, 0.08);
+      box-shadow: 0 6px 20px rgba(29, 78, 216, 0.08);
     }
 
     .card-dark {
-      background: var(--black);
+      background: linear-gradient(160deg, #0A0A0A 0%, #111827 100%);
       color: var(--white);
       border: 1.5px solid var(--royal);
       border-radius: var(--radius-lg);
@@ -583,6 +568,12 @@
 
     .tab-pane.active {
       display: block;
+      animation: tabFadeIn 0.18s ease-out;
+    }
+
+    @keyframes tabFadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
     }
 
     .bottom-nav {
@@ -619,6 +610,7 @@
       font-weight: 700;
       border-radius: 10px;
       cursor: pointer;
+      transition: background-color 0.14s ease, color 0.14s ease;
     }
 
     .nav-btn.active {
@@ -671,6 +663,7 @@
       font-weight: 700;
       cursor: pointer;
       text-align: center;
+      transition: background-color 0.14s ease, color 0.14s ease;
     }
 
     .delivery-opt.active {
@@ -702,12 +695,42 @@
       flex-direction: column;
       align-items: center;
       gap: 4px;
-      transition: border-color 0.15s ease, background-color 0.15s ease;
+      transition: transform 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .quick-cat-btn:hover {
+      border-color: var(--royal);
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(29, 78, 216, 0.08);
+    }
+
+    .quick-cat-btn:active {
+      transform: scale(0.97);
     }
 
     .quick-cat-btn.active {
       border-color: var(--royal);
       background: var(--royal-soft);
+    }
+
+    .cat-icon-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--royal-soft);
+      border: 1px solid var(--royal-border);
+      font-size: 18px;
+      line-height: 1;
+      margin-bottom: 2px;
+      transition: background-color 0.15s ease;
+    }
+
+    .quick-cat-btn.active .cat-icon-pill {
+      background: var(--royal);
+      border-color: var(--royal-deep);
     }
 
     .filter-chips-bar {
@@ -732,6 +755,7 @@
       background: var(--white);
       color: var(--black);
       cursor: pointer;
+      transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
     }
 
     .chip.active {
@@ -771,6 +795,11 @@
       gap: 12px;
       padding: 12px 14px;
       border-bottom: 1px solid var(--border);
+      transition: background-color 0.14s ease;
+    }
+
+    .item-row:hover {
+      background: #FCFBF8;
     }
 
     .item-row:last-child {
@@ -856,11 +885,17 @@
       font-weight: 800;
       cursor: pointer;
       flex-shrink: 0;
+      transition: background-color 0.14s ease, color 0.14s ease, transform 0.12s ease;
+    }
+
+    .add-btn:hover {
+      background: var(--royal-soft);
     }
 
     .add-btn:active {
       background: var(--royal);
       color: var(--white);
+      transform: scale(0.96);
     }
 
     /* =========================================================
@@ -950,6 +985,11 @@
       gap: 6px;
       overflow-x: auto;
       margin-bottom: 14px;
+      scrollbar-width: none;
+    }
+
+    .staff-tabs::-webkit-scrollbar {
+      display: none;
     }
 
     .status-pill {
@@ -960,6 +1000,32 @@
       font-weight: 800;
       background: var(--royal);
       color: var(--white);
+    }
+
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .stat-box {
+      background: var(--white);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px;
+    }
+
+    .stat-num {
+      font-size: 18px;
+      font-weight: 900;
+      color: var(--royal-deep);
+    }
+
+    .stat-lbl {
+      font-size: 11.5px;
+      color: var(--muted);
+      font-weight: 700;
     }
 
     .toast {
@@ -982,58 +1048,6 @@
       text-align: center;
     }
 
-    .cat-icon-pill {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 34px;
-      height: 34px;
-      border-radius: 10px;
-      background: var(--royal-soft);
-      border: 1px solid var(--royal-border);
-      font-size: 18px;
-      line-height: 1;
-      margin-bottom: 2px;
-    }
-
-    .quick-cat-btn:hover {
-      border-color: var(--royal);
-      transform: translateY(-1px);
-    }
-
-    .quick-cat-btn.active .cat-icon-pill {
-      background: var(--royal);
-      border-color: var(--royal-deep);
-    }
-
-    .item-row:hover {
-      background: #FCFBF8;
-    }
-
-    .seasonal-banner {
-      display: none;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 10px 14px;
-      margin-bottom: 12px;
-      border-radius: 14px;
-      background: var(--black);
-      color: var(--white);
-      border: 1.5px solid var(--royal);
-      font-size: 12.5px;
-      font-weight: 700;
-    }
-
-    .season-pill {
-      background: var(--royal);
-      color: var(--white);
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 10.5px;
-      white-space: nowrap;
-    }
-
     .toast.show {
       opacity: 1;
       transform: translateX(-50%) translateY(0);
@@ -1048,7 +1062,7 @@
   <div id="splash-screen" role="banner" aria-label="Sakura Dry Cleaners">
     <div class="splash-stage">
       <div class="splash-backlight">
-        <img id="splash-logo-img" data-sakura-logo src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Sakura Dry Cleaners" class="sakura-logo-img" />
+        <img id="splash-logo-img" data-sakura-logo src="./icon-192.png" alt="Sakura Dry Cleaners" class="sakura-logo-img" />
       </div>
       <div class="splash-brand-title">Sakura Dry Cleaners</div>
     </div>
@@ -1073,7 +1087,7 @@
     <section id="screen-terms" class="screen">
       <div class="terms-header">
         <div class="terms-header-inner">
-          <img data-sakura-logo src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Sakura Dry Cleaners" class="sakura-logo-img" style="width:42px;height:42px;" />
+          <img data-sakura-logo src="./icon-192.png" alt="Sakura Dry Cleaners" class="sakura-logo-img" style="width:42px;height:42px;" />
           <div>
             <div style="font-size:17px;font-weight:800;">Sakura Dry Cleaners</div>
             <div style="font-size:12px;color:#93C5FD;font-weight:600;">Service Agreement &amp; Terms of Care</div>
@@ -1122,7 +1136,7 @@
       <div class="login-hero">
         <!-- Hidden Trigger 1: 5 consecutive taps on Logo or Title -->
         <div id="login-secret-trigger" class="login-brand-trigger" title="Sakura Dry Cleaners">
-          <img data-sakura-logo src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Sakura Dry Cleaners" class="sakura-logo-img" style="width:94px;height:94px;" />
+          <img data-sakura-logo src="./icon-192.png" alt="Sakura Dry Cleaners" class="sakura-logo-img" style="width:94px;height:94px;" />
           <h1 style="font-size:24px;font-weight:800;letter-spacing:-0.02em;color:var(--black);">Sakura Dry Cleaners</h1>
         </div>
         <div style="margin-top:6px;">
@@ -1187,7 +1201,7 @@
       <header class="app-topbar">
         <div class="topbar-inner">
           <div class="topbar-brand">
-            <img data-sakura-logo src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Sakura Dry Cleaners" class="sakura-logo-img" style="width:38px;height:38px;flex-shrink:0;" />
+            <img data-sakura-logo src="./icon-192.png" alt="Sakura Dry Cleaners" class="sakura-logo-img" style="width:38px;height:38px;flex-shrink:0;" />
             <div style="min-width:0;flex:1;">
               <div class="topbar-title">Sakura Dry Cleaners</div>
               <div class="topbar-sub" id="topbar-address-trigger" title="Tap to switch address">📍 <span id="topbar-address-text">Saved Address</span> ▾</div>
@@ -1205,7 +1219,7 @@
             <div class="card-dark" style="margin-bottom:16px;">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
                 <span class="royal-badge" style="background:rgba(29,78,216,0.28);color:#93C5FD;border-color:#2563EB;">⚡ 1-Tap Doorstep Service</span>
-                <span style="font-size:11.5px;color:#D4D4D8;">Panipat Pickup</span>
+                <span id="cloud-live-indicator" style="font-size:11px;color:#93C5FD;font-weight:700;">Local Ready</span>
               </div>
               <div style="font-size:19px;font-weight:800;margin-bottom:4px;">Instant Pickup &amp; Book</div>
               <div style="font-size:12.5px;color:#D4D4D8;margin-bottom:12px;">
@@ -1310,7 +1324,7 @@
           </div>
         </div>
 
-        <!-- TAB 4: ACCOUNT, ADDRESS BOOK, REFER & EARN, SUPPORT, LOGOUT (NO INSTALL BUTTON) -->
+        <!-- TAB 4: ACCOUNT, ADDRESS BOOK, REFER & EARN, SUPPORT, LOGOUT -->
         <div id="tab-account" class="tab-pane">
           <div class="container" style="display:flex;flex-direction:column;gap:14px;">
             <!-- Profile Card -->
@@ -1347,6 +1361,7 @@
                 <canvas id="referral-qr-canvas" width="180" height="180" style="width:180px;height:180px;image-rendering:pixelated;"></canvas>
                 <div style="margin-top:10px;font-size:11.5px;color:var(--muted);font-weight:700;">YOUR REFERRAL CODE</div>
                 <div id="referral-code-display" style="font-size:18px;font-weight:900;letter-spacing:0.06em;color:var(--royal-deep);margin-top:2px;">SAKURA-0000</div>
+                <div id="referral-stats-text" style="font-size:11.5px;color:var(--muted);font-weight:600;margin-top:4px;"></div>
               </div>
 
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
@@ -1409,7 +1424,7 @@
       <div class="staff-topbar">
         <div style="max-width:720px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;">
           <div style="display:flex;align-items:center;gap:10px;">
-            <img data-sakura-logo src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Sakura Dry Cleaners" class="sakura-logo-img" style="width:36px;height:36px;" />
+            <img data-sakura-logo src="./icon-192.png" alt="Sakura Dry Cleaners" class="sakura-logo-img" style="width:36px;height:36px;" />
             <div>
               <div style="font-size:15px;font-weight:800;">Sakura Dry Cleaners</div>
               <div id="staff-role-badge" style="font-size:11.5px;color:#93C5FD;font-weight:700;">STAFF PORTAL</div>
@@ -1532,7 +1547,7 @@
       'use strict';
 
       /* =========================================================
-         AUTO-CLEAN ANY HOSTING PREVIEW FLOATING BADGES (e.g. NETLIFY)
+         AUTO-CLEAN ANY HOSTING PREVIEW FLOATING BADGES
          ========================================================= */
       function purgeHostingBadges() {
         try {
@@ -1549,7 +1564,7 @@
       } catch (e) {}
 
       /* =========================================================
-         STORAGE KEYS & DEFAULT DATA (14 CATEGORIES, 94 ITEMS)
+         STORAGE KEYS, DEFAULT DATA & FIREBASE SYNC ENGINE
          ========================================================= */
       var KEYS = {
         TERMS: 'sakura_terms_accepted',
@@ -1562,7 +1577,10 @@
         PINS: 'sakura_pins_v1',
         STAFF_ROLE: 'sakura_staff_role_v1',
         LOGO: 'sakura_custom_logo',
-        PENDING_REF: 'sakura_pending_ref_v1'
+        PENDING_REF: 'sakura_pending_ref_v1',
+        FIREBASE_URL: 'sakura_firebase_db_url_v1',
+        SEASONAL_PRESET: 'sakura_seasonal_preset_v1',
+        REFERRALS: 'sakura_referrals_v1'
       };
 
       var DEFAULT_SETTINGS = {
@@ -1581,273 +1599,6 @@
         employee: '111111',
         rider: '222222'
       };
-
-      /* =========================================================
-         FIREBASE REALTIME DATABASE CLOUD SYNC (FREE SPARK TIER)
-         ========================================================= */
-      var CLOUD_KEYS = {
-        FIREBASE_URL: 'sakura_firebase_db_url_v1',
-        PROMO_BANNER: 'sakura_promo_banner_v1',
-        SEASONAL_PRESET: 'sakura_seasonal_preset_v1',
-        REFERRAL_REWARD: 'sakura_referral_reward_v1',
-        ORDER_ASSIGNMENTS: 'sakura_order_assignments_v1'
-      };
-
-      var DEFAULT_PROMO = {
-        active: true,
-        badge: '🎄 Festive Care',
-        headline: 'Festive & Winter Garment Care in Panipat',
-        subtext: 'Doorstep pickup • Express available • Refer & earn rewards',
-        ctaText: 'Book Pickup Now'
-      };
-
-      var DEFAULT_REFERRAL_CFG = {
-        enabled: true,
-        rewardLabel: '₹50 OFF on Next Order',
-        referrerNote: 'Share your SAKURA code & earn rewards on every friend’s first order.'
-      };
-
-      function normalizeFirebaseBaseUrl(url) {
-        var u = String(url || '').trim().replace(/\/+$/, '');
-        if (!u) return '';
-        if (u.indexOf('http://') !== 0 && u.indexOf('https://') !== 0) {
-          u = 'https://' + u;
-        }
-        return u;
-      }
-
-      function getFirebaseUrl() {
-        try {
-          return normalizeFirebaseBaseUrl(localStorage.getItem(CLOUD_KEYS.FIREBASE_URL) || '');
-        } catch (e) {
-          return '';
-        }
-      }
-
-      function setFirebaseUrl(url) {
-        var clean = normalizeFirebaseBaseUrl(url);
-        try {
-          if (clean) {
-            localStorage.setItem(CLOUD_KEYS.FIREBASE_URL, clean);
-          } else {
-            localStorage.removeItem(CLOUD_KEYS.FIREBASE_URL);
-          }
-        } catch (e) {}
-        return clean;
-      }
-
-      function cloudGet(path, callback) {
-        var base = getFirebaseUrl();
-        if (!base) return;
-        var endpoint = base + '/sakura/' + path + '.json';
-        try {
-          fetch(endpoint, { method: 'GET', cache: 'no-store' })
-            .then(function (res) { return res.ok ? res.json() : null; })
-            .then(function (data) { callback(data); })
-            .catch(function () {});
-        } catch (e) {}
-      }
-
-      function cloudPut(path, payload, onDone) {
-        var base = getFirebaseUrl();
-        if (!base) {
-          if (onDone) onDone(false);
-          return;
-        }
-        var endpoint = base + '/sakura/' + path + '.json';
-        try {
-          fetch(endpoint, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          })
-            .then(function (res) {
-              if (onDone) onDone(res.ok);
-            })
-            .catch(function () {
-              if (onDone) onDone(false);
-            });
-        } catch (e) {
-          if (onDone) onDone(false);
-        }
-      }
-
-      function pushAllCloudState(onComplete) {
-        var base = getFirebaseUrl();
-        if (!base) {
-          if (onComplete) onComplete(false);
-          return;
-        }
-        var bundle = {
-          catalog: state.catalog,
-          settings: state.settings,
-          pins: state.pins,
-          logo: window.SAKURA_ACTIVE_LOGO || '',
-          seasonalPreset: state.seasonalPreset || 'none',
-          promo: state.promo || DEFAULT_PROMO,
-          referralCfg: state.referralCfg || DEFAULT_REFERRAL_CFG,
-          orders: state.orders || [],
-          customers: state.customers || {},
-          updatedAt: new Date().toISOString()
-        };
-        cloudPut('storefront', bundle, function (ok) {
-          if (onComplete) onComplete(ok);
-        });
-      }
-
-      function applyCloudBundle(data) {
-        if (!data || typeof data !== 'object') return;
-        var changed = false;
-
-        if (Array.isArray(data.catalog) && data.catalog.length > 0) {
-          state.catalog = data.catalog;
-          writeJSON(KEYS.CATALOG, state.catalog);
-          pushAllCloudState();
-          changed = true;
-        }
-        if (data.settings && typeof data.settings === 'object') {
-          state.settings = Object.assign({}, DEFAULT_SETTINGS, data.settings);
-          writeJSON(KEYS.SETTINGS, state.settings);
-          pushAllCloudState();
-          changed = true;
-        }
-        if (data.pins && typeof data.pins === 'object') {
-          state.pins = Object.assign({}, DEFAULT_PINS, data.pins);
-          writeJSON(KEYS.PINS, state.pins);
-          pushAllCloudState();
-          changed = true;
-        }
-        if (typeof data.seasonalPreset === 'string') {
-          state.seasonalPreset = data.seasonalPreset;
-          try { localStorage.setItem(CLOUD_KEYS.SEASONAL_PRESET, state.seasonalPreset); } catch (e) {}
-          applySeasonalPreset(state.seasonalPreset);
-        }
-        if (data.promo && typeof data.promo === 'object') {
-          state.promo = Object.assign({}, DEFAULT_PROMO, data.promo);
-          writeJSON(CLOUD_KEYS.PROMO_BANNER, state.promo);
-          changed = true;
-        }
-        if (data.referralCfg && typeof data.referralCfg === 'object') {
-          state.referralCfg = Object.assign({}, DEFAULT_REFERRAL_CFG, data.referralCfg);
-          writeJSON(CLOUD_KEYS.REFERRAL_REWARD, state.referralCfg);
-          changed = true;
-        }
-        if (Array.isArray(data.orders)) {
-          // Merge remote orders with any local orders not yet uploaded
-          var byId = {};
-          for (var i = 0; i < data.orders.length; i++) {
-            if (data.orders[i] && data.orders[i].orderId) {
-              byId[data.orders[i].orderId] = data.orders[i];
-            }
-          }
-          for (var j = 0; j < state.orders.length; j++) {
-            var loc = state.orders[j];
-            if (loc && loc.orderId && !byId[loc.orderId]) {
-              byId[loc.orderId] = loc;
-            }
-          }
-          state.orders = Object.keys(byId).map(function (k) { return byId[k]; }).sort(function (a, b) {
-            return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
-          });
-          writeJSON(KEYS.ORDERS, state.orders);
-          changed = true;
-        }
-        if (data.customers && typeof data.customers === 'object') {
-          state.customers = Object.assign({}, data.customers, state.customers);
-          writeJSON(KEYS.CUSTOMERS, state.customers);
-        }
-        if (typeof data.logo === 'string' && data.logo.trim()) {
-          if (data.logo !== window.SAKURA_ACTIVE_LOGO) {
-            syncAllLogos(data.logo, true);
-          }
-        }
-
-        if (changed) {
-          if (document.getElementById('screen-customer') && document.getElementById('screen-customer').classList.contains('active')) {
-            refreshCustomerUI();
-            if (document.getElementById('tab-cart').classList.contains('active')) renderCart();
-            if (document.getElementById('tab-orders').classList.contains('active')) renderCustomerOrders();
-            if (document.getElementById('tab-account').classList.contains('active')) renderAccountTab();
-          }
-          if (document.getElementById('screen-staff') && document.getElementById('screen-staff').classList.contains('active')) {
-            if (state.staffRole === 'admin') renderAdminPortal();
-            if (state.staffRole === 'employee') renderEmployeePortal();
-            if (state.staffRole === 'rider') renderRiderPortal();
-          }
-        }
-      }
-
-      function syncFromFirebaseNow(showFeedback) {
-        if (!getFirebaseUrl()) {
-          if (showFeedback) showToast('Enter Firebase Database URL first.');
-          return;
-        }
-        cloudGet('storefront', function (data) {
-          if (data) {
-            applyCloudBundle(data);
-            if (showFeedback) showToast('Synced with Firebase Cloud!');
-          } else if (showFeedback) {
-            showToast('Connected to Firebase (no remote snapshot yet).');
-          }
-        });
-      }
-
-      function applySeasonalPreset(preset) {
-        var mode = preset || 'none';
-        document.body.setAttribute('data-season', mode);
-      }
-
-      function generatePresetSeasonLogo(preset) {
-        var baseSrc = window.SAKURA_DEFAULT_LOGO;
-        var canvas = document.createElement('canvas');
-        canvas.width = 256;
-        canvas.height = 256;
-        var ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#0A0E1A';
-        ctx.fillRect(0, 0, 256, 256);
-
-        var img = new Image();
-        img.onload = function () {
-          ctx.drawImage(img, 36, 44, 184, 176);
-          if (preset === 'christmas') {
-            // Festive red & gold santa cap / holly accent on top-right
-            ctx.fillStyle = '#DC2626';
-            ctx.beginPath();
-            ctx.moveTo(138, 44);
-            ctx.lineTo(206, 20);
-            ctx.lineTo(188, 72);
-            ctx.closePath();
-            ctx.fill();
-            ctx.fillStyle = '#FFFFFF';
-            ctx.beginPath();
-            ctx.arc(208, 20, 10, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillRect(132, 42, 62, 11);
-          } else if (preset === 'diwali') {
-            // Warm golden diya flame badge at top-right
-            ctx.fillStyle = '#F59E0B';
-            ctx.beginPath();
-            ctx.arc(198, 42, 16, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#FEF08A';
-            ctx.beginPath();
-            ctx.arc(198, 36, 7, 0, Math.PI * 2);
-            ctx.fill();
-          } else if (preset === 'monsoon') {
-            // Royal blue raindrop badge at top-right
-            ctx.fillStyle = '#3B82F6';
-            ctx.beginPath();
-            ctx.arc(198, 42, 14, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          var dataUrl = canvas.toDataURL('image/png');
-          syncAllLogos(dataUrl);
-              pushAllCloudState();
-          pushAllCloudState();
-          showToast('Seasonal icon & logo applied everywhere!');
-        };
-        img.src = baseSrc;
-      }
 
       var CATEGORY_ICONS = {
         cat_1: '👔',
@@ -2067,9 +1818,6 @@
         ];
       }
 
-      /* =========================================================
-         STATE HELPERS
-         ========================================================= */
       function readJSON(key, fallback) {
         try {
           var raw = localStorage.getItem(key);
@@ -2092,6 +1840,7 @@
         pins: Object.assign({}, DEFAULT_PINS, readJSON(KEYS.PINS, {})),
         catalog: readJSON(KEYS.CATALOG, null) || buildDefaultCatalog(),
         customers: readJSON(KEYS.CUSTOMERS, {}),
+        referrals: readJSON(KEYS.REFERRALS, {}),
         activePhone: localStorage.getItem(KEYS.ACTIVE_PHONE) || '',
         cart: readJSON(KEYS.CART, {}),
         orders: readJSON(KEYS.ORDERS, []),
@@ -2105,14 +1854,303 @@
         pinRole: 'admin',
         pinBuffer: '',
         adminTab: 'orders',
-        seasonalPreset: (function () { try { return localStorage.getItem(CLOUD_KEYS.SEASONAL_PRESET) || 'none'; } catch (e) { return 'none'; } })(),
-        promo: Object.assign({}, DEFAULT_PROMO, readJSON(CLOUD_KEYS.PROMO_BANNER, {})),
-        referralCfg: Object.assign({}, DEFAULT_REFERRAL_CFG, readJSON(CLOUD_KEYS.REFERRAL_REWARD, {}))
+        seasonalPreset: (function () { try { return localStorage.getItem(KEYS.SEASONAL_PRESET) || 'none'; } catch (e) { return 'none'; } })(),
+        cloudConnected: false
       };
 
       if (!readJSON(KEYS.CATALOG, null)) {
         writeJSON(KEYS.CATALOG, state.catalog);
-          pushAllCloudState();
+      }
+
+      /* =========================================================
+         DIVIDED FIREBASE CLOUD SYNC (LOW BANDWIDTH, CLEAN NODES)
+         - /sakura/config.json     -> catalog, settings, pins, seasonalPreset
+         - /sakura/logo.json       -> custom logo data URL (updated only on logo change)
+         - /sakura/orders/{id}.json-> individual order node (no full-array overwrite)
+         - /sakura/customers/{ph}  -> customer profile & addresses
+         - /sakura/referrals/{cd}  -> referral counts & referred phones
+         ========================================================= */
+      function normalizeFirebaseUrl(raw) {
+        var u = String(raw || '').trim().replace(/\/+$/, '');
+        if (!u) return '';
+        if (u.indexOf('http://') !== 0 && u.indexOf('https://') !== 0) {
+          u = 'https://' + u;
+        }
+        return u;
+      }
+
+      function getFirebaseBaseUrl() {
+        try {
+          return normalizeFirebaseUrl(localStorage.getItem(KEYS.FIREBASE_URL) || '');
+        } catch (e) {
+          return '';
+        }
+      }
+
+      function setFirebaseBaseUrl(raw) {
+        var clean = normalizeFirebaseUrl(raw);
+        try {
+          if (clean) localStorage.setItem(KEYS.FIREBASE_URL, clean);
+          else localStorage.removeItem(KEYS.FIREBASE_URL);
+        } catch (e) {}
+        updateCloudBadgeUI();
+        return clean;
+      }
+
+      function updateCloudBadgeUI() {
+        var el = document.getElementById('cloud-live-indicator');
+        if (!el) return;
+        var hasUrl = !!getFirebaseBaseUrl();
+        if (!hasUrl) {
+          el.textContent = 'Local Mode';
+        } else if (state.cloudConnected) {
+          el.textContent = '☁️ Live Synced';
+        } else {
+          el.textContent = '☁️ Cloud Ready';
+        }
+      }
+
+      function fbRequest(method, subPath, bodyObj, onResult) {
+        var base = getFirebaseBaseUrl();
+        if (!base) {
+          if (onResult) onResult(null, false);
+          return;
+        }
+        var url = base + '/sakura/' + subPath + '.json';
+        var opts = { method: method, cache: 'no-store' };
+        if (bodyObj !== undefined && bodyObj !== null) {
+          opts.headers = { 'Content-Type': 'application/json' };
+          opts.body = JSON.stringify(bodyObj);
+        }
+        try {
+          fetch(url, opts)
+            .then(function (res) {
+              if (!res.ok) throw new Error('HTTP ' + res.status);
+              return res.json();
+            })
+            .then(function (data) {
+              state.cloudConnected = true;
+              updateCloudBadgeUI();
+              if (onResult) onResult(data, true);
+            })
+            .catch(function () {
+              if (onResult) onResult(null, false);
+            });
+        } catch (e) {
+          if (onResult) onResult(null, false);
+        }
+      }
+
+      function pushConfigToCloud(onDone) {
+        if (!getFirebaseBaseUrl()) {
+          if (onDone) onDone(false);
+          return;
+        }
+        fbRequest('PUT', 'config', {
+          catalog: state.catalog,
+          settings: state.settings,
+          pins: state.pins,
+          seasonalPreset: state.seasonalPreset || 'none',
+          updatedAt: new Date().toISOString()
+        }, function (_, ok) {
+          if (onDone) onDone(ok);
+        });
+      }
+
+      function pushLogoToCloud(logoSrc, onDone) {
+        if (!getFirebaseBaseUrl()) {
+          if (onDone) onDone(false);
+          return;
+        }
+        fbRequest('PUT', 'logo', {
+          src: logoSrc || '',
+          updatedAt: new Date().toISOString()
+        }, function (_, ok) {
+          if (onDone) onDone(ok);
+        });
+      }
+
+      function pushOrderToCloud(orderObj, onDone) {
+        if (!orderObj || !orderObj.orderId || !getFirebaseBaseUrl()) {
+          if (onDone) onDone(false);
+          return;
+        }
+        fbRequest('PUT', 'orders/' + encodeURIComponent(orderObj.orderId), orderObj, function (_, ok) {
+          if (onDone) onDone(ok);
+        });
+      }
+
+      function pushCustomerToCloud(custObj) {
+        if (!custObj || !custObj.phone || !getFirebaseBaseUrl()) return;
+        fbRequest('PUT', 'customers/' + encodeURIComponent(custObj.phone), custObj);
+      }
+
+      function pushReferralToCloud(code, refEntry) {
+        if (!code || !getFirebaseBaseUrl()) return;
+        fbRequest('PUT', 'referrals/' + encodeURIComponent(code), refEntry);
+      }
+
+      function pushAllToCloud(onDone) {
+        if (!getFirebaseBaseUrl()) {
+          if (onDone) onDone(false);
+          return;
+        }
+        pushConfigToCloud(function (okCfg) {
+          pushLogoToCloud(window.SAKURA_ACTIVE_LOGO && window.SAKURA_ACTIVE_LOGO !== window.SAKURA_DEFAULT_LOGO ? window.SAKURA_ACTIVE_LOGO : '', function (okLogo) {
+            // Push latest orders (capped to 50 recent to stay fast & free-tier friendly)
+            var recent = (state.orders || []).slice(0, 50);
+            var ordersMap = {};
+            for (var i = 0; i < recent.length; i++) {
+              if (recent[i] && recent[i].orderId) ordersMap[recent[i].orderId] = recent[i];
+            }
+            if (Object.keys(ordersMap).length) {
+              fbRequest('PATCH', 'orders', ordersMap);
+            }
+            if (onDone) onDone(okCfg || okLogo);
+          });
+        });
+      }
+
+      function pullAllFromCloud(showFeedback, onComplete) {
+        if (!getFirebaseBaseUrl()) {
+          if (showFeedback) showToast('Enter Firebase Database URL first.');
+          if (onComplete) onComplete(false);
+          return;
+        }
+        var uiChanged = false;
+
+        fbRequest('GET', 'config', null, function (cfg, ok) {
+          if (ok && cfg && typeof cfg === 'object') {
+            if (Array.isArray(cfg.catalog) && cfg.catalog.length > 0) {
+              state.catalog = cfg.catalog;
+              writeJSON(KEYS.CATALOG, state.catalog);
+              uiChanged = true;
+            }
+            if (cfg.settings && typeof cfg.settings === 'object') {
+              state.settings = Object.assign({}, DEFAULT_SETTINGS, cfg.settings);
+              writeJSON(KEYS.SETTINGS, state.settings);
+              uiChanged = true;
+            }
+            if (cfg.pins && typeof cfg.pins === 'object') {
+              state.pins = Object.assign({}, DEFAULT_PINS, cfg.pins);
+              writeJSON(KEYS.PINS, state.pins);
+            }
+            if (typeof cfg.seasonalPreset === 'string') {
+              state.seasonalPreset = cfg.seasonalPreset;
+              try { localStorage.setItem(KEYS.SEASONAL_PRESET, state.seasonalPreset); } catch (e) {}
+              document.body.setAttribute('data-season', state.seasonalPreset);
+            }
+          }
+
+          fbRequest('GET', 'logo', null, function (logoDoc) {
+            if (logoDoc && typeof logoDoc.src === 'string' && logoDoc.src.trim()) {
+              if (logoDoc.src !== window.SAKURA_ACTIVE_LOGO) {
+                syncAllLogos(logoDoc.src, true);
+                uiChanged = true;
+              }
+            }
+          });
+
+          fbRequest('GET', 'orders', null, function (ordersMap) {
+            if (ordersMap && typeof ordersMap === 'object') {
+              var mergedById = {};
+              var keys = Object.keys(ordersMap);
+              for (var i = 0; i < keys.length; i++) {
+                var o = ordersMap[keys[i]];
+                if (o && o.orderId) mergedById[o.orderId] = o;
+              }
+              for (var j = 0; j < state.orders.length; j++) {
+                var loc = state.orders[j];
+                if (loc && loc.orderId && !mergedById[loc.orderId]) {
+                  mergedById[loc.orderId] = loc;
+                }
+              }
+              state.orders = Object.keys(mergedById).map(function (k) { return mergedById[k]; }).sort(function (a, b) {
+                return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+              });
+              writeJSON(KEYS.ORDERS, state.orders);
+              uiChanged = true;
+            }
+
+            fbRequest('GET', 'referrals', null, function (refMap) {
+              if (refMap && typeof refMap === 'object') {
+                state.referrals = Object.assign({}, refMap, state.referrals);
+                writeJSON(KEYS.REFERRALS, state.referrals);
+              }
+
+              if (uiChanged) rerenderActiveViews();
+              if (showFeedback) showToast('Synced latest data from Firebase!');
+              if (onComplete) onComplete(ok);
+            });
+          });
+        });
+      }
+
+      function rerenderActiveViews() {
+        if (document.getElementById('screen-customer') && document.getElementById('screen-customer').classList.contains('active')) {
+          refreshCustomerUI();
+          if (document.getElementById('tab-cart').classList.contains('active')) renderCart();
+          if (document.getElementById('tab-orders').classList.contains('active')) renderCustomerOrders();
+          if (document.getElementById('tab-account').classList.contains('active')) renderAccountTab();
+        }
+        if (document.getElementById('screen-staff') && document.getElementById('screen-staff').classList.contains('active')) {
+          if (state.staffRole === 'admin') renderAdminPortal();
+          if (state.staffRole === 'employee') renderEmployeePortal();
+          if (state.staffRole === 'rider') renderRiderPortal();
+        }
+      }
+
+      /* =========================================================
+         SEASONAL ICON PRESET GENERATOR (LOGO ONLY, ZERO EXTRA TEXT)
+         ========================================================= */
+      function generatePresetSeasonLogo(preset) {
+        var baseSrc = window.SAKURA_DEFAULT_LOGO;
+        var canvas = document.createElement('canvas');
+        canvas.width = 256;
+        canvas.height = 256;
+        var ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#0A0E1A';
+        ctx.fillRect(0, 0, 256, 256);
+
+        var img = new Image();
+        img.onload = function () {
+          ctx.drawImage(img, 36, 44, 184, 176);
+          if (preset === 'christmas') {
+            ctx.fillStyle = '#DC2626';
+            ctx.beginPath();
+            ctx.moveTo(138, 44);
+            ctx.lineTo(206, 20);
+            ctx.lineTo(188, 72);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.beginPath();
+            ctx.arc(208, 20, 10, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillRect(132, 42, 62, 11);
+          } else if (preset === 'diwali') {
+            ctx.fillStyle = '#F59E0B';
+            ctx.beginPath();
+            ctx.arc(198, 42, 16, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#FEF08A';
+            ctx.beginPath();
+            ctx.arc(198, 36, 7, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (preset === 'monsoon') {
+            ctx.fillStyle = '#3B82F6';
+            ctx.beginPath();
+            ctx.arc(198, 42, 14, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          var dataUrl = canvas.toDataURL('image/png');
+          syncAllLogos(dataUrl, false);
+          pushLogoToCloud(dataUrl);
+          pushConfigToCloud();
+          if (state.staffRole === 'admin') renderAdminPortal();
+          showToast('Seasonal logo updated & synced!');
+        };
+        img.src = baseSrc;
       }
 
       /* =========================================================
@@ -2658,6 +2696,19 @@
         }
       });
 
+      function recordReferralSignup(refCode, newPhone) {
+        if (!refCode || !newPhone) return;
+        var entry = state.referrals[refCode] || { code: refCode, count: 0, invitedPhones: [] };
+        entry.invitedPhones = entry.invitedPhones || [];
+        if (entry.invitedPhones.indexOf(newPhone) === -1) {
+          entry.invitedPhones.push(newPhone);
+          entry.count = entry.invitedPhones.length;
+        }
+        state.referrals[refCode] = entry;
+        writeJSON(KEYS.REFERRALS, state.referrals);
+        pushReferralToCloud(refCode, entry);
+      }
+
       document.getElementById('login-form').addEventListener('submit', function (e) {
         e.preventDefault();
         var name = document.getElementById('login-name').value.trim();
@@ -2689,20 +2740,27 @@
           if (!existing.referralCode) existing.referralCode = generateReferralCode(phoneDigits);
           if (refUsed && !existing.referredBy && refUsed !== existing.referralCode) {
             existing.referredBy = refUsed;
+            recordReferralSignup(refUsed, phoneDigits);
           }
         } else {
           var myCode = generateReferralCode(phoneDigits);
+          var validRef = (refUsed && refUsed !== myCode) ? refUsed : '';
           state.customers[phoneDigits] = {
             name: name,
             phone: phoneDigits,
             addresses: [newAddrObj],
             activeAddressId: addrId,
             referralCode: myCode,
-            referredBy: (refUsed && refUsed !== myCode) ? refUsed : ''
+            referredBy: validRef,
+            createdAt: new Date().toISOString()
           };
+          if (validRef) {
+            recordReferralSignup(validRef, phoneDigits);
+          }
         }
 
         writeJSON(KEYS.CUSTOMERS, state.customers);
+        pushCustomerToCloud(state.customers[phoneDigits]);
         state.activePhone = phoneDigits;
         localStorage.setItem(KEYS.ACTIVE_PHONE, phoneDigits);
         localStorage.removeItem(KEYS.PENDING_REF);
@@ -2745,6 +2803,7 @@
         document.getElementById('instant-addr-preview').textContent = addrSummary;
         document.getElementById('home-express-pct').textContent = state.settings.expressSurchargePct;
         document.getElementById('cart-express-pct').textContent = state.settings.expressSurchargePct;
+        updateCloudBadgeUI();
 
         syncDeliveryToggles();
         updateCartBadge();
@@ -3101,7 +3160,7 @@
 
         state.orders.unshift(orderObj);
         writeJSON(KEYS.ORDERS, state.orders);
-        pushAllCloudState();
+        pushOrderToCloud(orderObj);
 
         if (!isInstantPickup) {
           state.cart = {};
@@ -3235,6 +3294,9 @@
 
         var code = cust.referralCode || generateReferralCode(cust.phone);
         document.getElementById('referral-code-display').textContent = code;
+        var refStat = state.referrals && state.referrals[code] ? Number(state.referrals[code].count || 0) : 0;
+        document.getElementById('referral-stats-text').textContent = refStat > 0 ? ('Invited ' + refStat + ' user(s) with this code') : '';
+
         var shareUrl = getReferralShareUrl(code);
         QRGenerator.renderToCanvas(document.getElementById('referral-qr-canvas'), shareUrl);
       }
@@ -3319,14 +3381,21 @@
         var body = document.getElementById('staff-portal-body');
         var statuses = ['Pickup Requested', 'Picked Up', 'In Processing', 'Ready for Delivery', 'Delivered'];
 
+        var headerBar =
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">' +
+            '<div>' +
+              '<div style="font-size:16px;font-weight:800;">Processing Queue (Employee)</div>' +
+              '<div style="font-size:12px;color:var(--muted);">Customer phone, address &amp; map links hidden.</div>' +
+            '</div>' +
+            '<button type="button" class="btn btn-subtle btn-sm" data-staff-pull-cloud="1">🔄 Sync</button>' +
+          '</div>';
+
         if (!state.orders.length) {
-          body.innerHTML = '<div class="card" style="text-align:center;padding:28px;">No customer orders in queue yet.</div>';
+          body.innerHTML = headerBar + '<div class="card" style="text-align:center;padding:28px;">No customer orders in queue yet.</div>';
           return;
         }
 
-        body.innerHTML =
-          '<div style="font-size:16px;font-weight:800;margin-bottom:4px;">Processing Queue (Employee View)</div>' +
-          '<div style="font-size:12px;color:var(--muted);margin-bottom:12px;">Customer contact &amp; location details are protected.</div>' +
+        body.innerHTML = headerBar +
           '<div style="display:flex;flex-direction:column;gap:12px;">' +
           state.orders.map(function (ord) {
             var itemsList = (ord.items && ord.items.length)
@@ -3361,14 +3430,21 @@
 
       function renderRiderPortal() {
         var body = document.getElementById('staff-portal-body');
+        var headerBar =
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">' +
+            '<div>' +
+              '<div style="font-size:16px;font-weight:800;">Pickup &amp; Delivery Queue (Rider)</div>' +
+              '<div style="font-size:12px;color:var(--muted);">1-tap Call, WhatsApp &amp; Google Maps navigation.</div>' +
+            '</div>' +
+            '<button type="button" class="btn btn-subtle btn-sm" data-staff-pull-cloud="1">🔄 Sync</button>' +
+          '</div>';
+
         if (!state.orders.length) {
-          body.innerHTML = '<div class="card" style="text-align:center;padding:28px;">No pickup or delivery tasks assigned yet.</div>';
+          body.innerHTML = headerBar + '<div class="card" style="text-align:center;padding:28px;">No pickup or delivery tasks assigned yet.</div>';
           return;
         }
 
-        body.innerHTML =
-          '<div style="font-size:16px;font-weight:800;margin-bottom:4px;">Pickup &amp; Delivery Queue (Rider)</div>' +
-          '<div style="font-size:12px;color:var(--muted);margin-bottom:12px;">1-tap Call, WhatsApp &amp; Google Maps navigation.</div>' +
+        body.innerHTML = headerBar +
           '<div style="display:flex;flex-direction:column;gap:12px;">' +
           state.orders.map(function (ord) {
             var cleanPh = String(ord.customerPhone || '').replace(/\D/g, '');
@@ -3411,9 +3487,18 @@
           { id: 'orders', label: 'Orders & Prices' },
           { id: 'catalog', label: 'Catalog & Rates' },
           { id: 'branding', label: 'Logo, Season & Contact' },
-          { id: 'cloud', label: 'Firebase Cloud & Offers' },
+          { id: 'cloud', label: 'Firebase Cloud' },
           { id: 'security', label: 'Role PINs' }
         ];
+
+        var totalItemsCount = 0;
+        for (var c = 0; c < state.catalog.length; c++) totalItemsCount += state.catalog[c].items.length;
+
+        var overviewStats =
+          '<div class="stat-grid">' +
+            '<div class="stat-box"><div class="stat-num">' + state.orders.length + '</div><div class="stat-lbl">Total Orders</div></div>' +
+            '<div class="stat-box"><div class="stat-num">' + totalItemsCount + '</div><div class="stat-lbl">Catalog Items</div></div>' +
+          '</div>';
 
         var tabBarHtml = '<div class="staff-tabs">' + tabs.map(function (t) {
           return '<button type="button" class="chip' + (state.adminTab === t.id ? ' active' : '') + '" data-admin-tab="' + t.id + '">' + t.label + '</button>';
@@ -3426,7 +3511,7 @@
         if (state.adminTab === 'cloud') contentHtml = buildAdminCloudHtml();
         if (state.adminTab === 'security') contentHtml = buildAdminSecurityHtml();
 
-        body.innerHTML = tabBarHtml + contentHtml;
+        body.innerHTML = overviewStats + tabBarHtml + contentHtml;
       }
 
       function buildAdminOrdersHtml() {
@@ -3567,7 +3652,7 @@
 
       function buildAdminBrandingHtml() {
         var curSeason = state.seasonalPreset || 'none';
-        var fbActive = !!getFirebaseUrl();
+        var fbActive = !!getFirebaseBaseUrl();
         return (
           '<div class="card card-royal" style="margin-bottom:14px;">' +
             '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">' +
@@ -3576,20 +3661,16 @@
             '</div>' +
             '<div style="display:flex;align-items:center;gap:14px;margin-bottom:12px;">' +
               '<img data-sakura-logo src="' + esc(window.SAKURA_ACTIVE_LOGO) + '" alt="Sakura Logo" class="sakura-logo-img" style="width:72px;height:72px;" />' +
-              '<div style="font-size:12px;color:var(--muted);">Changes here update Splash Screen, Login, Header, Staff Portals, Favicon, Manifest &amp; Firebase Cloud.</div>' +
+              '<div style="font-size:12px;color:var(--muted);">Switch logo for festivals or upload custom artwork; updates splash screen, header &amp; cloud.</div>' +
             '</div>' +
             '<div style="margin-bottom:12px;padding:10px;background:var(--pearl);border:1px solid var(--border);border-radius:12px;">' +
-              '<div style="font-size:12.5px;font-weight:800;margin-bottom:6px;">Festive / Seasonal Icon Presets (Like Bank Apps)</div>' +
+              '<div style="font-size:12.5px;font-weight:800;margin-bottom:6px;">Seasonal Logo Presets</div>' +
               '<div style="display:grid;grid-template-columns:repeat(2, 1fr);gap:6px;">' +
-                '<button type="button" class="btn ' + (curSeason === 'christmas' ? 'btn-royal' : 'btn-subtle') + ' btn-sm" data-season-preset="christmas">🎄 Christmas Mode</button>' +
-                '<button type="button" class="btn ' + (curSeason === 'diwali' ? 'btn-royal' : 'btn-subtle') + ' btn-sm" data-season-preset="diwali">🪔 Diwali / Festive</button>' +
-                '<button type="button" class="btn ' + (curSeason === 'monsoon' ? 'btn-royal' : 'btn-subtle') + ' btn-sm" data-season-preset="monsoon">🌧️ Monsoon Mode</button>' +
-                '<button type="button" class="btn ' + (curSeason === 'none' ? 'btn-royal' : 'btn-subtle') + ' btn-sm" data-season-preset="none">🌸 Standard Sakura</button>' +
+                '<button type="button" class="btn ' + (curSeason === 'christmas' ? 'btn-royal' : 'btn-subtle') + ' btn-sm" data-season-preset="christmas">🎄 Christmas Logo</button>' +
+                '<button type="button" class="btn ' + (curSeason === 'diwali' ? 'btn-royal' : 'btn-subtle') + ' btn-sm" data-season-preset="diwali">🪔 Festive Logo</button>' +
+                '<button type="button" class="btn ' + (curSeason === 'monsoon' ? 'btn-royal' : 'btn-subtle') + ' btn-sm" data-season-preset="monsoon">🌧️ Monsoon Logo</button>' +
+                '<button type="button" class="btn ' + (curSeason === 'none' ? 'btn-royal' : 'btn-subtle') + ' btn-sm" data-season-preset="none">🌸 Standard Logo</button>' +
               '</div>' +
-            '</div>' +
-            '<div style="display:flex;align-items:center;gap:14px;margin-bottom:12px;">' +
-              '<img data-sakura-logo src="' + esc(window.SAKURA_ACTIVE_LOGO) + '" alt="Sakura Logo" class="sakura-logo-img" style="width:72px;height:72px;" />' +
-              '<div style="font-size:12px;color:var(--muted);">Uploading a new logo immediately updates Splash Screen, Login, Header, Staff Portals, Favicon &amp; PWA Manifest.</div>' +
             '</div>' +
             '<input type="file" id="admin-logo-upload" accept="image/*" class="form-input" style="margin-bottom:8px;" />' +
             '<button type="button" id="admin-reset-logo-btn" class="btn btn-subtle btn-sm">Reset to Default Cherry Blossom Logo</button>' +
@@ -3612,14 +3693,20 @@
       }
 
       function buildAdminCloudHtml() {
-        var fbUrl = getFirebaseUrl();
+        var fbUrl = getFirebaseBaseUrl();
+        var refCodes = Object.keys(state.referrals || {});
+        var totalInvites = 0;
+        for (var i = 0; i < refCodes.length; i++) {
+          totalInvites += Number((state.referrals[refCodes[i]] && state.referrals[refCodes[i]].count) || 0);
+        }
+
         return (
           '<div class="card card-royal" style="margin-bottom:14px;">' +
             '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
               '<div style="font-size:15px;font-weight:800;">Firebase Realtime Database</div>' +
               '<span class="royal-badge">' + (fbUrl ? 'Connected' : 'Not Connected') + '</span>' +
             '</div>' +
-            '<div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Paste your Firebase Realtime Database URL once so Admin changes, seasonal logos, and orders sync across devices.</div>' +
+            '<div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Divided cloud nodes (/config, /logo, /orders, /customers, /referrals) keep bandwidth light on Firebase Free Spark.</div>' +
             '<form id="admin-firebase-form">' +
               '<div class="form-group">' +
                 '<label class="form-label">Firebase Database URL</label>' +
@@ -3627,18 +3714,23 @@
               '</div>' +
               '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
                 '<button type="submit" class="btn btn-royal btn-sm">☁️ Save &amp; Push All</button>' +
-                '<button type="button" id="fb-pull-now-btn" class="btn btn-outline btn-sm">🔄 Pull Latest Cloud</button>' +
+                '<button type="button" id="fb-pull-now-btn" class="btn btn-outline btn-sm">🔄 Pull Cloud</button>' +
               '</div>' +
             '</form>' +
+          '</div>' +
+
+          '<div class="card">' +
+            '<div style="font-size:14.5px;font-weight:800;margin-bottom:4px;">Referral Activity</div>' +
+            '<div style="font-size:12.5px;color:var(--muted);">Active Referral Codes: <strong>' + refCodes.length + '</strong> • Total Referred Signups: <strong>' + totalInvites + '</strong></div>' +
           '</div>'
         );
       }
 
-            function buildAdminSecurityHtml() {
+      function buildAdminSecurityHtml() {
         return (
           '<div class="card card-royal">' +
             '<div style="font-size:15px;font-weight:800;margin-bottom:4px;">Change 6-Digit Role PINs</div>' +
-            '<div style="font-size:12px;color:var(--muted);margin-bottom:12px;">All PINs must be exactly 6 numeric digits.</div>' +
+            '<div style="font-size:12px;color:var(--muted);margin-bottom:12px;">All PINs must be exact 6 numeric digits.</div>' +
             '<form id="admin-pins-form">' +
               '<div class="form-group"><label class="form-label">Admin PIN (6 digits)</label><input id="pin-set-admin" type="text" inputmode="numeric" pattern="\\d{6}" maxlength="6" class="form-input" value="' + esc(state.pins.admin) + '" required /></div>' +
               '<div class="form-group"><label class="form-label">Employee PIN (6 digits)</label><input id="pin-set-employee" type="text" inputmode="numeric" pattern="\\d{6}" maxlength="6" class="form-input" value="' + esc(state.pins.employee) + '" required /></div>' +
@@ -3834,6 +3926,7 @@
         if (!cust) return;
         cust.activeAddressId = btn.getAttribute('data-modal-pick-addr');
         writeJSON(KEYS.CUSTOMERS, state.customers);
+        pushCustomerToCloud(cust);
         refreshCustomerUI();
         if (document.getElementById('tab-cart').classList.contains('active')) renderCart();
         if (document.getElementById('tab-account').classList.contains('active')) renderAccountTab();
@@ -3852,6 +3945,7 @@
         cust.addresses.push({ id: id, label: label, text: text, mapsUrl: state.modalGpsLink || '' });
         cust.activeAddressId = id;
         writeJSON(KEYS.CUSTOMERS, state.customers);
+        pushCustomerToCloud(cust);
         refreshCustomerUI();
         if (document.getElementById('tab-cart').classList.contains('active')) renderCart();
         if (document.getElementById('tab-account').classList.contains('active')) renderAccountTab();
@@ -3866,6 +3960,7 @@
         if (useBtn) {
           cust.activeAddressId = useBtn.getAttribute('data-set-active-addr');
           writeJSON(KEYS.CUSTOMERS, state.customers);
+          pushCustomerToCloud(cust);
           refreshCustomerUI();
           renderAccountTab();
           showToast('Active address switched.');
@@ -3879,6 +3974,7 @@
             cust.activeAddressId = cust.addresses[0].id;
           }
           writeJSON(KEYS.CUSTOMERS, state.customers);
+          pushCustomerToCloud(cust);
           refreshCustomerUI();
           renderAccountTab();
           showToast('Address removed.');
@@ -3907,7 +4003,7 @@
         if (!cust) return;
         var code = cust.referralCode || generateReferralCode(cust.phone);
         var url = getReferralShareUrl(code);
-        var msg = 'Try Sakura Dry Cleaners in Panipat for premium Dry Cleaning, Steam Iron & Laundry! Use my referral code *' + code + '* when signing up: ' + url;
+        var msg = 'Try Sakura Dry Cleaners in Panipat for Dry Cleaning, Steam Iron, Laundry, Charak, Upholstery & Footwear Care! Use my referral code *' + code + '* when signing up: ' + url;
         window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener');
       });
 
@@ -3935,13 +4031,16 @@
         var statusSel = e.target.closest('[data-staff-status]');
         if (statusSel) {
           var orderId = statusSel.getAttribute('data-staff-status');
+          var updatedOrd = null;
           for (var i = 0; i < state.orders.length; i++) {
             if (state.orders[i].orderId === orderId) {
               state.orders[i].status = statusSel.value;
+              updatedOrd = state.orders[i];
               break;
             }
           }
           writeJSON(KEYS.ORDERS, state.orders);
+          if (updatedOrd) pushOrderToCloud(updatedOrd);
           showToast('Order ' + orderId + ' updated to ' + statusSel.value);
           return;
         }
@@ -3972,9 +4071,9 @@
               ctx.clearRect(0, 0, w, h);
               ctx.drawImage(img, 0, 0, w, h);
               var dataUrl = canvas.toDataURL('image/png');
-              syncAllLogos(dataUrl);
-              pushAllCloudState();
-              showToast('Global logo updated across entire app!');
+              syncAllLogos(dataUrl, false);
+              pushLogoToCloud(dataUrl);
+              showToast('Global logo updated & synced!');
             };
             img.src = ev.target.result;
           };
@@ -3983,17 +4082,25 @@
       });
 
       staffBody.addEventListener('click', function (e) {
+        if (e.target.closest('[data-staff-pull-cloud]')) {
+          pullAllFromCloud(true);
+          return;
+        }
+
         var riderBtn = e.target.closest('[data-rider-status]');
         if (riderBtn) {
           var oid = riderBtn.getAttribute('data-order-id');
           var st = riderBtn.getAttribute('data-rider-status');
+          var updatedOrd = null;
           for (var i = 0; i < state.orders.length; i++) {
             if (state.orders[i].orderId === oid) {
               state.orders[i].status = st;
+              updatedOrd = state.orders[i];
               break;
             }
           }
           writeJSON(KEYS.ORDERS, state.orders);
+          if (updatedOrd) pushOrderToCloud(updatedOrd);
           renderRiderPortal();
           showToast(oid + ' marked ' + st);
           return;
@@ -4018,6 +4125,7 @@
               ord.items.splice(idx, 1);
             }
             writeJSON(KEYS.ORDERS, state.orders);
+            pushOrderToCloud(ord);
             renderAdminPortal();
           }
           return;
@@ -4035,6 +4143,7 @@
           if (ord && ord.items && ord.items[idx] && val > 0) {
             ord.items[idx].confirmedUnitPrice = val;
             writeJSON(KEYS.ORDERS, state.orders);
+            pushOrderToCloud(ord);
             renderAdminPortal();
             showToast('Final price ₹' + val + ' confirmed!');
           } else {
@@ -4069,6 +4178,7 @@
               });
             }
             writeJSON(KEYS.ORDERS, state.orders);
+            pushOrderToCloud(ord);
             renderAdminPortal();
             showToast('Item added to order.');
           }
@@ -4085,7 +4195,7 @@
             items: []
           });
           writeJSON(KEYS.CATALOG, state.catalog);
-          pushAllCloudState();
+          pushConfigToCloud();
           renderAdminPortal();
           showToast('Category added.');
           return;
@@ -4114,7 +4224,7 @@
               visible: true
             });
             writeJSON(KEYS.CATALOG, state.catalog);
-          pushAllCloudState();
+            pushConfigToCloud();
             renderAdminPortal();
             showToast('Item added to ' + cat.name);
           }
@@ -4136,7 +4246,7 @@
             var mx = maxInp && maxInp.value.trim() ? Number(maxInp.value) : null;
             item.maxPrice = (mx && mx > item.minPrice) ? mx : null;
             writeJSON(KEYS.CATALOG, state.catalog);
-          pushAllCloudState();
+            pushConfigToCloud();
             showToast('Catalog rate saved (existing order snapshots preserved).');
           }
           return;
@@ -4150,7 +4260,7 @@
           if (item) {
             item.visible = item.visible === false ? true : false;
             writeJSON(KEYS.CATALOG, state.catalog);
-          pushAllCloudState();
+            pushConfigToCloud();
             renderAdminPortal();
           }
           return;
@@ -4163,7 +4273,7 @@
           if (cat) {
             cat.visible = cat.visible === false ? true : false;
             writeJSON(KEYS.CATALOG, state.catalog);
-          pushAllCloudState();
+            pushConfigToCloud();
             renderAdminPortal();
           }
           return;
@@ -4180,7 +4290,7 @@
             state.catalog[idx] = state.catalog[targetIdx];
             state.catalog[targetIdx] = temp;
             writeJSON(KEYS.CATALOG, state.catalog);
-          pushAllCloudState();
+            pushConfigToCloud();
             renderAdminPortal();
           }
           return;
@@ -4199,7 +4309,7 @@
               cat.items[idx] = cat.items[tIdx];
               cat.items[tIdx] = tmp;
               writeJSON(KEYS.CATALOG, state.catalog);
-          pushAllCloudState();
+              pushConfigToCloud();
               renderAdminPortal();
             }
           }
@@ -4207,38 +4317,36 @@
         }
 
         if (e.target.id === 'admin-reset-logo-btn') {
-          syncAllLogos('');
+          state.seasonalPreset = 'none';
+          try { localStorage.setItem(KEYS.SEASONAL_PRESET, 'none'); } catch (err) {}
+          syncAllLogos('', false);
+          pushLogoToCloud('');
+          pushConfigToCloud();
+          renderAdminPortal();
           showToast('Logo reset to default Cherry Blossom logo.');
+          return;
         }
-      });
 
-      document.addEventListener('click', function (e) {
-        if (e.target.id === 'promo-cta-btn') {
-          var instBtn = document.getElementById('instant-pickup-btn');
-          if (instBtn) instBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-      });
-
-      staffBody.addEventListener('click', function (e) {
         var seasonBtn = e.target.closest('[data-season-preset]');
         if (seasonBtn) {
           var preset = seasonBtn.getAttribute('data-season-preset');
           state.seasonalPreset = preset;
-          try { localStorage.setItem(CLOUD_KEYS.SEASONAL_PRESET, preset); } catch (err) {}
-          applySeasonalPreset(preset);
+          try { localStorage.setItem(KEYS.SEASONAL_PRESET, preset); } catch (err) {}
+          document.body.setAttribute('data-season', preset);
           if (preset === 'none') {
-            syncAllLogos('');
-            pushAllCloudState();
+            syncAllLogos('', false);
+            pushLogoToCloud('');
+            pushConfigToCloud();
             renderAdminPortal();
-            showToast('Restored standard Sakura logo.');
+            showToast('Restored standard Cherry Blossom logo.');
           } else {
             generatePresetSeasonLogo(preset);
-            setTimeout(function () { renderAdminPortal(); }, 180);
           }
           return;
         }
+
         if (e.target.id === 'fb-pull-now-btn') {
-          syncFromFirebaseNow(true);
+          pullAllFromCloud(true);
         }
       });
 
@@ -4246,15 +4354,15 @@
         if (e.target.id === 'admin-firebase-form') {
           e.preventDefault();
           var rawUrl = document.getElementById('fb-db-url-input').value.trim();
-          var savedUrl = setFirebaseUrl(rawUrl);
+          var savedUrl = setFirebaseBaseUrl(rawUrl);
           if (!savedUrl) {
             showToast('Firebase URL cleared (local mode).');
             renderAdminPortal();
             return;
           }
-          pushAllCloudState(function (ok) {
+          pushAllToCloud(function (ok) {
             renderAdminPortal();
-            showToast(ok ? 'Firebase connected & synced!' : 'Saved URL—check Firebase Realtime Database rules.');
+            showToast(ok ? 'Firebase connected & pushed!' : 'URL saved—check Firebase Realtime Database rules.');
           });
           return;
         }
@@ -4269,7 +4377,7 @@
           state.settings.address = document.getElementById('set-addr').value.trim();
           state.settings.expressSurchargePct = Number(document.getElementById('set-express-pct').value || 0);
           writeJSON(KEYS.SETTINGS, state.settings);
-          pushAllCloudState();
+          pushConfigToCloud();
           showToast('Business settings saved.');
           return;
         }
@@ -4285,15 +4393,23 @@
           }
           state.pins = { admin: aPin, employee: ePin, rider: rPin };
           writeJSON(KEYS.PINS, state.pins);
-          pushAllCloudState();
+          pushConfigToCloud();
           showToast('All 3 role PINs updated.');
         }
       });
 
-      syncAllLogos(window.SAKURA_ACTIVE_LOGO);
-      applySeasonalPreset(state.seasonalPreset);
+      document.body.setAttribute('data-season', state.seasonalPreset || 'none');
+      syncAllLogos(window.SAKURA_ACTIVE_LOGO, true);
+      updateCloudBadgeUI();
       initSilentPWA();
-      syncFromFirebaseNow(false);
+      pullAllFromCloud(false);
+
+      // Periodic lightweight refresh every 45s while tab is visible so staff/customer stay in sync
+      setInterval(function () {
+        if (document.visibilityState === 'visible' && getFirebaseBaseUrl()) {
+          pullAllFromCloud(false);
+        }
+      }, 45000);
     })();
   </script>
 </body>
