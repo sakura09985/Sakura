@@ -6696,6 +6696,22 @@
         return false;
       }
 
+      function isAndroidDeviceUser() {
+        try {
+          var ua = String((navigator && navigator.userAgent) || '');
+          return /Android/i.test(ua) && !isIosDeviceUser();
+        } catch (e) {}
+        return false;
+      }
+
+      function getDirectApkUrlValidated() {
+        var apkUrl = String((state.settings && state.settings.apkDownloadUrl) || '').trim();
+        if (!apkUrl) return '';
+        var lower = apkUrl.split('?')[0].toLowerCase();
+        if (lower.slice(-4) === '.zip') return '';
+        return apkUrl;
+      }
+
       function updateApkInstallButtons() {
         var hideApk = isRunningAsInstalledPwa() || isIosDeviceUser();
         var loginCard = document.getElementById('pwa-apk-install-card');
@@ -6706,32 +6722,58 @@
         if (accBtn) accBtn.style.display = hideApk ? 'none' : '';
       }
 
-      function triggerDirectApkDownload() {
-        if (isRunningAsInstalledPwa() || isIosDeviceUser()) return;
-        var apkUrl = String((state.settings && state.settings.apkDownloadUrl) || '').trim();
-        if (!apkUrl) {
-          showToast('Set your direct .APK URL in Admin -> Shop Pin, Logo & Contact first.');
-          return;
-        }
-        var lower = apkUrl.split('?')[0].toLowerCase();
-        if (lower.slice(-4) === '.zip') {
-          showToast('Please provide a direct .APK URL, not a .ZIP file.');
-          return;
-        }
+      function startDirectApkDownloadUrl(apkUrl) {
+        if (!apkUrl) return;
+        showToast('Downloading Sakura-Dry-Cleaners.apk...');
         try {
           var a = document.createElement('a');
           a.href = apkUrl;
           a.download = 'Sakura-Dry-Cleaners.apk';
-          a.target = '_blank';
           a.rel = 'noopener';
           document.body.appendChild(a);
           a.click();
           document.body.removeChild(a);
-          showToast('Downloading Sakura-Dry-Cleaners.apk...');
-        } catch (err) {
-          window.open(apkUrl, '_blank', 'noopener');
+        } catch (err) {}
+        try {
+          window.location.assign(apkUrl);
+        } catch (err2) {
+          window.location.href = apkUrl;
         }
       }
+
+      function triggerDirectApkDownload() {
+        if (isRunningAsInstalledPwa() || isIosDeviceUser()) return;
+        var rawUrl = String((state.settings && state.settings.apkDownloadUrl) || '').trim();
+        if (!rawUrl) {
+          showToast('Set your direct .APK URL in Admin -> Shop Pin, Logo & Contact first.');
+          return;
+        }
+        var apkUrl = getDirectApkUrlValidated();
+        if (!apkUrl) {
+          showToast('Please provide a direct .APK URL, not a .ZIP file.');
+          return;
+        }
+        startDirectApkDownloadUrl(apkUrl);
+      }
+
+      (function handleAndroidReferralAutoApk() {
+        try {
+          var params = new URLSearchParams(window.location.search || '');
+          var hasRef = !!(params.get('ref') && params.get('ref').trim());
+          var wantApk = params.get('apk') === '1' || params.get('install_apk') === '1';
+          if ((hasRef || wantApk) && isAndroidDeviceUser() && !isRunningAsInstalledPwa()) {
+            var tryAuto = function () {
+              var apkUrl = getDirectApkUrlValidated();
+              if (apkUrl && !window.__sakuraAutoApkTriggered) {
+                window.__sakuraAutoApkTriggered = true;
+                setTimeout(function () { startDirectApkDownloadUrl(apkUrl); }, 650);
+              }
+            };
+            tryAuto();
+            setTimeout(tryAuto, 1600);
+          }
+        } catch (e) {}
+      })();
 
       document.addEventListener('click', function (e) {
         if (e.target.closest('#pwa-install-apk-btn') || e.target.closest('#account-install-apk-btn')) {
