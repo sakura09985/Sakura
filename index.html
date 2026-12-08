@@ -3045,6 +3045,7 @@
         cloudConnected: false
       };
 
+      for (var _oi = 0; _oi < state.orders.length; _oi++) sanitizeOrderPendingPhotos(state.orders[_oi]);
       if (!readJSON(KEYS.CATALOG, null)) {
         writeJSON(KEYS.CATALOG, state.catalog);
       }
@@ -3455,7 +3456,16 @@
                   mergedById[loc.orderId] = loc;
                 }
               }
-              state.orders = Object.keys(mergedById).map(function (k) { return mergedById[k]; }).sort(function (a, b) {
+              state.orders = Object.keys(mergedById).map(function (k) {
+                var ordItem = mergedById[k];
+                if (ordItem && Array.isArray(ordItem.resolvedPhotoIds)) {
+                  for (var rIdx = 0; rIdx < ordItem.resolvedPhotoIds.length; rIdx++) {
+                    markPhotoIdResolved(ordItem.resolvedPhotoIds[rIdx]);
+                  }
+                }
+                sanitizeOrderPendingPhotos(ordItem);
+                return ordItem;
+              }).sort(function (a, b) {
                 return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
               });
               writeJSON(KEYS.ORDERS, state.orders);
@@ -5743,6 +5753,40 @@
         reader.readAsDataURL(file);
       }
 
+      var RESOLVED_PHOTOS_KEY = 'sakura_resolved_photo_ids_v1';
+      var resolvedPhotoIdsMap = readJSON(RESOLVED_PHOTOS_KEY, {});
+
+      function markPhotoIdResolved(photoId) {
+        if (!photoId) return;
+        resolvedPhotoIdsMap[photoId] = Date.now();
+        // Keep map bounded to latest 500 IDs
+        var keys = Object.keys(resolvedPhotoIdsMap);
+        if (keys.length > 500) {
+          keys.sort(function (a, b) { return (resolvedPhotoIdsMap[a] || 0) - (resolvedPhotoIdsMap[b] || 0); });
+          for (var i = 0; i < keys.length - 500; i++) delete resolvedPhotoIdsMap[keys[i]];
+        }
+        writeJSON(RESOLVED_PHOTOS_KEY, resolvedPhotoIdsMap);
+      }
+
+      function isPhotoIdResolved(ord, photoId) {
+        if (!photoId) return false;
+        if (resolvedPhotoIdsMap[photoId]) return true;
+        if (ord && Array.isArray(ord.resolvedPhotoIds) && ord.resolvedPhotoIds.indexOf(photoId) !== -1) return true;
+        if (ord && Array.isArray(ord.photos) && ord.photos.some(function (ap) { return ap && ap.id === photoId; })) return true;
+        return false;
+      }
+
+      function sanitizeOrderPendingPhotos(ord) {
+        if (!ord) return;
+        if (!Array.isArray(ord.pendingPhotos)) {
+          ord.pendingPhotos = [];
+          return;
+        }
+        ord.pendingPhotos = ord.pendingPhotos.filter(function (p) {
+          return p && p.id && !isPhotoIdResolved(ord, p.id);
+        });
+      }
+
       function addPhotoToOrder(orderId, dataUrl, caption, actorRole) {
         if (!orderId || !dataUrl) return false;
         var ord = state.orders.find(function (o) { return o.orderId === orderId; });
@@ -5761,6 +5805,7 @@
         if (String(actorRole).toLowerCase() === 'admin') {
           entry.approvedAt = new Date().toISOString();
           ord.photos.push(entry);
+          markPhotoIdResolved(entry.id);
         } else {
           ord.pendingPhotos.push(entry);
         }
@@ -5772,26 +5817,44 @@
 
       function approvePendingPhoto(orderId, photoId) {
         var ord = state.orders.find(function (o) { return o.orderId === orderId; });
-        if (!ord || !Array.isArray(ord.pendingPhotos)) return false;
-        var idx = ord.pendingPhotos.findIndex(function (p) { return p.id === photoId; });
-        if (idx === -1) return false;
-        var item = ord.pendingPhotos.splice(idx, 1)[0];
-        item.approvedAt = new Date().toISOString();
+        if (!ord) return false;
+        ord.pendingPhotos = Array.isArray(ord.pendingPhotos) ? ord.pendingPhotos : [];
         ord.photos = Array.isArray(ord.photos) ? ord.photos : [];
-        ord.photos.push(item);
+        ord.resolvedPhotoIds = Array.isArray(ord.resolvedPhotoIds) ? ord.resolvedPhotoIds : [];
+
+        var idx = ord.pendingPhotos.findIndex(function (p) { return p && p.id === photoId; });
+        var item = idx !== -1 ? ord.pendingPhotos.splice(idx, 1)[0] : null;
+
+        markPhotoIdResolved(photoId);
+        if (ord.resolvedPhotoIds.indexOf(photoId) === -1) ord.resolvedPhotoIds.push(photoId);
+
+        if (item) {
+          item.approvedAt = new Date().toISOString();
+          if (!ord.photos.some(function (ap) { return ap && ap.id === photoId; })) {
+            ord.photos.push(item);
+          }
+        }
+        sanitizeOrderPendingPhotos(ord);
         writeJSON(KEYS.ORDERS, state.orders);
         pushOrderToCloud(ord);
+        sendDirectFirebase('PUT', 'orders/' + encodeURIComponent(ord.orderId), ord);
         return true;
       }
 
       function rejectPendingPhoto(orderId, photoId) {
         var ord = state.orders.find(function (o) { return o.orderId === orderId; });
-        if (!ord || !Array.isArray(ord.pendingPhotos)) return false;
-        var before = ord.pendingPhotos.length;
-        ord.pendingPhotos = ord.pendingPhotos.filter(function (p) { return p.id !== photoId; });
-        if (ord.pendingPhotos.length === before) return false;
+        if (!ord) return false;
+        ord.pendingPhotos = Array.isArray(ord.pendingPhotos) ? ord.pendingPhotos : [];
+        ord.resolvedPhotoIds = Array.isArray(ord.resolvedPhotoIds) ? ord.resolvedPhotoIds : [];
+
+        markPhotoIdResolved(photoId);
+        if (ord.resolvedPhotoIds.indexOf(photoId) === -1) ord.resolvedPhotoIds.push(photoId);
+        ord.pendingPhotos = ord.pendingPhotos.filter(function (p) { return p && p.id !== photoId; });
+        sanitizeOrderPendingPhotos(ord);
+
         writeJSON(KEYS.ORDERS, state.orders);
         pushOrderToCloud(ord);
+        sendDirectFirebase('PUT', 'orders/' + encodeURIComponent(ord.orderId), ord);
         return true;
       }
 
@@ -5799,10 +5862,12 @@
         var ord = state.orders.find(function (o) { return o.orderId === orderId; });
         if (!ord || !Array.isArray(ord.photos)) return false;
         var before = ord.photos.length;
-        ord.photos = ord.photos.filter(function (p) { return p.id !== photoId; });
+        ord.photos = ord.photos.filter(function (p) { return p && p.id !== photoId; });
         if (ord.photos.length === before) return false;
+        markPhotoIdResolved(photoId);
         writeJSON(KEYS.ORDERS, state.orders);
         pushOrderToCloud(ord);
+        sendDirectFirebase('PUT', 'orders/' + encodeURIComponent(ord.orderId), ord);
         return true;
       }
 
@@ -7345,8 +7410,11 @@
 
       var staffAccountOpen = false;
 
+      var adminPowerPanelExpanded = false;
+
       function openStaffAccountView() {
         staffAccountOpen = true;
+        adminPowerPanelExpanded = false;
         var portalBody = document.getElementById('staff-portal-body');
         var accPane = document.getElementById('staff-account-pane');
         if (portalBody) portalBody.style.display = 'none';
@@ -7364,31 +7432,28 @@
         var activeOrdersCount = state.orders.filter(function (o) {
           return o.status !== 'Delivered' && o.status !== 'Cancelled';
         }).length;
-        var isCustomLogo = !!(window.SAKURA_ACTIVE_LOGO && window.SAKURA_ACTIVE_LOGO !== window.SAKURA_DEFAULT_LOGO);
 
         var adminPowerHtml = '';
         if (state.staffRole === 'admin') {
           adminPowerHtml =
-            '<div class="card card-royal" style="margin-bottom:12px;display:flex;flex-direction:column;gap:10px;">' +
-              '<div style="font-size:15px;font-weight:900;color:var(--royal-deep);">⚡ Admin Power Controls</div>' +
-
-              '<div style="padding:10px;border-radius:10px;background:var(--pearl);border:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;">' +
-                '<div style="display:flex;align-items:center;gap:10px;min-width:0;">' +
-                  '<img data-sakura-logo src="' + esc(window.SAKURA_ACTIVE_LOGO) + '" alt="Logo" class="sakura-logo-img" style="width:40px;height:40px;flex-shrink:0;" />' +
-                  '<div style="min-width:0;">' +
-                    '<div style="font-size:13px;font-weight:800;">Shop Logo Data</div>' +
-                    '<div style="font-size:11.5px;color:var(--muted);">' + (isCustomLogo ? 'Custom logo active' : 'Default Sakura logo active') + '</div>' +
-                  '</div>' +
+            '<div class="card" style="margin-bottom:12px;padding:10px 12px;">' +
+              '<button type="button" id="toggle-admin-power-btn" class="btn btn-outline btn-block btn-sm" style="justify-content:space-between;">' +
+                '<span>⚡ Admin Power Controls</span>' +
+                '<span id="admin-power-arrow">▾</span>' +
+              '</button>' +
+              '<div id="admin-power-expand-box" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">' +
+                '<div style="font-size:12.5px;font-weight:800;margin-bottom:4px;">Select Role to Clear History</div>' +
+                '<div style="font-size:11.5px;color:var(--muted);margin-bottom:8px;line-height:1.4;">' +
+                  'Sirf chune hue role (Admin, Rider ya Staff) ki history aur notifications delete hongi. <strong>Customers ka profile aur order data safe rahega.</strong>' +
                 '</div>' +
-                '<button type="button" id="admin-acc-delete-logo-btn" class="btn btn-danger btn-sm" style="white-space:nowrap;">🗑️ Delete Logo</button>' +
-              '</div>' +
-
-              '<div style="padding:10px;border-radius:10px;background:var(--danger-soft);border:1.5px solid var(--danger-border);">' +
-                '<div style="font-size:13.5px;font-weight:900;color:var(--red);margin-bottom:3px;">🧹 Erase All Staff, Rider &amp; Admin History</div>' +
-                '<div style="font-size:11.5px;color:var(--text-secondary);margin-bottom:8px;line-height:1.4;">' +
-                  'Admin, Rider aur Employee ke saare logs, notifications, live GPS history, aur completed/cancelled staff records erase karega. <strong>Customers ka profile aur unka order data safe rahega.</strong>' +
+                '<div style="display:flex;gap:8px;align-items:center;">' +
+                  '<select id="admin-erase-role-select" class="form-select" style="padding:8px 10px;font-size:12.5px;flex:1;">' +
+                    '<option value="rider">🛵 Rider History &amp; Logs</option>' +
+                    '<option value="employee">🧺 Staff / Employee History</option>' +
+                    '<option value="admin">🛡️ Admin Alerts &amp; Logs</option>' +
+                  '</select>' +
+                  '<button type="button" id="admin-acc-delete-role-history-btn" class="btn btn-danger btn-sm" style="white-space:nowrap;">🗑️ Delete</button>' +
                 '</div>' +
-                '<button type="button" id="admin-acc-erase-staff-history-btn" class="btn btn-danger btn-block btn-sm">🗑️ Erase All Staff &amp; Rider History</button>' +
               '</div>' +
             '</div>';
         }
@@ -7419,8 +7484,6 @@
             '</div>' +
           '</div>' +
 
-          adminPowerHtml +
-
           '<div class="theme-switcher-card" style="margin-bottom:12px;padding:14px 16px;border-radius:var(--radius-lg);">' +
             '<div>' +
               '<div style="font-size:14.5px;font-weight:800;">Theme Mode</div>' +
@@ -7439,6 +7502,8 @@
               ? '<button type="button" id="staff-acc-open-photos-btn" class="btn btn-subtle btn-block btn-sm">📷 Review Pending Order Photos (' + pendingPhotosTotal + ')</button>'
               : '') +
           '</div>' +
+
+          adminPowerHtml +
 
           '<div class="card">' +
             '<button type="button" id="staff-logout-btn" class="btn btn-danger btn-block">🚪 Logout Role</button>' +
@@ -7499,68 +7564,99 @@
           renderAdminPortal();
           return;
         }
-        if (e.target.closest('#admin-acc-delete-logo-btn')) {
-          if (!confirm('Custom shop logo delete karke default Sakura logo lagana hai?')) return;
-          state.seasonalPreset = 'none';
-          try { localStorage.setItem(KEYS.SEASONAL_PRESET, 'none'); } catch (err) {}
-          syncAllLogos('', false);
-          pushLogoToCloud('');
-          pushConfigToCloud();
-          openStaffAccountView();
-          showToast('Logo deleted & reset to default!');
+        if (e.target.closest('#toggle-admin-power-btn')) {
+          adminPowerPanelExpanded = !adminPowerPanelExpanded;
+          var box = document.getElementById('admin-power-expand-box');
+          var arr = document.getElementById('admin-power-arrow');
+          if (box) box.style.display = adminPowerPanelExpanded ? 'block' : 'none';
+          if (arr) arr.textContent = adminPowerPanelExpanded ? '▴' : '▾';
           return;
         }
-        if (e.target.closest('#admin-acc-erase-staff-history-btn')) {
-          if (!confirm('Admin, Rider aur Employee ki saari history, notifications aur logs erase karne hain? (Customers ka data safe rahega)')) return;
-          // 1. Clear all staff/rider/admin notifications
-          state.notifications = [];
-          writeJSON(NOTIF_LOG_KEY, state.notifications);
-          fbRequest('DELETE', 'notifications', null);
-
-          // 2. Reset Rider live GPS session history
-          state.riderLive = {
-            active: false,
-            lat: null,
-            lng: null,
-            speed: null,
-            heading: null,
-            accuracy: null,
-            riderId: 'RDR-01',
-            orderId: '',
-            arrivedOrderId: '',
-            updatedAt: ''
+        if (e.target.closest('#admin-acc-delete-role-history-btn')) {
+          var sel = document.getElementById('admin-erase-role-select');
+          var targetRole = sel ? sel.value : 'rider';
+          var roleLabels = {
+            rider: 'Rider',
+            employee: 'Staff / Employee',
+            admin: 'Admin'
           };
-          writeJSON(RIDER_LIVE_KEY, state.riderLive);
-          fbRequest('PUT', 'riderLive', state.riderLive);
+          var niceLabel = roleLabels[targetRole] || targetRole;
+          if (!confirm('Sirf ' + niceLabel + ' ki saari history aur notifications delete karni hain? (Customers ka data safe rahega)')) return;
 
-          // 3. Scrub staff/rider operational logs & hide completed/cancelled orders from staff view while keeping customer records intact
-          for (var k = 0; k < state.orders.length; k++) {
-            var ord = state.orders[k];
-            if (!ord) continue;
-            delete ord.riderAppointed;
-            delete ord.riderAppointedAt;
-            delete ord.riderArrivedAtLocation;
-            delete ord.riderArrivedAt;
-            delete ord.riderLastLat;
-            delete ord.riderLastLng;
-            delete ord.handoverPiecesDone;
-            delete ord.handoverConfirmed;
-            delete ord.handoverAt;
-            delete ord.assignedEmployeeId;
-            ord.pendingPhotos = [];
-            if (ord.status === 'Delivered' || ord.status === 'Cancelled') {
-              ord.staffArchived = true;
+          // 1. Delete notifications belonging specifically to the chosen role
+          var remainingNotifs = [];
+          for (var nIdx = 0; nIdx < state.notifications.length; nIdx++) {
+            var nt = state.notifications[nIdx];
+            if (!nt) continue;
+            if (nt.targetRole === targetRole) {
+              if (nt.id) fbRequest('DELETE', 'notifications/' + encodeURIComponent(nt.id), null);
+            } else {
+              remainingNotifs.push(nt);
             }
-            pushOrderToCloud(ord);
           }
-          // Keep active orders in staff queue; remove staff-archived completed/cancelled orders from local staff list only if customer isn't viewing them
-          state.orders = state.orders.filter(function (o) {
-            return o && !o.staffArchived;
-          });
-          writeJSON(KEYS.ORDERS, state.orders);
+          state.notifications = remainingNotifs;
+          writeJSON(NOTIF_LOG_KEY, state.notifications);
 
+          // 2. Clean role-specific operational history on orders without touching customer records
+          if (targetRole === 'rider') {
+            state.riderLive = {
+              active: false,
+              lat: null,
+              lng: null,
+              speed: null,
+              heading: null,
+              accuracy: null,
+              riderId: 'RDR-01',
+              orderId: '',
+              arrivedOrderId: '',
+              updatedAt: ''
+            };
+            writeJSON(RIDER_LIVE_KEY, state.riderLive);
+            fbRequest('PUT', 'riderLive', state.riderLive);
+
+            for (var k = 0; k < state.orders.length; k++) {
+              var ord = state.orders[k];
+              if (!ord) continue;
+              delete ord.riderAppointed;
+              delete ord.riderAppointedAt;
+              delete ord.riderArrivedAtLocation;
+              delete ord.riderArrivedAt;
+              delete ord.riderLastLat;
+              delete ord.riderLastLng;
+              delete ord.handoverPiecesDone;
+              delete ord.handoverConfirmed;
+              delete ord.handoverAt;
+              pushOrderToCloud(ord);
+            }
+          } else if (targetRole === 'employee') {
+            for (var k = 0; k < state.orders.length; k++) {
+              var ord = state.orders[k];
+              if (!ord) continue;
+              delete ord.assignedEmployeeId;
+              delete ord.handoverPiecesDone;
+              delete ord.handoverConfirmed;
+              delete ord.handoverAt;
+              ord.pendingPhotos = (ord.pendingPhotos || []).filter(function (p) {
+                return String(p.uploadedByRole || '').toLowerCase() !== 'employee';
+              });
+              pushOrderToCloud(ord);
+            }
+          } else if (targetRole === 'admin') {
+            state.adminUnlockedOrders = {};
+            for (var k = 0; k < state.orders.length; k++) {
+              var ord = state.orders[k];
+              if (!ord) continue;
+              ord.pendingPhotos = [];
+              if (ord.status === 'Delivered' || ord.status === 'Cancelled') {
+                ord.adminArchived = true;
+              }
+              pushOrderToCloud(ord);
+            }
+          }
+
+          writeJSON(KEYS.ORDERS, state.orders);
           openStaffAccountView();
-          showToast('All Admin, Rider & Staff history erased! Customers data safe.');
+          showToast(niceLabel + ' history deleted! Customers data safe.');
           return;
         }
         if (e.target.closest('#staff-logout-btn')) {
