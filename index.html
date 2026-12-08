@@ -651,33 +651,34 @@
       position: absolute;
       top: 0;
       left: 0;
-      width: 62px;
-      height: 2.2px;
+      width: 58px;
+      height: 2px;
       border-radius: 999px;
-      /* Right side = bright falling head, Left side = fading tail behind the head */
-      background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(186,230,253,0.38) 58%, rgba(224,242,254,0.92) 90%, #FFFFFF 100%);
-      box-shadow: 0 0 10px rgba(186, 230, 253, 0.92);
+      /* Right end = bright falling head, Left end = soft tail trailing behind */
+      background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(186,230,253,0.34) 60%, rgba(224,242,254,0.88) 90%, #FFFFFF 100%);
+      box-shadow: 0 0 8px rgba(186, 230, 253, 0.82);
       opacity: 0;
       transform-origin: 100% 50%;
+      will-change: transform, opacity;
       pointer-events: none;
     }
 
     @keyframes sakuraMeteorFlight {
       0% {
         opacity: 0;
-        transform: translate3d(var(--sx, 220px), var(--sy, 6px), 0) rotate(var(--ang, 152deg)) scaleX(0.45);
+        transform: translate3d(var(--sx, 220px), var(--sy, 8px), 0) rotate(154deg) scaleX(0.55);
       }
-      14% {
-        opacity: 1;
-        transform: translate3d(calc(var(--sx, 220px) + var(--dx, -90px) * 0.14), calc(var(--sy, 6px) + var(--dy, 36px) * 0.14), 0) rotate(var(--ang, 152deg)) scaleX(1);
+      18% {
+        opacity: 0.92;
+        transform: translate3d(calc(var(--sx, 220px) + var(--travel, 96px) * -0.8988 * 0.18), calc(var(--sy, 8px) + var(--travel, 96px) * 0.4384 * 0.18), 0) rotate(154deg) scaleX(1);
       }
-      78% {
-        opacity: 0.95;
-        transform: translate3d(calc(var(--sx, 220px) + var(--dx, -90px) * 0.78), calc(var(--sy, 6px) + var(--dy, 36px) * 0.78), 0) rotate(var(--ang, 152deg)) scaleX(1);
+      76% {
+        opacity: 0.88;
+        transform: translate3d(calc(var(--sx, 220px) + var(--travel, 96px) * -0.8988 * 0.76), calc(var(--sy, 8px) + var(--travel, 96px) * 0.4384 * 0.76), 0) rotate(154deg) scaleX(1);
       }
       100% {
         opacity: 0;
-        transform: translate3d(calc(var(--sx, 220px) + var(--dx, -90px)), calc(var(--sy, 6px) + var(--dy, 36px)), 0) rotate(var(--ang, 152deg)) scaleX(0.35);
+        transform: translate3d(calc(var(--sx, 220px) + var(--travel, 96px) * -0.8988), calc(var(--sy, 8px) + var(--travel, 96px) * 0.4384), 0) rotate(154deg) scaleX(0.45);
       }
     }
 
@@ -833,23 +834,23 @@
     @keyframes sakuraGlassBeadCycle {
       0% {
         opacity: 0;
-        transform: translate3d(var(--d-x, 120px), var(--d-y, 10px), 0) scale(0.55);
+        transform: translate3d(var(--d-x, 120px), var(--d-y, 10px), 0) scale(0.7);
       }
-      12% {
-        opacity: 0.92;
-        transform: translate3d(var(--d-x, 120px), var(--d-y, 10px), 0) scale(1);
+      22% {
+        opacity: 0.88;
+        transform: translate3d(var(--d-x, 120px), calc(var(--d-y, 10px) + var(--d-cling, 2px)), 0) scale(1);
       }
-      55% {
-        opacity: 0.9;
-        transform: translate3d(var(--d-x, 120px), calc(var(--d-y, 10px) + var(--d-cling, 4px)), 0) scale(1.03);
+      62% {
+        opacity: 0.86;
+        transform: translate3d(var(--d-x, 120px), calc(var(--d-y, 10px) + var(--d-cling, 3px)), 0) scale(1.01);
       }
-      88% {
-        opacity: 0.75;
-        transform: translate3d(calc(var(--d-x, 120px) + var(--d-drift, 2px)), calc(var(--d-y, 10px) + var(--d-cling, 4px) + var(--d-slide, 22px)), 0) scale(0.96);
+      90% {
+        opacity: 0.55;
+        transform: translate3d(calc(var(--d-x, 120px) + var(--d-drift, 1px)), calc(var(--d-y, 10px) + var(--d-cling, 3px) + var(--d-slide, 18px)), 0) scale(0.96);
       }
       100% {
         opacity: 0;
-        transform: translate3d(calc(var(--d-x, 120px) + var(--d-drift, 2px)), calc(var(--d-y, 10px) + var(--d-cling, 4px) + var(--d-slide, 28px)), 0) scale(0.75);
+        transform: translate3d(calc(var(--d-x, 120px) + var(--d-drift, 1px)), calc(var(--d-y, 10px) + var(--d-cling, 3px) + var(--d-slide, 22px)), 0) scale(0.8);
       }
     }
 
@@ -4203,7 +4204,7 @@
         if (sc) sc.innerHTML = '';
       }
 
-      /* Launch one physically consistent shooting star (bright head in front, tail trailing behind) */
+      /* Launch one smooth shooting star along a fixed single angle (154 deg) */
       function spawnSingleShootingStar() {
         var sc = document.getElementById('sky-shooters-container');
         var header = document.querySelector('#screen-customer .app-topbar');
@@ -4211,47 +4212,50 @@
         var w = header.clientWidth || 360;
         var h = header.clientHeight || 76;
 
-        // Start in upper-right/upper-mid sky and fall diagonally downward-left
-        var sx = Math.round(w * (0.48 + Math.random() * 0.44));
-        var sy = Math.round(4 + Math.random() * Math.max(8, h * 0.28));
-        var dx = -Math.round(70 + Math.random() * 68); // moves left
-        var dy = Math.round(28 + Math.random() * Math.max(12, h * 0.36)); // falls down
-        // Angle of vector (dx, dy) in screen coords: atan2(dy, dx)
-        var angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
-        var durMs = Math.round(620 + Math.random() * 340);
+        // Keep travel distance well inside the 76px bar height so it glides smoothly like a shooting star
+        var maxTravelByHeight = Math.max(46, Math.floor((h * 0.56) / 0.4384));
+        var travelPx = Math.round(52 + Math.random() * Math.min(54, Math.max(14, maxTravelByHeight - 52)));
+        var horizSpan = Math.round(travelPx * 0.8988);
+        var vertSpan = Math.round(travelPx * 0.4384);
+
+        var sx = Math.round(Math.max(horizSpan + 24, w * (0.55 + Math.random() * 0.36)));
+        var sy = Math.round(6 + Math.random() * Math.max(4, h * 0.22));
+        var durMs = Math.round(920 + Math.random() * 280); // smooth ~0.92s to 1.2s glide
 
         var el = document.createElement('div');
         el.className = 'sky-shooting-star';
         el.style.setProperty('--sx', sx + 'px');
         el.style.setProperty('--sy', sy + 'px');
-        el.style.setProperty('--dx', dx + 'px');
-        el.style.setProperty('--dy', dy + 'px');
-        el.style.setProperty('--ang', angleDeg.toFixed(1) + 'deg');
-        el.style.animation = 'sakuraMeteorFlight ' + durMs + 'ms cubic-bezier(0.2, 0.72, 0.35, 1) forwards';
+        el.style.setProperty('--travel', travelPx + 'px');
+        el.style.animation = 'sakuraMeteorFlight ' + durMs + 'ms cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards';
         sc.appendChild(el);
 
         setTimeout(function () {
           if (el && el.parentNode) el.parentNode.removeChild(el);
-        }, durMs + 80);
+        }, durMs + 120);
       }
 
-      /* Random intervals & random burst count (1 to 3 max), staggered so they don't all pop identically */
+      /* Random timing & random count (max 2), with 0.5s–3.0s gap between two stars */
       function scheduleNextShootingWave() {
         if (shooterScheduleTimer) clearTimeout(shooterScheduleTimer);
-        var delayMs = Math.round(1300 + Math.random() * 4400); // ~1.3s to 5.7s random gap
+        var waveGapMs = Math.round(1400 + Math.random() * 3800);
         shooterScheduleTimer = setTimeout(function () {
           var header = document.querySelector('#screen-customer .app-topbar');
           if (header && header.classList.contains('sky-night')) {
-            var count = Math.floor(Math.random() * 3) + 1; // 1, 2, or 3 stars max
-            for (var i = 0; i < count; i++) {
-              var staggerMs = i === 0 ? 0 : Math.round(260 + Math.random() * 680) * i;
-              (function (wait) {
-                setTimeout(spawnSingleShootingStar, wait);
-              })(staggerMs);
+            var count = Math.floor(Math.random() * 2) + 1; // 1 or 2 stars max
+            spawnSingleShootingStar();
+            if (count === 2) {
+              var betweenGapMs = Math.round(500 + Math.random() * 2500); // strictly 0.5s to 3.0s
+              setTimeout(function () {
+                var hNow = document.querySelector('#screen-customer .app-topbar');
+                if (hNow && hNow.classList.contains('sky-night')) {
+                  spawnSingleShootingStar();
+                }
+              }, betweenGapMs);
             }
           }
           scheduleNextShootingWave();
-        }, delayMs);
+        }, waveGapMs);
       }
 
       /* Populate twinkling stars + random shooting star waves at night */
