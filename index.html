@@ -2249,46 +2249,35 @@
           </div>
         </div>
 
-        <!-- TAB 4: ACCOUNT, THEME, ADDRESS BOOK, REFER & SHARE, SUPPORT -->
+        <!-- TAB 4: CLEAN PROFESSIONAL ACCOUNT TAB -->
         <div id="tab-account" class="tab-pane">
-          <div class="container" style="display:flex;flex-direction:column;gap:14px;">
-            <div class="card card-royal">
+          <div class="container" style="display:flex;flex-direction:column;gap:10px;">
+            <div class="card" style="padding:14px 15px;">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
                 <div style="min-width:0;flex:1;">
-                  <div id="acc-cust-name" style="font-size:18px;font-weight:800;"></div>
-                  <div id="acc-cust-phone" style="font-size:13.5px;color:var(--muted);font-weight:600;"></div>
+                  <div id="acc-cust-name" style="font-size:16px;font-weight:800;"></div>
+                  <div id="acc-cust-phone" style="font-size:12.5px;color:var(--muted);font-weight:600;margin-top:2px;"></div>
+                  <div id="acc-active-addr-line" style="font-size:12px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
                 </div>
-                <button type="button" id="open-edit-profile-btn" class="btn btn-outline btn-sm">✏️ Edit Profile</button>
+                <button type="button" id="open-edit-profile-btn" class="btn btn-royal btn-sm" style="white-space:nowrap;">✏️ Edit Profile</button>
               </div>
             </div>
 
-            <div class="theme-switcher-card" data-theme-bar style="margin-bottom:0;padding:14px 16px;border-radius:var(--radius-lg);">
-              <div>
-                <div style="font-size:14.5px;font-weight:800;">Theme Settings</div>
-                <div style="font-size:12px;color:var(--muted);">Switch between Light &amp; Dark mode</div>
-              </div>
+            <div class="theme-switcher-card" data-theme-bar style="margin-bottom:0;padding:12px 15px;border-radius:var(--radius-lg);">
+              <div style="font-size:13.5px;font-weight:800;">Appearance</div>
               <div class="theme-seg">
                 <button type="button" class="theme-seg-btn" data-set-theme="light">☀️ Light</button>
                 <button type="button" class="theme-seg-btn" data-set-theme="dark">🌙 Dark</button>
               </div>
             </div>
 
-            <div class="card">
-              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-                <div style="font-size:15px;font-weight:800;">Saved Addresses</div>
-                <button type="button" id="open-add-address-btn" class="btn btn-royal btn-sm">+ Add Address</button>
-              </div>
-              <div id="account-addresses-list" style="display:flex;flex-direction:column;gap:8px;"></div>
-            </div>
-
-            <!-- Compact 1-Tap Refer & Share Card + Half-Screen Send Sheet -->
-            <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 15px;">
+            <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 15px;">
               <div style="min-width:0;flex:1;">
-                <div style="font-size:14.5px;font-weight:800;">Refer &amp; Share</div>
-                <div id="referral-code-display" style="font-size:12px;font-weight:800;color:var(--royal-deep);">SAKURA-0000</div>
+                <div style="font-size:13.5px;font-weight:800;">Refer &amp; Share</div>
+                <div id="referral-code-display" style="font-size:11.5px;font-weight:700;color:var(--royal-deep);">SAKURA-0000</div>
                 <div id="referral-stats-text" style="font-size:11px;color:var(--muted);"></div>
               </div>
-              <button type="button" id="open-share-sheet-btn" class="btn btn-royal btn-sm" style="white-space:nowrap;">📤 Share</button>
+              <button type="button" id="open-share-sheet-btn" class="btn btn-outline btn-sm" style="white-space:nowrap;">📤 Share</button>
             </div>
             <button type="button" id="account-install-apk-btn" class="btn btn-royal btn-block btn-sm" style="display:none;">⬇️ Install APK</button>
 
@@ -2520,35 +2509,57 @@
   </div>
 
   
-  <!-- Edit Profile Modal -->
+  <!-- Edit Profile Page / Modal (Name, Number, Address & Location Pin) -->
   <div id="modal-edit-profile" class="modal-backdrop">
-    <div class="modal-card">
+    <div class="modal-card" style="max-width:480px;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-        <div style="font-size:16px;font-weight:800;">Edit Profile</div>
+        <div style="font-size:17px;font-weight:800;">Edit Profile &amp; Address</div>
         <button type="button" class="btn btn-subtle btn-sm" data-close-modal="modal-edit-profile">✕</button>
       </div>
       <form id="edit-profile-form">
-        <div class="form-group">
-          <label class="form-label" for="edit-prof-title">Title *</label>
-          <select class="form-select" id="edit-prof-title" required>
-            <option value="Mr.">Mr.</option>
-            <option value="Mrs.">Mrs.</option>
-            <option value="Miss">Miss</option>
-          </select>
+        <div style="display:grid;grid-template-columns:96px 1fr;gap:8px;">
+          <div class="form-group">
+            <label class="form-label" for="edit-prof-title">Title *</label>
+            <select class="form-select" id="edit-prof-title" required>
+              <option value="Mr.">Mr.</option>
+              <option value="Mrs.">Mrs.</option>
+              <option value="Miss">Miss</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="edit-prof-first">First Name *</label>
+            <input class="form-input" id="edit-prof-first" type="text" required />
+          </div>
         </div>
-        <div class="form-group">
-          <label class="form-label" for="edit-prof-first">First Name *</label>
-          <input class="form-input" id="edit-prof-first" type="text" required />
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div class="form-group">
+            <label class="form-label" for="edit-prof-last">Last Name</label>
+            <input class="form-input" id="edit-prof-last" type="text" placeholder="Optional" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="edit-prof-phone">Mobile (10 digits) *</label>
+            <input class="form-input" id="edit-prof-phone" type="tel" inputmode="numeric" maxlength="15" required />
+          </div>
         </div>
-        <div class="form-group">
-          <label class="form-label" for="edit-prof-last">Last Name (Optional)</label>
-          <input class="form-input" id="edit-prof-last" type="text" />
+
+        <div style="border-top:1px solid var(--border);padding-top:12px;margin-top:4px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+            <label class="form-label" style="margin:0;">New Address &amp; Location Pin *</label>
+            <button type="button" id="edit-prof-gps-btn" class="btn btn-outline btn-sm" style="padding:5px 9px;font-size:11.5px;">📍 Locate Me</button>
+          </div>
+          <div style="display:grid;grid-template-columns:110px 1fr;gap:8px;margin-bottom:8px;">
+            <select class="form-select" id="edit-prof-addr-label" style="padding:9px 10px;font-size:13px;">
+              <option value="Home">Home</option>
+              <option value="Office">Office</option>
+              <option value="Other">Other</option>
+            </select>
+            <input class="form-input" id="edit-prof-addr-text" type="text" style="padding:9px 12px;font-size:13.5px;" placeholder="Naya pata (House, Street, Colony)" required />
+          </div>
+          <div id="edit-prof-map-box" class="map-picker-box" style="height:170px;margin-top:4px;"></div>
+          <div id="edit-prof-pin-status" class="pin-status-pill">Tap map or Locate Me to set location pin.</div>
         </div>
-        <div class="form-group">
-          <label class="form-label" for="edit-prof-phone">Mobile Number (10 digits) *</label>
-          <input class="form-input" id="edit-prof-phone" type="tel" inputmode="numeric" maxlength="15" required />
-        </div>
-        <button type="submit" class="btn btn-royal btn-block">Save Profile</button>
+
+        <button type="submit" class="btn btn-royal btn-block" style="margin-top:14px;">Save Changes</button>
       </form>
     </div>
   </div>
@@ -3119,10 +3130,13 @@
 
       function enqueueCloudWrite(method, subPath, bodyObj) {
         if (!subPath) return;
-        // Deduplicate writes to the same subPath so rapid edits keep only the newest payload
-        syncQueue = syncQueue.filter(function (entry) {
-          return !(entry.method === method && entry.subPath === subPath);
-        });
+        // Deduplicate config/logo overwrites, but never drop distinct order IDs
+        var isOrderWrite = subPath.indexOf('orders/') === 0;
+        if (!isOrderWrite) {
+          syncQueue = syncQueue.filter(function (entry) {
+            return !(entry.method === method && entry.subPath === subPath);
+          });
+        }
         syncQueue.push({
           method: method,
           subPath: subPath,
@@ -5121,7 +5135,7 @@
 
         var wasOffline = isAppOffline();
         var placedIso = new Date().toISOString();
-        var orderId = 'SKR-' + String(Math.floor(100000 + Math.random() * 900000));
+        var orderId = 'SKR-' + String(Date.now()).slice(-5) + String(Math.floor(10 + Math.random() * 89));
         var lockedExpressPct = state.deliveryType === 'Express'
           ? Number(state.settings.expressSurchargePct != null ? state.settings.expressSurchargePct : 30)
           : 0;
@@ -5355,25 +5369,11 @@
         emLink.href = 'mailto:' + state.settings.gmail;
         emLink.textContent = state.settings.gmail;
 
-        var addrList = document.getElementById('account-addresses-list');
-        addrList.innerHTML = (cust.addresses || []).map(function (a) {
-          var isSel = a.id === cust.activeAddressId;
-          var delInfo = getAddressDeliveryInfo(a);
-          return (
-            '<div style="padding:10px 12px;border-radius:12px;border:1.5px solid ' + (isSel ? 'var(--royal)' : 'var(--border)') + ';background:' + (isSel ? 'var(--royal-soft)' : 'var(--pearl)') + ';display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
-              '<div style="min-width:0;flex:1;">' +
-                '<div style="font-size:12.5px;font-weight:800;">' + esc(a.label) + (isSel ? ' • Active' : '') + '</div>' +
-                '<div style="font-size:12.5px;color:var(--text-secondary);">' + esc(a.text) + '</div>' +
-                '<div style="font-size:11px;color:var(--royal-deep);font-weight:700;margin-top:2px;">🚚 ' + esc(delInfo.label) + '</div>' +
-                (a.mapsUrl ? '<a href="' + esc(a.mapsUrl) + '" target="_blank" rel="noopener" style="font-size:11.5px;color:var(--royal-deep);font-weight:700;">📍 View Pinned Location</a>' : '') +
-              '</div>' +
-              '<div style="display:flex;gap:6px;flex-shrink:0;">' +
-                (!isSel ? '<button type="button" class="btn btn-royal btn-sm" data-set-active-addr="' + esc(a.id) + '">Use</button>' : '') +
-                (cust.addresses.length > 1 ? '<button type="button" class="btn btn-danger btn-sm" data-del-addr="' + esc(a.id) + '">✕</button>' : '') +
-              '</div>' +
-            '</div>'
-          );
-        }).join('');
+        var activeA = getActiveAddress(cust);
+        var activeAddrEl = document.getElementById('acc-active-addr-line');
+        if (activeAddrEl) {
+          activeAddrEl.textContent = activeA ? (activeA.label + ': ' + activeA.text) : '';
+        }
 
         var code = cust.referralCode || generateReferralCode(cust.phone);
         var refCodeEl = document.getElementById('referral-code-display');
@@ -7970,11 +7970,22 @@
       }, 12000);
     })();
   
-      /* Edit Profile & Half-Screen Share Sheet Handlers */
+      /* Edit Profile (Name, Phone, New Address & Pin) + Half-Screen Share Sheet */
       (function wireProfileAndShareHandlers() {
-        var editBtn = document.getElementById('open-edit-profile-btn');
-        if (editBtn) {
-          editBtn.addEventListener('click', function () {
+        var editPinCoords = null;
+
+        function updateEditProfilePin(lat, lng) {
+          editPinCoords = { lat: lat, lng: lng };
+          var st = document.getElementById('edit-prof-pin-status');
+          if (st) {
+            st.className = 'pin-status-pill pinned';
+            st.textContent = '✓ Pinned: ' + Number(lat).toFixed(5) + ', ' + Number(lng).toFixed(5);
+          }
+        }
+
+        document.addEventListener('click', function (e) {
+          var editBtn = e.target.closest('#open-edit-profile-btn');
+          if (editBtn) {
             var cust = getCurrentCustomer();
             if (!cust) return;
             var full = String(cust.name || '').trim();
@@ -7994,7 +8005,52 @@
             document.getElementById('edit-prof-first').value = firstVal;
             document.getElementById('edit-prof-last').value = lastVal;
             document.getElementById('edit-prof-phone').value = cust.phone || '';
+
+            var activeAddr = getActiveAddress(cust);
+            document.getElementById('edit-prof-addr-label').value = (activeAddr && activeAddr.label) || 'Home';
+            document.getElementById('edit-prof-addr-text').value = (activeAddr && activeAddr.text) || '';
+            var startLat = (activeAddr && activeAddr.lat != null) ? Number(activeAddr.lat) : Number(state.settings.shopLat || 29.3854421);
+            var startLng = (activeAddr && activeAddr.lng != null) ? Number(activeAddr.lng) : Number(state.settings.shopLng || 76.9487159);
+            updateEditProfilePin(startLat, startLng);
+
             openModal('modal-edit-profile');
+            setTimeout(function () {
+              initInteractiveMap('edit-prof-map-box', startLat, startLng, true, updateEditProfilePin);
+            }, 100);
+            return;
+          }
+
+          var shareBtn = e.target.closest('#open-share-sheet-btn');
+          if (shareBtn) {
+            var cust2 = getCurrentCustomer();
+            var code2 = (cust2 && cust2.referralCode) ? cust2.referralCode : generateReferralCode(cust2 && cust2.phone);
+            var url2 = getReferralShareUrl(code2);
+            var cEl = document.getElementById('sheet-ref-code');
+            var lEl = document.getElementById('sheet-ref-link');
+            if (cEl) cEl.textContent = code2;
+            if (lEl) lEl.textContent = url2;
+            var sb = document.getElementById('share-sheet-backdrop');
+            if (sb) sb.classList.add('open');
+            return;
+          }
+
+          if (e.target.closest('#close-share-sheet-btn')) {
+            var sb2 = document.getElementById('share-sheet-backdrop');
+            if (sb2) sb2.classList.remove('open');
+          }
+        });
+
+        var editGpsBtn = document.getElementById('edit-prof-gps-btn');
+        if (editGpsBtn) {
+          editGpsBtn.addEventListener('click', function () {
+            acquireDeviceGpsOnce(function (fix) {
+              var inst = mapInstances['edit-prof-map-box'];
+              if (inst && inst.setPin) inst.setPin(fix.lat, fix.lng, true);
+              else updateEditProfilePin(fix.lat, fix.lng);
+              showToast('Location pinned!');
+            }, function () {
+              showToast('Tap on the map to set pin.');
+            }, { allowNetworkFallback: true });
           });
         }
 
@@ -8008,17 +8064,31 @@
             var fVal = document.getElementById('edit-prof-first').value.trim();
             var lVal = document.getElementById('edit-prof-last').value.trim();
             var newPh = document.getElementById('edit-prof-phone').value.trim().replace(/\D/g, '');
-            if (!fVal) {
-              showToast('First Name daalna zaruri hai.');
-              return;
-            }
-            if (newPh.length < 10) {
-              showToast('Valid 10-digit mobile number daalein.');
-              return;
-            }
+            var addrLabel = document.getElementById('edit-prof-addr-label').value || 'Home';
+            var addrText = document.getElementById('edit-prof-addr-text').value.trim();
+
+            if (!fVal) { showToast('First Name daalna zaruri hai.'); return; }
+            if (newPh.length < 10) { showToast('Valid 10-digit mobile number daalein.'); return; }
+            if (!addrText) { showToast('Naya address daalna zaruri hai.'); return; }
+
             var oldPh = cust.phone;
             cust.name = (tVal + ' ' + fVal + (lVal ? (' ' + lVal) : '')).trim();
             cust.phone = newPh;
+
+            var pinLat = editPinCoords ? editPinCoords.lat : Number(state.settings.shopLat || 29.3854421);
+            var pinLng = editPinCoords ? editPinCoords.lng : Number(state.settings.shopLng || 76.9487159);
+            var newAddrId = 'addr_' + Date.now();
+            var updatedAddr = {
+              id: newAddrId,
+              label: addrLabel,
+              text: addrText,
+              lat: pinLat,
+              lng: pinLng,
+              mapsUrl: 'https://maps.google.com/?q=' + pinLat + ',' + pinLng
+            };
+            cust.addresses = [updatedAddr];
+            cust.activeAddressId = newAddrId;
+
             if (newPh !== oldPh) {
               delete state.customers[oldPh];
               state.customers[newPh] = cust;
@@ -8032,7 +8102,7 @@
             closeModal('modal-edit-profile');
             refreshCustomerUI();
             renderAccountTab();
-            showToast('Profile updated!');
+            showToast('Profile & address updated!');
           });
         }
 
@@ -8040,28 +8110,11 @@
           var cust = getCurrentCustomer();
           var code = (cust && cust.referralCode) ? cust.referralCode : generateReferralCode(cust && cust.phone);
           var url = getReferralShareUrl(code);
-          var text = 'Join Sakura Dry Cleaners — Dry Cleaning, Steam Iron & Doorstep Pickup in Panipat! Referral Code: ' + code + ' ' + url;
+          var text = 'Sakura Dry Cleaners — Referral Code: ' + code + ' ' + url;
           return { code: code, url: url, text: text };
         }
 
-        var openSheetBtn = document.getElementById('open-share-sheet-btn');
         var sheetBackdrop = document.getElementById('share-sheet-backdrop');
-        var closeSheetBtn = document.getElementById('close-share-sheet-btn');
-        if (openSheetBtn && sheetBackdrop) {
-          openSheetBtn.addEventListener('click', function () {
-            var p = getSharePayload();
-            var cEl = document.getElementById('sheet-ref-code');
-            var lEl = document.getElementById('sheet-ref-link');
-            if (cEl) cEl.textContent = p.code;
-            if (lEl) lEl.textContent = p.url;
-            sheetBackdrop.classList.add('open');
-          });
-        }
-        if (closeSheetBtn && sheetBackdrop) {
-          closeSheetBtn.addEventListener('click', function () {
-            sheetBackdrop.classList.remove('open');
-          });
-        }
         if (sheetBackdrop) {
           sheetBackdrop.addEventListener('click', function (e) {
             if (e.target === sheetBackdrop) sheetBackdrop.classList.remove('open');
