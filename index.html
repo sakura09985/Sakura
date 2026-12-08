@@ -1890,6 +1890,57 @@
       display: flex;
     }
 
+    /* Plain blended header for non-Home customer tabs (no weather, no royal blue line) */
+    .app-topbar.topbar-plain {
+      min-height: 54px;
+      padding: calc(10px + var(--safe-top)) 16px 10px;
+      background: var(--pearl) !important;
+      color: var(--black) !important;
+      border-bottom: 1px solid var(--border) !important;
+      overflow: visible;
+    }
+    .app-topbar.topbar-plain::before,
+    .app-topbar.topbar-plain::after,
+    .app-topbar.topbar-plain .topbar-fx-layer,
+    .app-topbar.topbar-plain .topbar-wx-right {
+      display: none !important;
+    }
+    .app-topbar.topbar-plain .topbar-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--black);
+    }
+    .app-topbar.topbar-plain .topbar-sub {
+      display: none !important;
+    }
+
+    /* Half-screen bottom share sheet */
+    .share-sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 960;
+      background: rgba(5, 6, 10, 0.65);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .share-sheet-backdrop.open {
+      display: flex;
+    }
+    .share-sheet-card {
+      width: 100%;
+      max-width: 720px;
+      max-height: 52vh;
+      background: var(--white);
+      color: var(--black);
+      border-top: 2px solid var(--royal);
+      border-radius: 20px 20px 0 0;
+      padding: 16px 18px calc(18px + var(--safe-bottom));
+      box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.35);
+      overflow-y: auto;
+    }
+
+
   </style>
 </head>
 <body>
@@ -2198,16 +2249,16 @@
           </div>
         </div>
 
-        <!-- TAB 4: ACCOUNT, THEME, ADDRESS BOOK, REFER & SHARE (NO MONEY/COUPONS SHOWN), SUPPORT -->
+        <!-- TAB 4: ACCOUNT, THEME, ADDRESS BOOK, REFER & SHARE, SUPPORT -->
         <div id="tab-account" class="tab-pane">
           <div class="container" style="display:flex;flex-direction:column;gap:14px;">
             <div class="card card-royal">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-                <div>
+                <div style="min-width:0;flex:1;">
                   <div id="acc-cust-name" style="font-size:18px;font-weight:800;"></div>
                   <div id="acc-cust-phone" style="font-size:13.5px;color:var(--muted);font-weight:600;"></div>
                 </div>
-                <span class="royal-badge">Sakura Member</span>
+                <button type="button" id="open-edit-profile-btn" class="btn btn-outline btn-sm">✏️ Edit Profile</button>
               </div>
             </div>
 
@@ -2230,29 +2281,16 @@
               <div id="account-addresses-list" style="display:flex;flex-direction:column;gap:8px;"></div>
             </div>
 
-            <!-- Refer & Share App (Strictly NO cash/money/coupon amounts shown) -->
-            <div class="card card-royal">
-              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-                <div style="font-size:15px;font-weight:800;">Refer &amp; Share Sakura</div>
-                <span class="dark-badge">QR Invite</span>
+            <!-- Compact 1-Tap Refer & Share Card + Half-Screen Send Sheet -->
+            <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 15px;">
+              <div style="min-width:0;flex:1;">
+                <div style="font-size:14.5px;font-weight:800;">Refer &amp; Share</div>
+                <div id="referral-code-display" style="font-size:12px;font-weight:800;color:var(--royal-deep);">SAKURA-0000</div>
+                <div id="referral-stats-text" style="font-size:11px;color:var(--muted);"></div>
               </div>
-              <div style="font-size:12.5px;color:var(--muted);margin-bottom:12px;">
-                Share your personal Sakura QR code or referral code with friends &amp; neighbors in Panipat.
-              </div>
-
-              <div style="display:flex;flex-direction:column;align-items:center;background:var(--pearl);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:12px;">
-                <canvas id="referral-qr-canvas" width="180" height="180" style="width:180px;height:180px;image-rendering:pixelated;"></canvas>
-                <div style="margin-top:10px;font-size:11.5px;color:var(--muted);font-weight:700;">YOUR REFERRAL CODE</div>
-                <div id="referral-code-display" style="font-size:18px;font-weight:900;letter-spacing:0.06em;color:var(--royal-deep);margin-top:2px;">SAKURA-0000</div>
-                <div id="referral-stats-text" style="font-size:12px;color:var(--muted);font-weight:700;margin-top:4px;"></div>
-              </div>
-
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
-                <button type="button" id="copy-ref-btn" class="btn btn-outline btn-sm">📋 Copy Link &amp; Code</button>
-                <button type="button" id="share-ref-wa-btn" class="btn btn-whatsapp btn-sm">📲 Share on WhatsApp</button>
-              </div>
-              <button type="button" id="account-install-apk-btn" class="btn btn-royal btn-block btn-sm">⬇️ Install APK</button>
+              <button type="button" id="open-share-sheet-btn" class="btn btn-royal btn-sm" style="white-space:nowrap;">📤 Share</button>
             </div>
+            <button type="button" id="account-install-apk-btn" class="btn btn-royal btn-block btn-sm" style="display:none;">⬇️ Install APK</button>
 
             <!-- Help & Support -->
             <div class="card" id="help-contact-card" style="cursor:pointer;user-select:none;">
@@ -2478,6 +2516,60 @@
       <button type="button" id="mandatory-loc-retry-btn" class="btn btn-outline btn-block btn-sm" style="display:none;margin-bottom:8px;">
         🔄 I Enabled Location in Settings — Retry
       </button>
+    </div>
+  </div>
+
+  
+  <!-- Edit Profile Modal -->
+  <div id="modal-edit-profile" class="modal-backdrop">
+    <div class="modal-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+        <div style="font-size:16px;font-weight:800;">Edit Profile</div>
+        <button type="button" class="btn btn-subtle btn-sm" data-close-modal="modal-edit-profile">✕</button>
+      </div>
+      <form id="edit-profile-form">
+        <div class="form-group">
+          <label class="form-label" for="edit-prof-title">Title *</label>
+          <select class="form-select" id="edit-prof-title" required>
+            <option value="Mr.">Mr.</option>
+            <option value="Mrs.">Mrs.</option>
+            <option value="Miss">Miss</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="edit-prof-first">First Name *</label>
+          <input class="form-input" id="edit-prof-first" type="text" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="edit-prof-last">Last Name (Optional)</label>
+          <input class="form-input" id="edit-prof-last" type="text" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="edit-prof-phone">Mobile Number (10 digits) *</label>
+          <input class="form-input" id="edit-prof-phone" type="tel" inputmode="numeric" maxlength="15" required />
+        </div>
+        <button type="submit" class="btn btn-royal btn-block">Save Profile</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Half-Screen Share Pop-Up Sheet -->
+  <div id="share-sheet-backdrop" class="share-sheet-backdrop" role="dialog" aria-label="Share Sakura">
+    <div class="share-sheet-card">
+      <div style="width:42px;height:4px;border-radius:999px;background:var(--border);margin:0 auto 12px;"></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <div style="font-size:16px;font-weight:800;">Refer &amp; Share</div>
+        <button type="button" id="close-share-sheet-btn" class="btn btn-subtle btn-sm">✕</button>
+      </div>
+      <div style="padding:10px 12px;border-radius:10px;background:var(--pearl);border:1px solid var(--border);margin-bottom:12px;font-size:12.5px;">
+        <div><strong>Referral Code:</strong> <span id="sheet-ref-code" style="color:var(--royal-deep);font-weight:800;">SAKURA-0000</span></div>
+        <div id="sheet-ref-link" style="color:var(--muted);word-break:break-all;margin-top:3px;font-size:11.5px;"></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+        <button type="button" id="sheet-copy-btn" class="btn btn-outline btn-sm">📋 Copy</button>
+        <button type="button" id="sheet-wa-btn" class="btn btn-whatsapp btn-sm">💬 WhatsApp</button>
+      </div>
+      <button type="button" id="sheet-send-btn" class="btn btn-royal btn-block">📨 Send</button>
     </div>
   </div>
 
@@ -3994,6 +4086,10 @@
       }
 
       function switchCustomerTab(tabName) {
+        var topbar = document.querySelector('#screen-customer .app-topbar');
+        if (topbar) {
+          topbar.classList.toggle('topbar-plain', tabName !== 'home');
+        }
         var panes = document.querySelectorAll('.tab-pane');
         for (var i = 0; i < panes.length; i++) panes[i].classList.remove('active');
         var target = document.getElementById('tab-' + tabName);
@@ -5280,16 +5376,14 @@
         }).join('');
 
         var code = cust.referralCode || generateReferralCode(cust.phone);
-        document.getElementById('referral-code-display').textContent = code;
+        var refCodeEl = document.getElementById('referral-code-display');
+        if (refCodeEl) refCodeEl.textContent = code;
         var refEntry = state.referrals && state.referrals[code] ? state.referrals[code] : null;
         var refCount = refEntry ? Number(refEntry.count || 0) : 0;
-        document.getElementById('referral-stats-text').textContent = refCount > 0
-          ? ('Total Friends Referred: ' + refCount)
-          : 'No friends referred yet';
+        var refStatsEl = document.getElementById('referral-stats-text');
+        if (refStatsEl) refStatsEl.textContent = refCount > 0 ? ('Referred: ' + refCount) : '1-tap invite';
 
         updateApkInstallButtons();
-        var shareUrl = getReferralShareUrl(code);
-        QRGenerator.renderToCanvas(document.getElementById('referral-qr-canvas'), shareUrl);
       }
 
       function renderAddressModalList() {
@@ -7006,6 +7100,16 @@
 
       
       
+      function isRunningAsNativeApk() {
+        try {
+          if (window.SakuraAndroid || window.Android || window.AndroidInterface) return true;
+          var ref = String((document && document.referrer) || '');
+          if (ref.indexOf('android-app://') === 0) return true;
+          if (window.location && window.location.protocol === 'file:') return true;
+        } catch (e) {}
+        return false;
+      }
+
       function isRunningAsInstalledPwa() {
         try {
           if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
@@ -7042,13 +7146,13 @@
       }
 
       function updateApkInstallButtons() {
-        var hideApk = isRunningAsInstalledPwa() || isIosDeviceUser();
+        var hideApk = isRunningAsNativeApk() || isRunningAsInstalledPwa() || isIosDeviceUser();
         var loginCard = document.getElementById('pwa-apk-install-card');
         var loginBtn = document.getElementById('pwa-install-apk-btn');
         var accBtn = document.getElementById('account-install-apk-btn');
         if (loginCard) loginCard.style.display = hideApk ? 'none' : 'flex';
         if (loginBtn) loginBtn.style.display = hideApk ? 'none' : '';
-        if (accBtn) accBtn.style.display = hideApk ? 'none' : '';
+        if (accBtn) accBtn.style.display = 'none';
       }
 
       function startDirectApkDownloadUrl(apkUrl) {
@@ -7865,6 +7969,138 @@
         }
       }, 12000);
     })();
+  
+      /* Edit Profile & Half-Screen Share Sheet Handlers */
+      (function wireProfileAndShareHandlers() {
+        var editBtn = document.getElementById('open-edit-profile-btn');
+        if (editBtn) {
+          editBtn.addEventListener('click', function () {
+            var cust = getCurrentCustomer();
+            if (!cust) return;
+            var full = String(cust.name || '').trim();
+            var titleVal = 'Mr.';
+            var rest = full;
+            var m = full.match(/^(Mr\.|Mrs\.|Miss)\s+(.*)$/i);
+            if (m) {
+              if (/^mrs\.?$/i.test(m[1])) titleVal = 'Mrs.';
+              else if (/^miss$/i.test(m[1])) titleVal = 'Miss';
+              else titleVal = 'Mr.';
+              rest = m[2].trim();
+            }
+            var parts = rest.split(/\s+/);
+            var firstVal = parts.shift() || '';
+            var lastVal = parts.join(' ');
+            document.getElementById('edit-prof-title').value = titleVal;
+            document.getElementById('edit-prof-first').value = firstVal;
+            document.getElementById('edit-prof-last').value = lastVal;
+            document.getElementById('edit-prof-phone').value = cust.phone || '';
+            openModal('modal-edit-profile');
+          });
+        }
+
+        var editForm = document.getElementById('edit-profile-form');
+        if (editForm) {
+          editForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var cust = getCurrentCustomer();
+            if (!cust) return;
+            var tVal = document.getElementById('edit-prof-title').value.trim() || 'Mr.';
+            var fVal = document.getElementById('edit-prof-first').value.trim();
+            var lVal = document.getElementById('edit-prof-last').value.trim();
+            var newPh = document.getElementById('edit-prof-phone').value.trim().replace(/\D/g, '');
+            if (!fVal) {
+              showToast('First Name daalna zaruri hai.');
+              return;
+            }
+            if (newPh.length < 10) {
+              showToast('Valid 10-digit mobile number daalein.');
+              return;
+            }
+            var oldPh = cust.phone;
+            cust.name = (tVal + ' ' + fVal + (lVal ? (' ' + lVal) : '')).trim();
+            cust.phone = newPh;
+            if (newPh !== oldPh) {
+              delete state.customers[oldPh];
+              state.customers[newPh] = cust;
+              state.activePhone = newPh;
+              localStorage.setItem(KEYS.ACTIVE_PHONE, newPh);
+            } else {
+              state.customers[oldPh] = cust;
+            }
+            writeJSON(KEYS.CUSTOMERS, state.customers);
+            pushCustomerToCloud(cust);
+            closeModal('modal-edit-profile');
+            refreshCustomerUI();
+            renderAccountTab();
+            showToast('Profile updated!');
+          });
+        }
+
+        function getSharePayload() {
+          var cust = getCurrentCustomer();
+          var code = (cust && cust.referralCode) ? cust.referralCode : generateReferralCode(cust && cust.phone);
+          var url = getReferralShareUrl(code);
+          var text = 'Join Sakura Dry Cleaners — Dry Cleaning, Steam Iron & Doorstep Pickup in Panipat! Referral Code: ' + code + ' ' + url;
+          return { code: code, url: url, text: text };
+        }
+
+        var openSheetBtn = document.getElementById('open-share-sheet-btn');
+        var sheetBackdrop = document.getElementById('share-sheet-backdrop');
+        var closeSheetBtn = document.getElementById('close-share-sheet-btn');
+        if (openSheetBtn && sheetBackdrop) {
+          openSheetBtn.addEventListener('click', function () {
+            var p = getSharePayload();
+            var cEl = document.getElementById('sheet-ref-code');
+            var lEl = document.getElementById('sheet-ref-link');
+            if (cEl) cEl.textContent = p.code;
+            if (lEl) lEl.textContent = p.url;
+            sheetBackdrop.classList.add('open');
+          });
+        }
+        if (closeSheetBtn && sheetBackdrop) {
+          closeSheetBtn.addEventListener('click', function () {
+            sheetBackdrop.classList.remove('open');
+          });
+        }
+        if (sheetBackdrop) {
+          sheetBackdrop.addEventListener('click', function (e) {
+            if (e.target === sheetBackdrop) sheetBackdrop.classList.remove('open');
+          });
+        }
+
+        var copyBtn = document.getElementById('sheet-copy-btn');
+        if (copyBtn) {
+          copyBtn.addEventListener('click', function () {
+            var p = getSharePayload();
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(p.text).then(function () { showToast('Copied!'); }).catch(function () { showToast(p.code); });
+            } else {
+              showToast(p.code);
+            }
+          });
+        }
+
+        var waBtn = document.getElementById('sheet-wa-btn');
+        if (waBtn) {
+          waBtn.addEventListener('click', function () {
+            var p = getSharePayload();
+            window.open('https://wa.me/?text=' + encodeURIComponent(p.text), '_blank', 'noopener');
+          });
+        }
+
+        var sendBtn = document.getElementById('sheet-send-btn');
+        if (sendBtn) {
+          sendBtn.addEventListener('click', function () {
+            var p = getSharePayload();
+            if (navigator.share) {
+              navigator.share({ title: 'Sakura Dry Cleaners', text: p.text, url: p.url }).catch(function () {});
+            } else {
+              window.open('https://wa.me/?text=' + encodeURIComponent(p.text), '_blank', 'noopener');
+            }
+          });
+        }
+      })();
+
   </script>
 </body>
 </html>
