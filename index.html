@@ -1845,6 +1845,14 @@
           </div>
         </div>
 
+        <div id="pwa-apk-install-card" class="card card-royal" style="margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:14px;font-weight:800;color:var(--black);">Android App (APK)</div>
+            <div id="pwa-apk-subtext" style="font-size:11.5px;color:var(--muted);">Download direct APK &amp; install without ZIP extract</div>
+          </div>
+          <button type="button" id="pwa-install-apk-btn" class="btn btn-royal btn-sm" style="white-space:nowrap;flex-shrink:0;">⬇️ Install APK</button>
+        </div>
+
         <div class="card card-royal">
           <div style="font-size:16px;font-weight:800;margin-bottom:4px;">Quick Customer Setup</div>
           <div style="font-size:12.5px;color:var(--muted);margin-bottom:14px;">Pin your exact doorstep on the map once for 1-tap pickup &amp; automatic distance delivery fee.</div>
@@ -2101,10 +2109,11 @@
                 <div id="referral-stats-text" style="font-size:12px;color:var(--muted);font-weight:700;margin-top:4px;"></div>
               </div>
 
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
                 <button type="button" id="copy-ref-btn" class="btn btn-outline btn-sm">📋 Copy Link &amp; Code</button>
                 <button type="button" id="share-ref-wa-btn" class="btn btn-whatsapp btn-sm">📲 Share on WhatsApp</button>
               </div>
+              <button type="button" id="account-install-apk-btn" class="btn btn-royal btn-block btn-sm">⬇️ Install APK</button>
             </div>
 
             <!-- Help & Support -->
@@ -2387,7 +2396,8 @@
         shopLng: 76.9487159,
         freeDeliveryKm: 1.0,
         perKmRate: 15,
-        maxDeliveryKm: 10
+        maxDeliveryKm: 10,
+        apkDownloadUrl: ''
       };
 
       var DEFAULT_PINS = {
@@ -3671,6 +3681,7 @@
 
       requestNotificationPermissionSilent();
       applyThemeMode(state.theme);
+        updateApkInstallButtons();
         setTimeout(function () {
           initInteractiveMap('login-map-box', state.settings.shopLat, state.settings.shopLng, false, updateLoginPinBanner);
         }, 80);
@@ -4947,6 +4958,7 @@
           ? ('Total Friends Referred: ' + refCount)
           : 'No friends referred yet';
 
+        updateApkInstallButtons();
         var shareUrl = getReferralShareUrl(code);
         QRGenerator.renderToCanvas(document.getElementById('referral-qr-canvas'), shareUrl);
       }
@@ -6191,6 +6203,7 @@
               '<div class="form-group"><label class="form-label">Gmail Address</label><input id="set-gmail" class="form-input" value="' + esc(state.settings.gmail) + '" required /></div>' +
               '<div class="form-group"><label class="form-label">Business Address</label><input id="set-addr" class="form-input" value="' + esc(state.settings.address) + '" required /></div>' +
               '<div class="form-group"><label class="form-label">Express Delivery Surcharge (%)</label><input id="set-express-pct" type="number" min="0" max="200" class="form-input" value="' + esc(state.settings.expressSurchargePct) + '" required /></div>' +
+              '<div class="form-group"><label class="form-label">Direct .APK Download URL (hosted APK link, not ZIP)</label><input id="set-apk-url" type="url" class="form-input" placeholder="https://.../Sakura-Dry-Cleaners.apk" value="' + esc(state.settings.apkDownloadUrl || '') + '" /></div>' +
               '<button type="submit" class="btn btn-royal btn-block">Save Business Settings</button>' +
             '</form>' +
           '</div>'
@@ -6659,6 +6672,70 @@
           navigator.clipboard.writeText(shareText).then(function () { showToast('Referral link & code copied!'); }).catch(function () { showToast('Code: ' + code); });
         } else {
           showToast('Code: ' + code);
+        }
+      });
+
+      
+      
+      function isRunningAsInstalledPwa() {
+        try {
+          if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+          if (window.matchMedia && window.matchMedia('(display-mode: fullscreen)').matches) return true;
+          if (window.navigator && window.navigator.standalone === true) return true;
+        } catch (e) {}
+        return false;
+      }
+
+      function isIosDeviceUser() {
+        try {
+          var ua = String((navigator && navigator.userAgent) || '');
+          var plat = String((navigator && navigator.platform) || '');
+          if (/iPad|iPhone|iPod/i.test(ua)) return true;
+          if (plat === 'MacIntel' && navigator && navigator.maxTouchPoints > 1) return true;
+        } catch (e) {}
+        return false;
+      }
+
+      function updateApkInstallButtons() {
+        var hideApk = isRunningAsInstalledPwa() || isIosDeviceUser();
+        var loginCard = document.getElementById('pwa-apk-install-card');
+        var loginBtn = document.getElementById('pwa-install-apk-btn');
+        var accBtn = document.getElementById('account-install-apk-btn');
+        if (loginCard) loginCard.style.display = hideApk ? 'none' : 'flex';
+        if (loginBtn) loginBtn.style.display = hideApk ? 'none' : '';
+        if (accBtn) accBtn.style.display = hideApk ? 'none' : '';
+      }
+
+      function triggerDirectApkDownload() {
+        if (isRunningAsInstalledPwa() || isIosDeviceUser()) return;
+        var apkUrl = String((state.settings && state.settings.apkDownloadUrl) || '').trim();
+        if (!apkUrl) {
+          showToast('Set your direct .APK URL in Admin -> Shop Pin, Logo & Contact first.');
+          return;
+        }
+        var lower = apkUrl.split('?')[0].toLowerCase();
+        if (lower.slice(-4) === '.zip') {
+          showToast('Please provide a direct .APK URL, not a .ZIP file.');
+          return;
+        }
+        try {
+          var a = document.createElement('a');
+          a.href = apkUrl;
+          a.download = 'Sakura-Dry-Cleaners.apk';
+          a.target = '_blank';
+          a.rel = 'noopener';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          showToast('Downloading Sakura-Dry-Cleaners.apk...');
+        } catch (err) {
+          window.open(apkUrl, '_blank', 'noopener');
+        }
+      }
+
+      document.addEventListener('click', function (e) {
+        if (e.target.closest('#pwa-install-apk-btn') || e.target.closest('#account-install-apk-btn')) {
+          triggerDirectApkDownload();
         }
       });
 
@@ -7377,6 +7454,8 @@
           state.settings.gmail = document.getElementById('set-gmail').value.trim();
           state.settings.address = document.getElementById('set-addr').value.trim();
           state.settings.expressSurchargePct = Number(document.getElementById('set-express-pct').value || 0);
+          var apkUrlEl = document.getElementById('set-apk-url');
+          if (apkUrlEl) state.settings.apkDownloadUrl = apkUrlEl.value.trim();
           writeJSON(KEYS.SETTINGS, state.settings);
           pushConfigToCloud();
           showToast('Business settings saved.');
