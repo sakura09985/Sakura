@@ -2231,6 +2231,26 @@
     </div>
   </div>
 
+  <!-- 6. Mandatory First-Time Location Permission Gate (Customer, Admin, Rider, Employee) -->
+  <div id="modal-mandatory-location" class="modal-backdrop" style="z-index:980;">
+    <div class="modal-card" style="text-align:center;">
+      <div class="royal-badge" style="margin-bottom:8px;">Mandatory Location Access</div>
+      <div style="font-size:18px;font-weight:800;margin-bottom:6px;">📍 Allow Location Permission</div>
+      <div id="mandatory-loc-desc" style="font-size:13px;color:var(--muted);margin-bottom:12px;line-height:1.45;">
+        Sakura Dry Cleaners requires <strong>Location (GPS) Permission</strong> for <strong>Customers, Riders, and Admin</strong> to calculate exact doorstep distance, live tracking, and shop coordinates.
+      </div>
+      <div id="mandatory-loc-status" class="pin-status-pill" style="margin-bottom:14px;">
+        ⚠️ Location permission not granted yet. Tap "Allow Location Now" below.
+      </div>
+      <button type="button" id="mandatory-loc-allow-btn" class="btn btn-royal btn-block" style="font-size:14.5px;margin-bottom:8px;">
+        📍 Allow Location Now
+      </button>
+      <button type="button" id="mandatory-loc-retry-btn" class="btn btn-outline btn-block btn-sm" style="display:none;margin-bottom:8px;">
+        🔄 I Enabled Location in Settings — Retry
+      </button>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
@@ -3449,6 +3469,7 @@
 
         if (state.staffRole && (state.staffRole === 'admin' || state.staffRole === 'employee' || state.staffRole === 'rider')) {
           enterStaffRole(state.staffRole);
+          ensureMandatoryLocationPermission(state.staffRole.toUpperCase());
           return;
         }
         if (localStorage.getItem(KEYS.TERMS) !== 'true') {
@@ -3459,9 +3480,11 @@
         if (!customer) {
           renderLoginScreen();
           showScreen('screen-login');
+          ensureMandatoryLocationPermission('Customer');
           return;
         }
         enterCustomerApp();
+        ensureMandatoryLocationPermission('Customer');
       }
 
       (function detectUrlReferral() {
@@ -3493,8 +3516,14 @@
         btn.addEventListener('click', function () {
           if (!cb.checked) return;
           localStorage.setItem(KEYS.TERMS, 'true');
-          if (getCurrentCustomer()) enterCustomerApp();
-          else { renderLoginScreen(); showScreen('screen-login'); }
+          if (getCurrentCustomer()) {
+            enterCustomerApp();
+            ensureMandatoryLocationPermission('Customer');
+          } else {
+            renderLoginScreen();
+            showScreen('screen-login');
+            ensureMandatoryLocationPermission('Customer');
+          }
         });
       })();
 
@@ -3556,161 +3585,6 @@
           box.style.display = 'none';
         }
   
-      document.getElementById('topbar-weather-pill').addEventListener('click', function () {
-        var cust = getCurrentCustomer();
-        var addr = getActiveAddress(cust);
-        var lat = (addr && addr.lat != null) ? Number(addr.lat) : Number(state.settings.shopLat || 29.3854421);
-        var lng = (addr && addr.lng != null) ? Number(addr.lng) : Number(state.settings.shopLng || 76.9487159);
-        var coordKey = lat.toFixed(3) + ',' + lng.toFixed(3);
-        var cached = weatherCache[coordKey];
-        var now = new Date();
-        var season = getCurrentSeasonInfo(now);
-        var isDay = resolveIsDaytime(cached && cached.isDay, now);
-        if (cached && cached.temp != null) {
-          var wx = classifyWeatherForecast(cached.code, cached.wind, isDay);
-          showToast(wx.icon + ' ' + Math.round(Number(cached.temp)) + '°C • ' + wx.label + ' • ' + (isDay ? 'Day' : 'Night') + ' • ' + season.label);
-        } else {
-          showToast('Updating weather for saved pin...');
-        }
-        updateWeatherForSavedPin(addr);
-      });
-
-
-      document.addEventListener('click', function (e) {
-        var ackBtn = e.target.closest('[data-ack-notif-id]');
-        if (ackBtn) {
-          ackNotificationById(ackBtn.getAttribute('data-ack-notif-id'));
-          rerenderActiveViews();
-          return;
-        }
-        if (e.target.closest('#floating-rider-view-btn')) {
-          var bar = document.getElementById('floating-rider-bar');
-          var oid = bar ? bar.getAttribute('data-track-order-id') : '';
-          openLiveRiderTrackerModal(oid);
-          return;
-        }
-        var openLiveBtn = e.target.closest('[data-open-live-rider]');
-        if (openLiveBtn) {
-          openLiveRiderTrackerModal(openLiveBtn.getAttribute('data-open-live-rider') || '');
-          return;
-        }
-        if (e.target.id === 'refresh-live-rider-btn') {
-          acquireDeviceGpsOnce(
-            function (fix) {
-              publishRiderLiveCoords(fix.lat, fix.lng, { orderId: activeTrackerOrderId, accuracy: fix.accuracy });
-              showToast('Live GPS updated!');
-            },
-            function () {
-              updateLiveRiderModalMap(activeTrackerOrderId);
-              showToast('Showing latest synced rider location.');
-            }
-          );
-        }
-      });
-
-      staffBody.addEventListener('click', function (e) {
-        if (e.target.closest('[data-rider-start-live]')) {
-          startContinuousRiderLiveLocation((state.riderLive && state.riderLive.orderId) || '', 'RDR-01');
-          showToast('Live location started! Admin can track live.');
-          renderRiderPortal();
-          return;
-        }
-
-        var appBtn = e.target.closest('[data-rider-appoint-order]');
-        if (appBtn) {
-          var oid = appBtn.getAttribute('data-rider-appoint-order');
-          var ord = state.orders.find(function (o) { return o.orderId === oid; });
-          if (ord) {
-            ord.riderAppointed = true;
-            ord.riderAppointedAt = new Date().toISOString();
-            writeJSON(KEYS.ORDERS, state.orders);
-            pushOrderToCloud(ord);
-          }
-          startContinuousRiderLiveLocation(oid, 'RDR-01');
-          showRoleNotification('customer', 'Rider Appointed (' + oid + ')', 'Rider has accepted your pickup and is on the way. Tap View below to track live.', { orderId: oid });
-          showRoleNotification('admin', 'Rider Active (' + oid + ')', 'Rider appointed & live location streaming.', { orderId: oid });
-          renderRiderPortal();
-          showToast('Rider appointed & live location started!');
-          return;
-        }
-
-        var arrBtn = e.target.closest('[data-rider-arrived-ok]');
-        if (arrBtn) {
-          var oid = arrBtn.getAttribute('data-rider-arrived-ok');
-          acquireDeviceGpsOnce(
-            function (fix) {
-              var ord = state.orders.find(function (o) { return o.orderId === oid; });
-              if (ord) {
-                ord.riderArrivedAtLocation = true;
-                ord.riderArrivedAt = new Date().toISOString();
-                ord.riderLastLat = fix.lat;
-                ord.riderLastLng = fix.lng;
-                writeJSON(KEYS.ORDERS, state.orders);
-                pushOrderToCloud(ord);
-              }
-              publishRiderLiveCoords(fix.lat, fix.lng, { orderId: oid, arrivedOrderId: oid, accuracy: fix.accuracy });
-              showRoleNotification('customer', 'Rider Reached Location (' + oid + ')', 'Rider has arrived at your location for pickup.', { orderId: oid });
-              showRoleNotification('admin', 'Rider at Location (' + oid + ')', 'Rider confirmed arrival OK for order ' + oid, { orderId: oid });
-              renderRiderPortal();
-              showToast('Location reached OK! Customer notified.');
-            },
-            function () {
-              var ord = state.orders.find(function (o) { return o.orderId === oid; });
-              if (ord) {
-                ord.riderArrivedAtLocation = true;
-                ord.riderArrivedAt = new Date().toISOString();
-                writeJSON(KEYS.ORDERS, state.orders);
-                pushOrderToCloud(ord);
-              }
-              showRoleNotification('customer', 'Rider Reached Location (' + oid + ')', 'Rider has arrived at your location for pickup.', { orderId: oid });
-              renderRiderPortal();
-              showToast('Arrival OK recorded!');
-            }
-          );
-          return;
-        }
-
-        var pieceBtn = e.target.closest('[data-toggle-handover-piece]');
-        if (pieceBtn) {
-          var raw = pieceBtn.getAttribute('data-toggle-handover-piece').split('::');
-          var oid = raw[0];
-          var pKey = raw.slice(1).join('::');
-          var ord = state.orders.find(function (o) { return o.orderId === oid; });
-          if (ord) {
-            ord.handoverPiecesDone = Array.isArray(ord.handoverPiecesDone) ? ord.handoverPiecesDone : [];
-            var idx = ord.handoverPiecesDone.indexOf(pKey);
-            if (idx === -1) ord.handoverPiecesDone.push(pKey);
-            else ord.handoverPiecesDone.splice(idx, 1);
-            writeJSON(KEYS.ORDERS, state.orders);
-            pushOrderToCloud(ord);
-            renderRiderPortal();
-            showToast('Piece handover status updated.');
-          }
-          return;
-        }
-
-        var hoBtn = e.target.closest('[data-confirm-employee-handover]');
-        if (hoBtn) {
-          var oid = hoBtn.getAttribute('data-confirm-employee-handover');
-          var empInp = staffBody.querySelector('[data-rider-emp-id="' + oid + '"]');
-          var empId = (empInp && empInp.value.trim()) ? empInp.value.trim().toUpperCase() : 'EMP-01';
-          var ord = state.orders.find(function (o) { return o.orderId === oid; });
-          if (ord) {
-            ord.assignedEmployeeId = empId;
-            ord.handoverConfirmed = true;
-            ord.handoverAt = new Date().toISOString();
-            if (ord.items && ord.items.length) {
-              ord.handoverPiecesDone = ord.items.map(function (it, i) { return it.name + '::' + i; });
-            }
-            writeJSON(KEYS.ORDERS, state.orders);
-            pushOrderToCloud(ord);
-          }
-          showRoleNotification('employee', 'Handover Confirmed (' + oid + ')', 'Order ' + oid + ' handed over under Employee ID: ' + empId, { orderId: oid, employeeId: empId });
-          showRoleNotification('admin', 'Employee Handover (' + oid + ')', 'Order ' + oid + ' given to Employee ID ' + empId, { orderId: oid, employeeId: empId });
-          renderRiderPortal();
-          showToast('Handover confirmed for ' + oid + ' (' + empId + ')');
-        }
-      });
 
       requestNotificationPermissionSilent();
       applyThemeMode(state.theme);
@@ -3720,19 +3594,23 @@
       }
 
       document.getElementById('login-gps-btn').addEventListener('click', function () {
-        if (!navigator.geolocation) { showToast('GPS not supported on this browser.'); return; }
         var st = document.getElementById('login-pin-status');
         st.textContent = 'Fetching GPS location...';
-        navigator.geolocation.getCurrentPosition(
-          function (pos) {
+        acquireDeviceGpsOnce(
+          function (fix) {
             var inst = mapInstances['login-map-box'];
-            if (inst && inst.setPin) inst.setPin(pos.coords.latitude, pos.coords.longitude, true);
-            else updateLoginPinBanner(pos.coords.latitude, pos.coords.longitude);
+            if (inst && inst.setPin) inst.setPin(fix.lat, fix.lng, true);
+            else updateLoginPinBanner(fix.lat, fix.lng);
+            showToast(fix.source === 'network' ? 'Approximate network location pinned—drag pin to exact house!' : 'GPS location pinned!');
           },
-          function () {
-            st.textContent = '⚠️ GPS blocked/unavailable. Tap directly on the map above to drop your house pin.';
+          function (err) {
+            var reason = (err && err.code === 1)
+              ? 'Location permission denied. Enable Location in phone/browser settings OR tap directly on the map above.'
+              : '⚠️ GPS unavailable/timed out. Please turn ON phone GPS or tap directly on the map above.';
+            st.textContent = reason;
+            showToast('Tap directly on map to drop pin if GPS is off.');
           },
-          { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+          { allowNetworkFallback: true }
         );
       });
 
@@ -4863,6 +4741,7 @@
         if (role === 'admin') renderAdminPortal();
         if (role === 'employee') renderEmployeePortal();
         if (role === 'rider') renderRiderPortal();
+        ensureMandatoryLocationPermission(role.toUpperCase());
       }
 
       function renderStaffDeliveryBadge(deliveryType) {
@@ -5285,23 +5164,39 @@
         );
       }
 
-      /* Smart GPS helper for both Web/PWA and APK WebView */
-      function acquireDeviceGpsOnce(onSuccess, onFail) {
-        if (!navigator.geolocation) {
-          if (onFail) onFail('Geolocation not supported on this device.');
-          return;
+      var LOC_PERM_GRANTED_KEY = 'sakura_loc_perm_granted_v1';
+
+      function tryNetworkApproxLocation(onNetOk, onNetFail) {
+        try {
+          fetch('https://ipwho.is/', { cache: 'no-store' })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+              if (d && d.success !== false && d.latitude != null && d.longitude != null) {
+                onNetOk({
+                  lat: Number(Number(d.latitude).toFixed(7)),
+                  lng: Number(Number(d.longitude).toFixed(7)),
+                  accuracy: 1500,
+                  source: 'network'
+                });
+              } else if (onNetFail) {
+                onNetFail();
+              }
+            })
+            .catch(function () { if (onNetFail) onNetFail(); });
+        } catch (e) {
+          if (onNetFail) onNetFail();
         }
+      }
+
+      /* Smart GPS helper for Web, PWA, and Android APK WebView */
+      function acquireDeviceGpsOnce(onSuccess, onFail, opts) {
+        opts = opts || {};
         var settled = false;
-        function finishOk(pos) {
+        function finishOk(fix) {
           if (settled) return;
           settled = true;
-          onSuccess({
-            lat: Number(pos.coords.latitude.toFixed(7)),
-            lng: Number(pos.coords.longitude.toFixed(7)),
-            accuracy: pos.coords.accuracy || null,
-            speed: pos.coords.speed || null,
-            heading: pos.coords.heading || null
-          });
+          try { localStorage.setItem(LOC_PERM_GRANTED_KEY, 'true'); } catch (e) {}
+          onSuccess(fix);
         }
         function finishErr(err) {
           if (settled) return;
@@ -5309,20 +5204,141 @@
           if (onFail) onFail(err);
         }
 
-        // First try high-accuracy fresh fix; if APK WebView times out/fails on high-acc, fall back to relaxed fix
+        // 1. Optional native Android WebView bridge check if injected by APK wrapper
+        try {
+          var bridge = window.SakuraAndroid || window.Android || window.AndroidInterface;
+          if (bridge && typeof bridge.getLastKnownLocation === 'function') {
+            var raw = bridge.getLastKnownLocation();
+            var parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+            if (parsed && parsed.lat != null && parsed.lng != null) {
+              finishOk({
+                lat: Number(Number(parsed.lat).toFixed(7)),
+                lng: Number(Number(parsed.lng).toFixed(7)),
+                accuracy: parsed.accuracy || 20,
+                source: 'android_bridge'
+              });
+              return;
+            }
+          }
+        } catch (e) {}
+
+        if (!navigator.geolocation) {
+          if (!opts.strictGpsOnly) {
+            tryNetworkApproxLocation(finishOk, function () {
+              finishErr({ code: 2, message: 'Geolocation not supported on this device.' });
+            });
+          } else {
+            finishErr({ code: 2, message: 'Geolocation not supported on this device.' });
+          }
+          return;
+        }
+
+        // 2. Try High Accuracy GPS first, then Relaxed/Cached GPS, then Network Location fallback
         navigator.geolocation.getCurrentPosition(
-          finishOk,
+          function (pos) {
+            finishOk({
+              lat: Number(pos.coords.latitude.toFixed(7)),
+              lng: Number(pos.coords.longitude.toFixed(7)),
+              accuracy: pos.coords.accuracy || null,
+              speed: pos.coords.speed || null,
+              heading: pos.coords.heading || null,
+              source: 'gps_high'
+            });
+          },
           function (err1) {
             navigator.geolocation.getCurrentPosition(
-              finishOk,
-              function (err2) {
-                finishErr(err2 || err1);
+              function (pos2) {
+                finishOk({
+                  lat: Number(pos2.coords.latitude.toFixed(7)),
+                  lng: Number(pos2.coords.longitude.toFixed(7)),
+                  accuracy: pos2.coords.accuracy || null,
+                  speed: pos2.coords.speed || null,
+                  heading: pos2.coords.heading || null,
+                  source: 'gps_low'
+                });
               },
-              { enableHighAccuracy: false, timeout: 14000, maximumAge: 120000 }
+              function (err2) {
+                var finalErr = err2 || err1 || { code: 2, message: 'GPS unavailable' };
+                if (opts.allowNetworkFallback && finalErr.code !== 1) {
+                  tryNetworkApproxLocation(finishOk, function () { finishErr(finalErr); });
+                } else {
+                  finishErr(finalErr);
+                }
+              },
+              { enableHighAccuracy: false, timeout: 12000, maximumAge: 300000 }
             );
           },
-          { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
         );
+      }
+
+      function handleMandatoryLocationRequest() {
+        var stEl = document.getElementById('mandatory-loc-status');
+        var retryBtn = document.getElementById('mandatory-loc-retry-btn');
+        if (stEl) stEl.textContent = 'Requesting device GPS permission...';
+        acquireDeviceGpsOnce(
+          function (fix) {
+            var modal = document.getElementById('modal-mandatory-location');
+            if (modal) modal.classList.remove('open');
+            if (document.getElementById('screen-login').classList.contains('active') && !state.loginPinCoords) {
+              var inst = mapInstances['login-map-box'];
+              if (inst && inst.setPin) inst.setPin(fix.lat, fix.lng, true);
+              else updateLoginPinBanner(fix.lat, fix.lng);
+            }
+            showToast('Location permission granted!');
+          },
+          function (err) {
+            if (retryBtn) retryBtn.style.display = 'block';
+            if (stEl) {
+              if (err && err.code === 1) {
+                stEl.textContent = '🚫 Permission Denied! Open Phone Settings -> Apps -> Sakura Dry Cleaners -> Permissions -> Location -> Allow, then tap Retry.';
+              } else {
+                stEl.textContent = '⚠️ Phone GPS / Location is turned OFF. Please turn ON Location (GPS) from notification bar, then tap Allow Location Now.';
+              }
+            }
+          },
+          { allowNetworkFallback: false }
+        );
+      }
+
+      document.getElementById('mandatory-loc-allow-btn').addEventListener('click', handleMandatoryLocationRequest);
+      document.getElementById('mandatory-loc-retry-btn').addEventListener('click', handleMandatoryLocationRequest);
+
+      function ensureMandatoryLocationPermission(roleContext, onGranted) {
+        var modal = document.getElementById('modal-mandatory-location');
+        var stEl = document.getElementById('mandatory-loc-status');
+        var retryBtn = document.getElementById('mandatory-loc-retry-btn');
+        if (!modal) { if (onGranted) onGranted(); return; }
+
+        var alreadyGranted = false;
+        try { alreadyGranted = localStorage.getItem(LOC_PERM_GRANTED_KEY) === 'true'; } catch (e) {}
+
+        function verifyViaPermissionsApi(cb) {
+          if (navigator.permissions && navigator.permissions.query) {
+            navigator.permissions.query({ name: 'geolocation' }).then(function (res) {
+              cb(res.state); // 'granted' | 'prompt' | 'denied'
+            }).catch(function () {
+              cb(alreadyGranted ? 'granted' : 'prompt');
+            });
+          } else {
+            cb(alreadyGranted ? 'granted' : 'prompt');
+          }
+        }
+
+        verifyViaPermissionsApi(function (permState) {
+          if (permState === 'granted') {
+            modal.classList.remove('open');
+            if (onGranted) onGranted();
+            return;
+          }
+          if (stEl) {
+            stEl.textContent = permState === 'denied'
+              ? '🚫 Location permission is currently blocked. Enable Location for Sakura in Phone Settings -> Apps -> Permissions, then tap Retry.'
+              : '⚠️ Mandatory for ' + (roleContext || 'all users') + ': Tap "Allow Location Now" to grant GPS permission.';
+          }
+          if (retryBtn) retryBtn.style.display = permState === 'denied' ? 'block' : 'none';
+          modal.classList.add('open');
+        });
       }
 
       function publishRiderLiveCoords(lat, lng, extra) {
@@ -5982,7 +5998,7 @@
           closeModal(closeBtn.getAttribute('data-close-modal'));
           return;
         }
-        if (e.target.classList.contains('modal-backdrop')) {
+        if (e.target.classList.contains('modal-backdrop') && e.target.id !== 'modal-mandatory-location') {
           e.target.classList.remove('open');
         }
       });
@@ -6245,19 +6261,23 @@
       document.getElementById('open-add-address-btn').addEventListener('click', openAddressBookModal);
 
       document.getElementById('modal-gps-btn').addEventListener('click', function () {
-        if (!navigator.geolocation) { showToast('GPS not supported on this browser.'); return; }
         var st = document.getElementById('modal-pin-status');
         st.textContent = 'Fetching GPS location...';
-        navigator.geolocation.getCurrentPosition(
-          function (pos) {
+        acquireDeviceGpsOnce(
+          function (fix) {
             var inst = mapInstances['modal-map-box'];
-            if (inst && inst.setPin) inst.setPin(pos.coords.latitude, pos.coords.longitude, true);
-            else updateModalPinBanner(pos.coords.latitude, pos.coords.longitude);
+            if (inst && inst.setPin) inst.setPin(fix.lat, fix.lng, true);
+            else updateModalPinBanner(fix.lat, fix.lng);
+            showToast('GPS location pinned!');
           },
-          function () {
-            st.textContent = '⚠️ GPS unavailable. Tap directly on the map above to drop pin.';
+          function (err) {
+            var reason = (err && err.code === 1)
+              ? 'Location permission denied. Enable Location permission OR tap directly on the map above.'
+              : '⚠️ GPS unavailable. Please turn ON phone GPS or tap directly on the map above.';
+            st.textContent = reason;
+            showToast('Tap directly on map to drop pin if GPS is off.');
           },
-          { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+          { allowNetworkFallback: true }
         );
       });
 
@@ -6375,6 +6395,164 @@
          STAFF PORTAL INTERACTIONS
          ========================================================= */
       var staffBody = document.getElementById('staff-portal-body');
+
+      document.getElementById('topbar-weather-pill').addEventListener('click', function () {
+        var cust = getCurrentCustomer();
+        var addr = getActiveAddress(cust);
+        var lat = (addr && addr.lat != null) ? Number(addr.lat) : Number(state.settings.shopLat || 29.3854421);
+        var lng = (addr && addr.lng != null) ? Number(addr.lng) : Number(state.settings.shopLng || 76.9487159);
+        var coordKey = lat.toFixed(3) + ',' + lng.toFixed(3);
+        var cached = weatherCache[coordKey];
+        var now = new Date();
+        var season = getCurrentSeasonInfo(now);
+        var isDay = resolveIsDaytime(cached && cached.isDay, now);
+        if (cached && cached.temp != null) {
+          var wx = classifyWeatherForecast(cached.code, cached.wind, isDay);
+          showToast(wx.icon + ' ' + Math.round(Number(cached.temp)) + '°C • ' + wx.label + ' • ' + (isDay ? 'Day' : 'Night') + ' • ' + season.label);
+        } else {
+          showToast('Updating weather for saved pin...');
+        }
+        updateWeatherForSavedPin(addr);
+      });
+
+
+      document.addEventListener('click', function (e) {
+        var ackBtn = e.target.closest('[data-ack-notif-id]');
+        if (ackBtn) {
+          ackNotificationById(ackBtn.getAttribute('data-ack-notif-id'));
+          rerenderActiveViews();
+          return;
+        }
+        if (e.target.closest('#floating-rider-view-btn')) {
+          var bar = document.getElementById('floating-rider-bar');
+          var oid = bar ? bar.getAttribute('data-track-order-id') : '';
+          openLiveRiderTrackerModal(oid);
+          return;
+        }
+        var openLiveBtn = e.target.closest('[data-open-live-rider]');
+        if (openLiveBtn) {
+          openLiveRiderTrackerModal(openLiveBtn.getAttribute('data-open-live-rider') || '');
+          return;
+        }
+        if (e.target.id === 'refresh-live-rider-btn') {
+          acquireDeviceGpsOnce(
+            function (fix) {
+              publishRiderLiveCoords(fix.lat, fix.lng, { orderId: activeTrackerOrderId, accuracy: fix.accuracy });
+              showToast('Live GPS updated!');
+            },
+            function () {
+              updateLiveRiderModalMap(activeTrackerOrderId);
+              showToast('Showing latest synced rider location.');
+            }
+          );
+        }
+      });
+
+      staffBody.addEventListener('click', function (e) {
+        if (e.target.closest('[data-rider-start-live]')) {
+          startContinuousRiderLiveLocation((state.riderLive && state.riderLive.orderId) || '', 'RDR-01');
+          showToast('Live location started! Admin can track live.');
+          renderRiderPortal();
+          return;
+        }
+
+        var appBtn = e.target.closest('[data-rider-appoint-order]');
+        if (appBtn) {
+          var oid = appBtn.getAttribute('data-rider-appoint-order');
+          var ord = state.orders.find(function (o) { return o.orderId === oid; });
+          if (ord) {
+            ord.riderAppointed = true;
+            ord.riderAppointedAt = new Date().toISOString();
+            writeJSON(KEYS.ORDERS, state.orders);
+            pushOrderToCloud(ord);
+          }
+          startContinuousRiderLiveLocation(oid, 'RDR-01');
+          showRoleNotification('customer', 'Rider Appointed (' + oid + ')', 'Rider has accepted your pickup and is on the way. Tap View below to track live.', { orderId: oid });
+          showRoleNotification('admin', 'Rider Active (' + oid + ')', 'Rider appointed & live location streaming.', { orderId: oid });
+          renderRiderPortal();
+          showToast('Rider appointed & live location started!');
+          return;
+        }
+
+        var arrBtn = e.target.closest('[data-rider-arrived-ok]');
+        if (arrBtn) {
+          var oid = arrBtn.getAttribute('data-rider-arrived-ok');
+          acquireDeviceGpsOnce(
+            function (fix) {
+              var ord = state.orders.find(function (o) { return o.orderId === oid; });
+              if (ord) {
+                ord.riderArrivedAtLocation = true;
+                ord.riderArrivedAt = new Date().toISOString();
+                ord.riderLastLat = fix.lat;
+                ord.riderLastLng = fix.lng;
+                writeJSON(KEYS.ORDERS, state.orders);
+                pushOrderToCloud(ord);
+              }
+              publishRiderLiveCoords(fix.lat, fix.lng, { orderId: oid, arrivedOrderId: oid, accuracy: fix.accuracy });
+              showRoleNotification('customer', 'Rider Reached Location (' + oid + ')', 'Rider has arrived at your location for pickup.', { orderId: oid });
+              showRoleNotification('admin', 'Rider at Location (' + oid + ')', 'Rider confirmed arrival OK for order ' + oid, { orderId: oid });
+              renderRiderPortal();
+              showToast('Location reached OK! Customer notified.');
+            },
+            function () {
+              var ord = state.orders.find(function (o) { return o.orderId === oid; });
+              if (ord) {
+                ord.riderArrivedAtLocation = true;
+                ord.riderArrivedAt = new Date().toISOString();
+                writeJSON(KEYS.ORDERS, state.orders);
+                pushOrderToCloud(ord);
+              }
+              showRoleNotification('customer', 'Rider Reached Location (' + oid + ')', 'Rider has arrived at your location for pickup.', { orderId: oid });
+              renderRiderPortal();
+              showToast('Arrival OK recorded!');
+            }
+          );
+          return;
+        }
+
+        var pieceBtn = e.target.closest('[data-toggle-handover-piece]');
+        if (pieceBtn) {
+          var raw = pieceBtn.getAttribute('data-toggle-handover-piece').split('::');
+          var oid = raw[0];
+          var pKey = raw.slice(1).join('::');
+          var ord = state.orders.find(function (o) { return o.orderId === oid; });
+          if (ord) {
+            ord.handoverPiecesDone = Array.isArray(ord.handoverPiecesDone) ? ord.handoverPiecesDone : [];
+            var idx = ord.handoverPiecesDone.indexOf(pKey);
+            if (idx === -1) ord.handoverPiecesDone.push(pKey);
+            else ord.handoverPiecesDone.splice(idx, 1);
+            writeJSON(KEYS.ORDERS, state.orders);
+            pushOrderToCloud(ord);
+            renderRiderPortal();
+            showToast('Piece handover status updated.');
+          }
+          return;
+        }
+
+        var hoBtn = e.target.closest('[data-confirm-employee-handover]');
+        if (hoBtn) {
+          var oid = hoBtn.getAttribute('data-confirm-employee-handover');
+          var empInp = staffBody.querySelector('[data-rider-emp-id="' + oid + '"]');
+          var empId = (empInp && empInp.value.trim()) ? empInp.value.trim().toUpperCase() : 'EMP-01';
+          var ord = state.orders.find(function (o) { return o.orderId === oid; });
+          if (ord) {
+            ord.assignedEmployeeId = empId;
+            ord.handoverConfirmed = true;
+            ord.handoverAt = new Date().toISOString();
+            if (ord.items && ord.items.length) {
+              ord.handoverPiecesDone = ord.items.map(function (it, i) { return it.name + '::' + i; });
+            }
+            writeJSON(KEYS.ORDERS, state.orders);
+            pushOrderToCloud(ord);
+          }
+          showRoleNotification('employee', 'Handover Confirmed (' + oid + ')', 'Order ' + oid + ' handed over under Employee ID: ' + empId, { orderId: oid, employeeId: empId });
+          showRoleNotification('admin', 'Employee Handover (' + oid + ')', 'Order ' + oid + ' given to Employee ID ' + empId, { orderId: oid, employeeId: empId });
+          renderRiderPortal();
+          showToast('Handover confirmed for ' + oid + ' (' + empId + ')');
+        }
+      });
+
+
 
 
       staffBody.addEventListener('change', function (e) {
@@ -6508,21 +6686,19 @@
         }
 
         if (e.target.id === 'admin-gps-shop-btn') {
-          if (!navigator.geolocation) { showToast('GPS not supported.'); return; }
-          navigator.geolocation.getCurrentPosition(
-            function (pos) {
-              var lat = Number(pos.coords.latitude.toFixed(7));
-              var lng = Number(pos.coords.longitude.toFixed(7));
+          showToast('Fetching Shop GPS...');
+          acquireDeviceGpsOnce(
+            function (fix) {
               var inst = mapInstances['admin-shop-map-box'];
-              if (inst && inst.setPin) inst.setPin(lat, lng, true);
+              if (inst && inst.setPin) inst.setPin(fix.lat, fix.lng, true);
               var latInp = document.getElementById('set-shop-lat');
               var lngInp = document.getElementById('set-shop-lng');
-              if (latInp) latInp.value = lat;
-              if (lngInp) lngInp.value = lng;
+              if (latInp) latInp.value = fix.lat;
+              if (lngInp) lngInp.value = fix.lng;
               showToast('Current shop GPS pinned—click Save below.');
             },
             function () { showToast('Unable to fetch GPS. Tap on the shop map to pin.'); },
-            { enableHighAccuracy: true, timeout: 10000 }
+            { allowNetworkFallback: true }
           );
           return;
         }
