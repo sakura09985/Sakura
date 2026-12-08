@@ -39,120 +39,26 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Configure location permissions and geolocation
+      - name: Add Location Permissions to AndroidManifest.xml
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if [ -f "$MANIFEST" ]; then
-            for perm in \
-              "android.permission.ACCESS_FINE_LOCATION" \
-              "android.permission.ACCESS_COARSE_LOCATION"
-            do
-              if ! grep -q "$perm" "$MANIFEST"; then
-                sed -i "s/<manifest[^>]*>/&\n    <uses-permission android:name=\"$perm\" \/>/" "$MANIFEST"
-              fi
-            done
-          fi
-
-          python3 - << 'PY'
+            python3 - << 'PY'
 from pathlib import Path
-import re
-
-base = Path("android/app/src/main")
-java_files = list(base.rglob("MainActivity.java"))
-kt_files = list(base.rglob("MainActivity.kt"))
-
-for f in java_files:
-    txt = f.read_text(encoding="utf-8")
-    if "onGeolocationPermissionsShowPrompt" not in txt:
-        imports = [
-            "import android.Manifest;",
-            "import android.content.pm.PackageManager;",
-            "import android.webkit.GeolocationPermissions;",
-            "import android.webkit.WebChromeClient;",
-            "import android.webkit.WebView;",
-            "import androidx.core.app.ActivityCompat;",
-            "import androidx.core.content.ContextCompat;"
-        ]
-        pkg_match = re.search(r"(package\s+[^\n;]+;\s*)", txt)
-        pos = pkg_match.end() if pkg_match else 0
-        txt = txt[:pos] + "\n" + "\n".join([x for x in imports if x not in txt]) + "\n" + txt[pos:]
-        snippet = """
-  @Override
-  public void onStart() {
-    super.onStart();
-    if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
-        != PackageManager.PERMISSION_GRANTED) {
-      ActivityCompat.requestPermissions(this,
-          new String[]{
-              Manifest.permission.ACCESS_FINE_LOCATION,
-              Manifest.permission.ACCESS_COARSE_LOCATION
-          }, 1001);
-    }
-    try {
-      WebView wv = getBridge().getWebView();
-      if (wv != null) {
-        wv.getSettings().setGeolocationEnabled(true);
-        wv.setWebChromeClient(new WebChromeClient() {
-          @Override
-          public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
-            callback.invoke(origin, true, false);
-          }
-        });
-      }
-    } catch (Throwable ignored) {}
-  }
-"""
-        last_brace = txt.rfind("}")
-        if last_brace != -1:
-            txt = txt[:last_brace] + snippet + "}\n"
-            f.write_text(txt, encoding="utf-8")
-
-for f in kt_files:
-    txt = f.read_text(encoding="utf-8")
-    if "onGeolocationPermissionsShowPrompt" not in txt:
-        imports = [
-            "import android.Manifest",
-            "import android.content.pm.PackageManager",
-            "import android.webkit.GeolocationPermissions",
-            "import android.webkit.WebChromeClient",
-            "import androidx.core.app.ActivityCompat",
-            "import androidx.core.content.ContextCompat"
-        ]
-        pkg_match = re.search(r"(package\s+[^\n;]+\s*)", txt)
-        pos = pkg_match.end() if pkg_match else 0
-        txt = txt[:pos] + "\n" + "\n".join([x for x in imports if x not in txt]) + "\n" + txt[pos:]
-        snippet = """
-  override fun onStart() {
-    super.onStart()
-    if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
-        != PackageManager.PERMISSION_GRANTED) {
-      ActivityCompat.requestPermissions(
-        this,
-        arrayOf(
-          Manifest.permission.ACCESS_FINE_LOCATION,
-          Manifest.permission.ACCESS_COARSE_LOCATION
-        ),
-        1001
-      )
-    }
-    try {
-      bridge?.webView?.settings?.setGeolocationEnabled(true)
-      bridge?.webView?.webChromeClient = object : WebChromeClient() {
-        override fun onGeolocationPermissionsShowPrompt(
-          origin: String?,
-          callback: GeolocationPermissions.Callback?
-        ) {
-          callback?.invoke(origin, true, false)
-        }
-      }
-    } catch (_: Throwable) {}
-  }
-"""
-        last_brace = txt.rfind("}")
-        if last_brace != -1:
-            txt = txt[:last_brace] + snippet + "}\n"
-            f.write_text(txt, encoding="utf-8")
+p = Path("android/app/src/main/AndroidManifest.xml")
+txt = p.read_text(encoding="utf-8")
+perms = [
+    '    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />',
+    '    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />'
+]
+for line in perms:
+    perm_name = line.split('"')[1]
+    if perm_name not in txt:
+        txt = txt.replace("<application", line + "\n\n    <application", 1)
+p.write_text(txt, encoding="utf-8")
 PY
+            grep -E "ACCESS_(FINE|COARSE)_LOCATION" "$MANIFEST"
+          fi
 
       - name: Update Android Launcher Icons
         run: |
