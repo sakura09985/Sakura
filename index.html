@@ -1621,6 +1621,55 @@
       50% { filter: brightness(1.25); box-shadow: 0 0 16px rgba(253, 224, 71, 1), 0 0 28px rgba(245, 158, 11, 0.8); }
       100% { filter: brightness(1); box-shadow: 0 0 10px rgba(250, 204, 21, 0.75), 0 0 18px rgba(245, 158, 11, 0.45); }
     }
+
+    .sakura-notif-toast {
+      position: fixed;
+      top: calc(82px + var(--safe-top));
+      left: 50%;
+      transform: translateX(-50%) translateY(-16px);
+      width: min(94vw, 440px);
+      z-index: 950;
+      background: #0A0A0C;
+      color: #FFFFFF;
+      border: 1.5px solid #2563EB;
+      border-left: 5px solid #2563EB;
+      border-radius: 14px;
+      padding: 11px 14px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+
+    .sakura-notif-toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+      pointer-events: auto;
+    }
+
+    .floating-rider-bar {
+      position: fixed;
+      bottom: calc(64px + var(--safe-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(94vw, 680px);
+      z-index: 115;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: linear-gradient(135deg, #090C14 0%, #1E3A8A 100%);
+      color: #FFFFFF;
+      border: 1.5px solid #3B82F6;
+      border-radius: 14px;
+      padding: 10px 14px;
+      box-shadow: 0 10px 26px rgba(10, 10, 10, 0.36);
+    }
+
+    .floating-rider-bar.visible {
+      display: flex;
+    }
+
   </style>
 </head>
 <body>
@@ -1998,6 +2047,14 @@
         </div>
       </main>
 
+      <div id="floating-rider-bar" class="floating-rider-bar" role="region" aria-label="Live Rider Tracking">
+        <div style="min-width:0;flex:1;">
+          <div id="floating-rider-title" style="font-size:13px;font-weight:900;color:#FFFFFF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🛵 Rider Assigned</div>
+          <div id="floating-rider-sub" style="font-size:11.5px;color:#BFDBFE;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Tap View to track live location</div>
+        </div>
+        <button type="button" id="floating-rider-view-btn" class="btn btn-royal btn-sm" style="white-space:nowrap;padding:8px 12px;">🗺️ View</button>
+      </div>
+
       <nav class="bottom-nav" aria-label="Primary Navigation">
         <div class="bottom-nav-inner">
           <button type="button" class="nav-btn active" data-tab="home">
@@ -2144,6 +2201,33 @@
         <button type="button" class="btn btn-subtle btn-sm" data-close-modal="modal-terms-view">✕</button>
       </div>
       <div id="modal-terms-clone" style="max-height:65vh;overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <!-- 5. Live Rider Location Tracker Modal -->
+  <div id="modal-live-rider" class="modal-backdrop">
+    <div class="modal-card" style="max-width:480px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+        <div id="live-rider-modal-title" style="font-size:16px;font-weight:800;">🛵 Live Rider Tracker</div>
+        <button type="button" class="btn btn-subtle btn-sm" data-close-modal="modal-live-rider">✕</button>
+      </div>
+      <div id="live-rider-modal-info" style="font-size:12.5px;color:var(--muted);margin-bottom:8px;"></div>
+      <div id="live-rider-map-box" class="map-picker-box" style="height:240px;"></div>
+      <div id="live-rider-coords-bar" class="pin-status-pill pinned" style="margin-top:8px;">Waiting for live rider GPS...</div>
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <button type="button" id="refresh-live-rider-btn" class="btn btn-outline btn-sm" style="flex:1;">🔄 Refresh Now</button>
+        <button type="button" class="btn btn-royal btn-sm" style="flex:1;" data-close-modal="modal-live-rider">✓ OK</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="sakura-notif-toast" class="sakura-notif-toast" role="status" aria-live="polite">
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
+      <div style="min-width:0;flex:1;">
+        <div id="sakura-notif-title" style="font-size:13px;font-weight:900;color:#93C5FD;">🔔 Sakura Notification</div>
+        <div id="sakura-notif-body" style="font-size:12.5px;color:#FFFFFF;margin-top:2px;line-height:1.35;"></div>
+      </div>
+      <button type="button" id="sakura-notif-ok-btn" class="btn btn-royal btn-sm" style="padding:5px 10px;font-size:11.5px;flex-shrink:0;">OK</button>
     </div>
   </div>
 
@@ -2471,6 +2555,7 @@
         pinRole: 'admin',
         pinBuffer: '',
         adminTab: 'orders',
+        adminUnlockedOrders: {},
         seasonalPreset: (function () { try { return localStorage.getItem(KEYS.SEASONAL_PRESET) || 'none'; } catch (e) { return 'none'; } })(),
         cloudConnected: false
       };
@@ -3490,6 +3575,144 @@
         updateWeatherForSavedPin(addr);
       });
 
+
+      document.addEventListener('click', function (e) {
+        var ackBtn = e.target.closest('[data-ack-notif-id]');
+        if (ackBtn) {
+          ackNotificationById(ackBtn.getAttribute('data-ack-notif-id'));
+          rerenderActiveViews();
+          return;
+        }
+        if (e.target.closest('#floating-rider-view-btn')) {
+          var bar = document.getElementById('floating-rider-bar');
+          var oid = bar ? bar.getAttribute('data-track-order-id') : '';
+          openLiveRiderTrackerModal(oid);
+          return;
+        }
+        var openLiveBtn = e.target.closest('[data-open-live-rider]');
+        if (openLiveBtn) {
+          openLiveRiderTrackerModal(openLiveBtn.getAttribute('data-open-live-rider') || '');
+          return;
+        }
+        if (e.target.id === 'refresh-live-rider-btn') {
+          acquireDeviceGpsOnce(
+            function (fix) {
+              publishRiderLiveCoords(fix.lat, fix.lng, { orderId: activeTrackerOrderId, accuracy: fix.accuracy });
+              showToast('Live GPS updated!');
+            },
+            function () {
+              updateLiveRiderModalMap(activeTrackerOrderId);
+              showToast('Showing latest synced rider location.');
+            }
+          );
+        }
+      });
+
+      staffBody.addEventListener('click', function (e) {
+        if (e.target.closest('[data-rider-start-live]')) {
+          startContinuousRiderLiveLocation((state.riderLive && state.riderLive.orderId) || '', 'RDR-01');
+          showToast('Live location started! Admin can track live.');
+          renderRiderPortal();
+          return;
+        }
+
+        var appBtn = e.target.closest('[data-rider-appoint-order]');
+        if (appBtn) {
+          var oid = appBtn.getAttribute('data-rider-appoint-order');
+          var ord = state.orders.find(function (o) { return o.orderId === oid; });
+          if (ord) {
+            ord.riderAppointed = true;
+            ord.riderAppointedAt = new Date().toISOString();
+            writeJSON(KEYS.ORDERS, state.orders);
+            pushOrderToCloud(ord);
+          }
+          startContinuousRiderLiveLocation(oid, 'RDR-01');
+          showRoleNotification('customer', 'Rider Appointed (' + oid + ')', 'Rider has accepted your pickup and is on the way. Tap View below to track live.', { orderId: oid });
+          showRoleNotification('admin', 'Rider Active (' + oid + ')', 'Rider appointed & live location streaming.', { orderId: oid });
+          renderRiderPortal();
+          showToast('Rider appointed & live location started!');
+          return;
+        }
+
+        var arrBtn = e.target.closest('[data-rider-arrived-ok]');
+        if (arrBtn) {
+          var oid = arrBtn.getAttribute('data-rider-arrived-ok');
+          acquireDeviceGpsOnce(
+            function (fix) {
+              var ord = state.orders.find(function (o) { return o.orderId === oid; });
+              if (ord) {
+                ord.riderArrivedAtLocation = true;
+                ord.riderArrivedAt = new Date().toISOString();
+                ord.riderLastLat = fix.lat;
+                ord.riderLastLng = fix.lng;
+                writeJSON(KEYS.ORDERS, state.orders);
+                pushOrderToCloud(ord);
+              }
+              publishRiderLiveCoords(fix.lat, fix.lng, { orderId: oid, arrivedOrderId: oid, accuracy: fix.accuracy });
+              showRoleNotification('customer', 'Rider Reached Location (' + oid + ')', 'Rider has arrived at your location for pickup.', { orderId: oid });
+              showRoleNotification('admin', 'Rider at Location (' + oid + ')', 'Rider confirmed arrival OK for order ' + oid, { orderId: oid });
+              renderRiderPortal();
+              showToast('Location reached OK! Customer notified.');
+            },
+            function () {
+              var ord = state.orders.find(function (o) { return o.orderId === oid; });
+              if (ord) {
+                ord.riderArrivedAtLocation = true;
+                ord.riderArrivedAt = new Date().toISOString();
+                writeJSON(KEYS.ORDERS, state.orders);
+                pushOrderToCloud(ord);
+              }
+              showRoleNotification('customer', 'Rider Reached Location (' + oid + ')', 'Rider has arrived at your location for pickup.', { orderId: oid });
+              renderRiderPortal();
+              showToast('Arrival OK recorded!');
+            }
+          );
+          return;
+        }
+
+        var pieceBtn = e.target.closest('[data-toggle-handover-piece]');
+        if (pieceBtn) {
+          var raw = pieceBtn.getAttribute('data-toggle-handover-piece').split('::');
+          var oid = raw[0];
+          var pKey = raw.slice(1).join('::');
+          var ord = state.orders.find(function (o) { return o.orderId === oid; });
+          if (ord) {
+            ord.handoverPiecesDone = Array.isArray(ord.handoverPiecesDone) ? ord.handoverPiecesDone : [];
+            var idx = ord.handoverPiecesDone.indexOf(pKey);
+            if (idx === -1) ord.handoverPiecesDone.push(pKey);
+            else ord.handoverPiecesDone.splice(idx, 1);
+            writeJSON(KEYS.ORDERS, state.orders);
+            pushOrderToCloud(ord);
+            renderRiderPortal();
+            showToast('Piece handover status updated.');
+          }
+          return;
+        }
+
+        var hoBtn = e.target.closest('[data-confirm-employee-handover]');
+        if (hoBtn) {
+          var oid = hoBtn.getAttribute('data-confirm-employee-handover');
+          var empInp = staffBody.querySelector('[data-rider-emp-id="' + oid + '"]');
+          var empId = (empInp && empInp.value.trim()) ? empInp.value.trim().toUpperCase() : 'EMP-01';
+          var ord = state.orders.find(function (o) { return o.orderId === oid; });
+          if (ord) {
+            ord.assignedEmployeeId = empId;
+            ord.handoverConfirmed = true;
+            ord.handoverAt = new Date().toISOString();
+            if (ord.items && ord.items.length) {
+              ord.handoverPiecesDone = ord.items.map(function (it, i) { return it.name + '::' + i; });
+            }
+            writeJSON(KEYS.ORDERS, state.orders);
+            pushOrderToCloud(ord);
+          }
+          showRoleNotification('employee', 'Handover Confirmed (' + oid + ')', 'Order ' + oid + ' handed over under Employee ID: ' + empId, { orderId: oid, employeeId: empId });
+          showRoleNotification('admin', 'Employee Handover (' + oid + ')', 'Order ' + oid + ' given to Employee ID ' + empId, { orderId: oid, employeeId: empId });
+          renderRiderPortal();
+          showToast('Handover confirmed for ' + oid + ' (' + empId + ')');
+        }
+      });
+
+      requestNotificationPermissionSilent();
       applyThemeMode(state.theme);
         setTimeout(function () {
           initInteractiveMap('login-map-box', state.settings.shopLat, state.settings.shopLng, false, updateLoginPinBanner);
@@ -3825,6 +4048,7 @@
         updateCartBadge();
         renderQuickCategoryGrid();
         renderCatalog();
+        updateFloatingRiderTrackerBar();
       }
 
       function syncDeliveryToggles() {
@@ -4339,6 +4563,10 @@
         state.orders.unshift(orderObj);
         writeJSON(KEYS.ORDERS, state.orders);
         pushOrderToCloud(orderObj);
+        showRoleNotification('admin', 'New Order ' + orderId, cust.name + ' booked ' + orderObj.deliveryType + ' pickup.', { orderId: orderId });
+        showRoleNotification('rider', 'New Pickup ' + orderId, 'Address: ' + addr.text, { orderId: orderId });
+        showRoleNotification('employee', 'Order Logged ' + orderId, orderObj.deliveryType + ' order added to queue.', { orderId: orderId });
+        updateFloatingRiderTrackerBar();
 
         if (!isInstantPickup) {
           state.cart = {};
@@ -4873,10 +5101,11 @@
         var body = document.getElementById('staff-portal-body');
         var statuses = ['Pickup Requested', 'Picked Up', 'In Processing', 'Ready for Delivery', 'Delivered'];
         var headerBar =
+          buildRoleNotificationsPanelHtml('employee') +
           '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">' +
             '<div>' +
               '<div style="font-size:16px;font-weight:800;">Processing Queue (Employee)</div>' +
-              '<div style="font-size:12px;color:var(--muted);">Customer phone, address &amp; map links hidden.</div>' +
+              '<div style="font-size:12px;color:var(--muted);">Shows handover pieces &amp; Employee ID confirmation.</div>' +
             '</div>' +
             '<button type="button" class="btn btn-subtle btn-sm" data-staff-pull-cloud="1">🔄 Sync</button>' +
           '</div>';
@@ -4908,6 +5137,7 @@
                   renderStaffDeliveryBadge(ord.deliveryType) +
                 '</div>' +
                 (ord.note ? '<div style="font-size:12px;color:var(--royal-deep);margin-bottom:6px;">Note: ' + esc(ord.note) + '</div>' : '') +
+                (ord.assignedEmployeeId ? '<div style="font-size:12px;font-weight:800;color:var(--royal-deep);margin-bottom:6px;">👤 Employee ID: ' + esc(ord.assignedEmployeeId) + (ord.handoverConfirmed ? ' • ✓ Handover Confirmed (' + esc(ord.orderId) + ')' : '') + '</div>' : '') +
                 '<div style="margin:8px 0;">' + itemsList + '</div>' +
                 '<div style="display:flex;align-items:center;gap:8px;margin-top:10px;">' +
                   '<label style="font-size:12px;font-weight:800;">Status:</label>' +
@@ -4920,15 +5150,358 @@
           '</div>';
       }
 
+
+      /* =========================================================
+         UNIFIED ROLE NOTIFICATIONS, LIVE RIDER GPS & PIECE HANDOVER
+         ========================================================= */
+      var NOTIF_LOG_KEY = 'sakura_notifications_v1';
+      var RIDER_LIVE_KEY = 'sakura_rider_live_v1';
+      var liveRiderWatchId = null;
+      var activeTrackerOrderId = null;
+
+      state.notifications = readJSON(NOTIF_LOG_KEY, []);
+      state.riderLive = readJSON(RIDER_LIVE_KEY, {
+        active: false,
+        lat: null,
+        lng: null,
+        speed: null,
+        heading: null,
+        accuracy: null,
+        riderId: 'RDR-01',
+        orderId: '',
+        arrivedOrderId: '',
+        updatedAt: ''
+      });
+
+      function requestNotificationPermissionSilent() {
+        try {
+          if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+            Notification.requestPermission().catch(function () {});
+          }
+        } catch (e) {}
+      }
+
+      function showRoleNotification(targetRole, title, body, opts) {
+        opts = opts || {};
+        var nObj = {
+          id: 'ntf_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
+          targetRole: String(targetRole || 'customer').toLowerCase(),
+          title: String(title || 'Sakura Update'),
+          body: String(body || ''),
+          orderId: opts.orderId || '',
+          employeeId: opts.employeeId || '',
+          createdAt: new Date().toISOString(),
+          acked: false
+        };
+        state.notifications.unshift(nObj);
+        state.notifications = state.notifications.slice(0, 120);
+        writeJSON(NOTIF_LOG_KEY, state.notifications);
+        fbRequest('PUT', 'notifications/' + encodeURIComponent(nObj.id), nObj);
+
+        var currentViewRole = getCurrentActiveRoleForNotif();
+        if (currentViewRole === nObj.targetRole || nObj.targetRole === 'all') {
+          var box = document.getElementById('sakura-notif-toast');
+          var tEl = document.getElementById('sakura-notif-title');
+          var bEl = document.getElementById('sakura-notif-body');
+          var okBtn = document.getElementById('sakura-notif-ok-btn');
+          if (box && tEl && bEl) {
+            tEl.textContent = '🔔 ' + nObj.title;
+            bEl.textContent = nObj.body;
+            if (okBtn) okBtn.setAttribute('data-ack-notif-id', nObj.id);
+            box.classList.add('show');
+          }
+        }
+
+        try {
+          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+            if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+              navigator.serviceWorker.ready.then(function (reg) {
+                if (reg && reg.showNotification) {
+                  reg.showNotification(nObj.title, {
+                    body: nObj.body,
+                    icon: window.SAKURA_ACTIVE_LOGO || './icon-192.png?v=9',
+                    tag: nObj.orderId || nObj.id,
+                    renotify: true
+                  });
+                }
+              }).catch(function () {});
+            } else {
+              new Notification(nObj.title, { body: nObj.body });
+            }
+          }
+        } catch (e) {}
+      }
+
+      function getCurrentActiveRoleForNotif() {
+        var staffScr = document.getElementById('screen-staff');
+        if (staffScr && staffScr.classList.contains('active')) {
+          return String(state.staffRole || 'admin').toLowerCase();
+        }
+        return 'customer';
+      }
+
+      function ackNotificationById(notifId) {
+        for (var i = 0; i < state.notifications.length; i++) {
+          if (state.notifications[i].id === notifId) {
+            state.notifications[i].acked = true;
+            state.notifications[i].ackedAt = new Date().toISOString();
+          }
+        }
+        writeJSON(NOTIF_LOG_KEY, state.notifications);
+        var box = document.getElementById('sakura-notif-toast');
+        if (box) box.classList.remove('show');
+      }
+
+      function buildRoleNotificationsPanelHtml(roleName) {
+        var rLower = String(roleName || 'customer').toLowerCase();
+        var list = (state.notifications || []).filter(function (n) {
+          return n.targetRole === rLower || n.targetRole === 'all';
+        }).slice(0, 8);
+        if (!list.length) return '';
+        return (
+          '<div class="card card-royal" style="margin-bottom:12px;">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">' +
+              '<div style="font-size:14px;font-weight:800;">🔔 Notifications (' + esc(roleName.toUpperCase()) + ')</div>' +
+              '<span class="royal-badge">' + list.length + ' updates</span>' +
+            '</div>' +
+            '<div style="display:flex;flex-direction:column;gap:8px;">' +
+            list.map(function (n) {
+              var tm = '';
+              try { tm = new Date(n.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }); } catch (e) {}
+              return (
+                '<div style="padding:9px 11px;border-radius:10px;border:1px solid ' + (n.acked ? 'var(--border)' : 'var(--royal-border)') + ';background:' + (n.acked ? 'var(--pearl)' : 'var(--royal-soft)') + ';display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+                  '<div style="min-width:0;flex:1;">' +
+                    '<div style="font-size:12.5px;font-weight:800;">' + esc(n.title) + (tm ? ' <span style="font-size:10.5px;color:var(--muted);font-weight:600;">• ' + esc(tm) + '</span>' : '') + '</div>' +
+                    '<div style="font-size:12px;color:var(--text-secondary);">' + esc(n.body) + '</div>' +
+                  '</div>' +
+                  (!n.acked
+                    ? '<button type="button" class="btn btn-royal btn-sm" style="padding:5px 10px;font-size:11.5px;white-space:nowrap;" data-ack-notif-id="' + esc(n.id) + '">OK</button>'
+                    : '<span style="font-size:11px;color:var(--muted);font-weight:700;">✓ OK</span>') +
+                '</div>'
+              );
+            }).join('') +
+            '</div>' +
+          '</div>'
+        );
+      }
+
+      /* Smart GPS helper for both Web/PWA and APK WebView */
+      function acquireDeviceGpsOnce(onSuccess, onFail) {
+        if (!navigator.geolocation) {
+          if (onFail) onFail('Geolocation not supported on this device.');
+          return;
+        }
+        var settled = false;
+        function finishOk(pos) {
+          if (settled) return;
+          settled = true;
+          onSuccess({
+            lat: Number(pos.coords.latitude.toFixed(7)),
+            lng: Number(pos.coords.longitude.toFixed(7)),
+            accuracy: pos.coords.accuracy || null,
+            speed: pos.coords.speed || null,
+            heading: pos.coords.heading || null
+          });
+        }
+        function finishErr(err) {
+          if (settled) return;
+          settled = true;
+          if (onFail) onFail(err);
+        }
+
+        // First try high-accuracy fresh fix; if APK WebView times out/fails on high-acc, fall back to relaxed fix
+        navigator.geolocation.getCurrentPosition(
+          finishOk,
+          function (err1) {
+            navigator.geolocation.getCurrentPosition(
+              finishOk,
+              function (err2) {
+                finishErr(err2 || err1);
+              },
+              { enableHighAccuracy: false, timeout: 14000, maximumAge: 120000 }
+            );
+          },
+          { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+        );
+      }
+
+      function publishRiderLiveCoords(lat, lng, extra) {
+        extra = extra || {};
+        var payload = {
+          active: true,
+          lat: Number(Number(lat).toFixed(7)),
+          lng: Number(Number(lng).toFixed(7)),
+          accuracy: extra.accuracy != null ? Number(extra.accuracy) : null,
+          speed: extra.speed != null ? Number(extra.speed) : null,
+          heading: extra.heading != null ? Number(extra.heading) : null,
+          riderId: extra.riderId || state.riderLive.riderId || 'RDR-01',
+          orderId: extra.orderId || state.riderLive.orderId || '',
+          arrivedOrderId: extra.arrivedOrderId != null ? extra.arrivedOrderId : (state.riderLive.arrivedOrderId || ''),
+          updatedAt: new Date().toISOString()
+        };
+        state.riderLive = payload;
+        writeJSON(RIDER_LIVE_KEY, payload);
+        fbRequest('PUT', 'riderLive', payload);
+        updateFloatingRiderTrackerBar();
+        if (document.getElementById('modal-live-rider') && document.getElementById('modal-live-rider').classList.contains('open')) {
+          updateLiveRiderModalMap(activeTrackerOrderId);
+        }
+      }
+
+      function startContinuousRiderLiveLocation(orderId, riderId) {
+        if (!navigator.geolocation) {
+          showToast('GPS not supported on this device.');
+          return;
+        }
+        if (liveRiderWatchId != null) {
+          try { navigator.geolocation.clearWatch(liveRiderWatchId); } catch (e) {}
+          liveRiderWatchId = null;
+        }
+        var rId = riderId || (state.riderLive && state.riderLive.riderId) || 'RDR-01';
+        var oId = orderId || (state.riderLive && state.riderLive.orderId) || '';
+
+        acquireDeviceGpsOnce(function (fix) {
+          publishRiderLiveCoords(fix.lat, fix.lng, { riderId: rId, orderId: oId, accuracy: fix.accuracy, speed: fix.speed });
+        });
+
+        try {
+          liveRiderWatchId = navigator.geolocation.watchPosition(
+            function (pos) {
+              publishRiderLiveCoords(pos.coords.latitude, pos.coords.longitude, {
+                riderId: rId,
+                orderId: oId,
+                accuracy: pos.coords.accuracy,
+                speed: pos.coords.speed,
+                heading: pos.coords.heading
+              });
+            },
+            function () {},
+            { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }
+          );
+        } catch (e) {}
+
+        // Also keep heartbeat interval so even if watchPosition pauses in WebView, last/current fix stays synced
+        clearInterval(window.__riderLiveHeartbeat);
+        window.__riderLiveHeartbeat = setInterval(function () {
+          if (state.staffRole !== 'rider' && !state.riderLive.active) return;
+          acquireDeviceGpsOnce(function (fix) {
+            publishRiderLiveCoords(fix.lat, fix.lng, { riderId: rId, orderId: oId, accuracy: fix.accuracy });
+          });
+        }, 12000);
+      }
+
+      function updateFloatingRiderTrackerBar() {
+        var bar = document.getElementById('floating-rider-bar');
+        var titleEl = document.getElementById('floating-rider-title');
+        var subEl = document.getElementById('floating-rider-sub');
+        if (!bar || !titleEl || !subEl) return;
+
+        var cust = getCurrentCustomer();
+        var activeOrd = null;
+        if (cust && Array.isArray(state.orders)) {
+          for (var i = 0; i < state.orders.length; i++) {
+            var o = state.orders[i];
+            if (o && o.customerPhone === cust.phone && (o.riderAppointed || o.riderArrivedAtLocation) && o.status !== 'Delivered' && o.status !== 'Cancelled') {
+              activeOrd = o;
+              break;
+            }
+          }
+        }
+
+        if (!activeOrd && !(state.riderLive && state.riderLive.active)) {
+          bar.classList.remove('visible');
+          return;
+        }
+
+        var oid = activeOrd ? activeOrd.orderId : (state.riderLive.orderId || 'Active Order');
+        var arrived = activeOrd ? !!activeOrd.riderArrivedAtLocation : !!state.riderLive.arrivedOrderId;
+        titleEl.textContent = arrived
+          ? ('📍 Rider Arrived at Location (' + oid + ')')
+          : ('🛵 Rider Appointed (' + oid + ')');
+        subEl.textContent = arrived
+          ? 'Rider has reached your pickup location • Tap View to track'
+          : 'Rider is heading to your location • Tap View to track live';
+        bar.setAttribute('data-track-order-id', oid);
+        bar.classList.add('visible');
+      }
+
+      var liveTrackerMapInst = null;
+      function openLiveRiderTrackerModal(orderId) {
+        activeTrackerOrderId = orderId || '';
+        openModal('modal-live-rider');
+        setTimeout(function () {
+          updateLiveRiderModalMap(activeTrackerOrderId);
+        }, 120);
+      }
+
+      function updateLiveRiderModalMap(orderId) {
+        var titleEl = document.getElementById('live-rider-modal-title');
+        var infoEl = document.getElementById('live-rider-modal-info');
+        var coordsEl = document.getElementById('live-rider-coords-bar');
+        var mapBoxId = 'live-rider-map-box';
+        var el = document.getElementById(mapBoxId);
+        if (!el || typeof L === 'undefined') return;
+
+        var ord = state.orders.find(function (o) { return o.orderId === orderId; });
+        var rl = state.riderLive || {};
+        var rLat = (rl.lat != null && !isNaN(Number(rl.lat)))
+          ? Number(rl.lat)
+          : ((ord && ord.riderLastLat != null) ? Number(ord.riderLastLat) : Number(state.settings.shopLat || 29.3854421));
+        var rLng = (rl.lng != null && !isNaN(Number(rl.lng)))
+          ? Number(rl.lng)
+          : ((ord && ord.riderLastLng != null) ? Number(ord.riderLastLng) : Number(state.settings.shopLng || 76.9487159));
+
+        var destLat = (ord && ord.lat != null) ? Number(ord.lat) : Number(state.settings.shopLat || 29.3854421);
+        var destLng = (ord && ord.lng != null) ? Number(ord.lng) : Number(state.settings.shopLng || 76.9487159);
+        var distToDest = computeDistanceKm(rLat, rLng, destLat, destLng);
+
+        if (titleEl) titleEl.textContent = '🛵 Live Rider Location' + (orderId ? (' — ' + orderId) : '');
+        if (infoEl) {
+          infoEl.textContent =
+            (ord ? ('Order: ' + ord.orderId + ' • ' + ord.customerName + ' • ' + ord.addressText) : 'Live Rider GPS Feed') +
+            (distToDest != null ? (' • Distance to destination: ' + distToDest.toFixed(2) + ' km') : '');
+        }
+        if (coordsEl) {
+          var updTxt = rl.updatedAt ? new Date(rl.updatedAt).toLocaleTimeString('en-IN') : 'Live';
+          coordsEl.textContent = 'Rider GPS: ' + rLat.toFixed(5) + ', ' + rLng.toFixed(5) + ' • Updated: ' + updTxt;
+        }
+
+        if (!liveTrackerMapInst) {
+          var map = L.map(mapBoxId, { zoomControl: true, attributionControl: false }).setView([rLat, rLng], 16);
+          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+          var destMarker = L.circleMarker([destLat, destLng], {
+            radius: 7, color: '#0A0A0A', fillColor: '#16A34A', fillOpacity: 1, weight: 2
+          }).addTo(map).bindTooltip('Destination / Pickup Pin');
+          var riderMarker = L.marker([rLat, rLng]).addTo(map).bindTooltip('Live Rider');
+          liveTrackerMapInst = { map: map, destMarker: destMarker, riderMarker: riderMarker };
+        } else {
+          liveTrackerMapInst.riderMarker.setLatLng([rLat, rLng]);
+          liveTrackerMapInst.destMarker.setLatLng([destLat, destLng]);
+          liveTrackerMapInst.map.setView([rLat, rLng], 16);
+          setTimeout(function () { try { liveTrackerMapInst.map.invalidateSize(); } catch (e) {} }, 100);
+        }
+      }
+
       function renderRiderPortal() {
         var body = document.getElementById('staff-portal-body');
+        var liveActive = !!(state.riderLive && state.riderLive.active);
+        var liveTxt = liveActive && state.riderLive.lat != null
+          ? ('🟢 Live GPS ON (' + Number(state.riderLive.lat).toFixed(5) + ', ' + Number(state.riderLive.lng).toFixed(5) + ')')
+          : '⚪ Live GPS Standby (Tap Appoint/Start on an order)';
+
         var headerBar =
-          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">' +
-            '<div>' +
-              '<div style="font-size:16px;font-weight:800;">Pickup &amp; Delivery Queue (Rider)</div>' +
-              '<div style="font-size:12px;color:var(--muted);">Exact pinned doorstep location, Call &amp; WhatsApp.</div>' +
+          buildRoleNotificationsPanelHtml('rider') +
+          '<div class="card card-royal" style="margin-bottom:10px;padding:12px;">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+              '<div style="min-width:0;flex:1;">' +
+                '<div style="font-size:15px;font-weight:800;">Pickup &amp; Delivery Queue (Rider)</div>' +
+                '<div style="font-size:11.5px;color:var(--royal-deep);font-weight:700;">' + esc(liveTxt) + '</div>' +
+              '</div>' +
+              '<div style="display:flex;gap:6px;">' +
+                '<button type="button" class="btn btn-outline btn-sm" data-rider-start-live="1">📡 Live GPS</button>' +
+                '<button type="button" class="btn btn-subtle btn-sm" data-staff-pull-cloud="1">🔄</button>' +
+              '</div>' +
             '</div>' +
-            '<button type="button" class="btn btn-subtle btn-sm" data-staff-pull-cloud="1">🔄 Sync</button>' +
           '</div>';
 
         if (!state.orders.length) {
@@ -4946,6 +5519,46 @@
               ? ord.items.map(function (it) { return it.name + ' ×' + it.qty; }).join(', ')
               : 'Instant Pickup Request';
             var delFee = Number(ord.deliveryFee || 0);
+            var arrivedOk = !!ord.riderArrivedAtLocation;
+            var handoverDoneList = Array.isArray(ord.handoverPiecesDone) ? ord.handoverPiecesDone : [];
+            var assignedEmp = ord.assignedEmployeeId || 'EMP-01';
+
+            var handoverPiecesHtml = '';
+            if (ord.items && ord.items.length > 0) {
+              var allDoneCount = 0;
+              var pieceRows = ord.items.map(function (it, pIdx) {
+                var pKey = it.name + '::' + pIdx;
+                var isDone = handoverDoneList.indexOf(pKey) !== -1;
+                if (isDone) allDoneCount++;
+                return (
+                  '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;background:var(--white);border:1px solid var(--border);border-radius:8px;margin-bottom:5px;">' +
+                    '<div style="font-size:12px;font-weight:700;">' + esc(it.name) + ' × ' + esc(it.qty) + '</div>' +
+                    '<button type="button" class="btn ' + (isDone ? 'btn-royal' : 'btn-subtle') + ' btn-sm" style="padding:4px 10px;font-size:11px;" data-toggle-handover-piece="' + esc(ord.orderId + '::' + pKey) + '">' +
+                      (isDone ? '✓ Done' : 'Mark Done') +
+                    '</button>' +
+                  '</div>'
+                );
+              }).join('');
+
+              handoverPiecesHtml =
+                '<div style="margin-top:10px;padding:10px;background:var(--pearl);border:1.5px solid var(--royal-border);border-radius:10px;">' +
+                  '<div style="font-size:12px;font-weight:900;color:var(--royal-deep);margin-bottom:6px;">🤝 Handover to Employee (' + allDoneCount + '/' + ord.items.length + ' pieces Done)</div>' +
+                  '<div style="display:flex;gap:6px;margin-bottom:8px;">' +
+                    '<input type="text" class="form-input" style="padding:6px 9px;font-size:12px;" placeholder="Employee ID (e.g. EMP-01)" value="' + esc(assignedEmp) + '" data-rider-emp-id="' + esc(ord.orderId) + '" />' +
+                    '<button type="button" class="btn btn-primary btn-sm" style="white-space:nowrap;" data-confirm-employee-handover="' + esc(ord.orderId) + '">Confirm Handover</button>' +
+                  '</div>' +
+                  pieceRows +
+                '</div>';
+            } else {
+              handoverPiecesHtml =
+                '<div style="margin-top:10px;padding:10px;background:var(--pearl);border:1px solid var(--border);border-radius:10px;">' +
+                  '<div style="font-size:12px;font-weight:800;margin-bottom:6px;">🤝 Handover Bag to Employee</div>' +
+                  '<div style="display:flex;gap:6px;">' +
+                    '<input type="text" class="form-input" style="padding:6px 9px;font-size:12px;" placeholder="Employee ID (e.g. EMP-01)" value="' + esc(assignedEmp) + '" data-rider-emp-id="' + esc(ord.orderId) + '" />' +
+                    '<button type="button" class="btn btn-primary btn-sm" style="white-space:nowrap;" data-confirm-employee-handover="' + esc(ord.orderId) + '">✓ Done Handover</button>' +
+                  '</div>' +
+                '</div>';
+            }
 
             return (
               '<div class="card card-royal">' +
@@ -4965,10 +5578,15 @@
                   '<a href="https://wa.me/' + esc(waPhone) + '" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm">💬 WhatsApp</a>' +
                   '<a href="' + esc(mapTarget) + '" target="_blank" rel="noopener" class="btn btn-outline btn-sm">🗺️ Exact Pin</a>' +
                 '</div>' +
+                '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">' +
+                  '<button type="button" class="btn btn-royal btn-sm" data-rider-appoint-order="' + esc(ord.orderId) + '">' + (ord.riderAppointed ? '✓ Rider Appointed (Live)' : '🛵 Appoint & Start Live') + '</button>' +
+                  '<button type="button" class="btn ' + (arrivedOk ? 'btn-primary' : 'btn-outline') + ' btn-sm" data-rider-arrived-ok="' + esc(ord.orderId) + '">' + (arrivedOk ? '✓ Reached OK' : '📍 Reached Location • OK') + '</button>' +
+                '</div>' +
                 '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">' +
                   '<button type="button" class="btn btn-subtle btn-sm" data-rider-status="Picked Up" data-order-id="' + esc(ord.orderId) + '">✓ Mark Picked Up</button>' +
                   '<button type="button" class="btn btn-royal btn-sm" data-rider-status="Delivered" data-order-id="' + esc(ord.orderId) + '">✓ Mark Delivered</button>' +
                 '</div>' +
+                handoverPiecesHtml +
                 buildStaffPhotoUploaderHtml(ord, 'rider') +
               '</div>'
             );
@@ -5006,7 +5624,19 @@
         if (state.adminTab === 'cloud') contentHtml = buildAdminCloudHtml();
         if (state.adminTab === 'security') contentHtml = buildAdminSecurityHtml();
 
-        body.innerHTML = overviewStats + tabBarHtml + contentHtml;
+        var liveRiderBtnHtml =
+          '<div class="card" style="margin-bottom:12px;padding:11px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+            '<div>' +
+              '<div style="font-size:13px;font-weight:800;">🛵 Live Rider Location</div>' +
+              '<div style="font-size:11.5px;color:var(--muted);">' +
+                ((state.riderLive && state.riderLive.lat != null)
+                  ? ('GPS: ' + Number(state.riderLive.lat).toFixed(5) + ', ' + Number(state.riderLive.lng).toFixed(5) + (state.riderLive.orderId ? (' • Order ' + state.riderLive.orderId) : ''))
+                  : 'Waiting for rider live GPS signal') +
+              '</div>' +
+            '</div>' +
+            '<button type="button" class="btn btn-royal btn-sm" data-open-live-rider="' + esc((state.riderLive && state.riderLive.orderId) || '') + '">🗺️ Track Live</button>' +
+          '</div>';
+        body.innerHTML = buildRoleNotificationsPanelHtml('admin') + liveRiderBtnHtml + overviewStats + tabBarHtml + contentHtml;
 
         if (state.adminTab === 'branding') {
           setTimeout(function () {
@@ -5035,6 +5665,7 @@
 
         return '<div style="display:flex;flex-direction:column;gap:14px;">' +
           state.orders.map(function (ord) {
+            var isUnlocked = !!(state.adminUnlockedOrders && state.adminUnlockedOrders[ord.orderId]);
             var opts = statuses.map(function (st) {
               return '<option value="' + esc(st) + '"' + (ord.status === st ? ' selected' : '') + '>' + esc(st) + '</option>';
             }).join('');
@@ -5044,6 +5675,14 @@
               var isRange = (it.maxPrice != null && Number(it.maxPrice) > Number(it.minPrice)) || !!it.unitLabel;
               var snapPrice = formatPriceDisplay(it.minPrice, it.maxPrice, it.unitLabel);
 
+              var stepperHtml = isUnlocked
+                ? '<div class="qty-stepper">' +
+                    '<button type="button" data-admin-ord-qty="-1" data-order-id="' + esc(ord.orderId) + '" data-item-idx="' + idx + '">−</button>' +
+                    '<span>' + it.qty + '</span>' +
+                    '<button type="button" data-admin-ord-qty="1" data-order-id="' + esc(ord.orderId) + '" data-item-idx="' + idx + '">+</button>' +
+                  '</div>'
+                : '<span style="font-size:12.5px;font-weight:800;padding:5px 10px;border-radius:8px;background:var(--white);border:1px solid var(--border);color:var(--black);">Qty: ' + it.qty + '</span>';
+
               return (
                 '<div style="padding:8px;background:var(--pearl);border:1px solid var(--border);border-radius:10px;margin-bottom:6px;">' +
                   '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
@@ -5051,11 +5690,7 @@
                       '<div style="font-size:13px;font-weight:800;">' + esc(it.name) + '</div>' +
                       '<div style="font-size:11px;color:var(--muted);">' + esc(it.categoryName) + ' • ' + esc(it.service) + ' • Snapshot: ' + esc(snapPrice) + '</div>' +
                     '</div>' +
-                    '<div class="qty-stepper">' +
-                      '<button type="button" data-admin-ord-qty="-1" data-order-id="' + esc(ord.orderId) + '" data-item-idx="' + idx + '">−</button>' +
-                      '<span>' + it.qty + '</span>' +
-                      '<button type="button" data-admin-ord-qty="1" data-order-id="' + esc(ord.orderId) + '" data-item-idx="' + idx + '">+</button>' +
-                    '</div>' +
+                    stepperHtml +
                   '</div>' +
                   (isRange
                     ? '<div style="display:flex;align-items:center;gap:6px;margin-top:6px;">' +
@@ -5067,6 +5702,23 @@
                 '</div>'
               );
             }).join('');
+
+            var addItemBarHtml = isUnlocked
+              ? '<div style="display:flex;gap:6px;margin-top:8px;">' +
+                  '<select class="form-select" style="padding:7px 9px;font-size:12px;" data-admin-add-select="' + esc(ord.orderId) + '">' + allItemOptions + '</select>' +
+                  '<button type="button" class="btn btn-primary btn-sm" data-admin-add-item-btn="' + esc(ord.orderId) + '">+ Add</button>' +
+                '</div>'
+              : '';
+
+            var editToggleRow =
+              '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;">' +
+                '<span style="font-size:11.5px;color:var(--muted);font-weight:700;">' +
+                  (isUnlocked ? '🔓 Edit Mode ON: +/- &amp; Add unlocked' : '🔒 Qty &amp; items locked against accidental minus') +
+                '</span>' +
+                '<button type="button" class="btn ' + (isUnlocked ? 'btn-primary' : 'btn-outline') + ' btn-sm" data-admin-toggle-edit="' + esc(ord.orderId) + '">' +
+                  (isUnlocked ? '🔒 Done Edit' : '✏️ Edit Items') +
+                '</button>' +
+              '</div>';
 
             var tot = computeCartTotals(ord.items || [], ord.deliveryType, delFee);
             var totalDisplay = (ord.items && ord.items.length)
@@ -5086,10 +5738,8 @@
                 '<div style="font-size:12px;color:var(--muted);margin-bottom:4px;">📞 ' + esc(ord.customerPhone) + ' • 📍 ' + esc(ord.addressText) + '</div>' +
                 '<div style="font-size:11.5px;color:var(--royal-deep);font-weight:700;margin-bottom:8px;">🚚 ' + (ord.distanceKm != null ? (Number(ord.distanceKm).toFixed(2) + ' km • ') : '') + (delFee === 0 ? 'Free Delivery' : '₹' + delFee + ' Delivery') + '</div>' +
                 itemsHtml +
-                '<div style="display:flex;gap:6px;margin-top:8px;">' +
-                  '<select class="form-select" style="padding:7px 9px;font-size:12px;" data-admin-add-select="' + esc(ord.orderId) + '">' + allItemOptions + '</select>' +
-                  '<button type="button" class="btn btn-primary btn-sm" data-admin-add-item-btn="' + esc(ord.orderId) + '">+ Add</button>' +
-                '</div>' +
+                editToggleRow +
+                addItemBarHtml +
                 '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">' +
                   '<div style="font-size:13px;">Total: <strong>' + totalDisplay + '</strong></div>' +
                   '<select class="form-select" style="width:auto;padding:7px 10px;font-size:12.5px;" data-staff-status="' + esc(ord.orderId) + '">' + opts + '</select>' +
@@ -5913,10 +6563,25 @@
           return;
         }
 
+
+        var editOrdBtn = e.target.closest('[data-admin-toggle-edit]');
+        if (editOrdBtn) {
+          var oid = editOrdBtn.getAttribute('data-admin-toggle-edit');
+          state.adminUnlockedOrders = state.adminUnlockedOrders || {};
+          state.adminUnlockedOrders[oid] = !state.adminUnlockedOrders[oid];
+          renderAdminPortal();
+          showToast(state.adminUnlockedOrders[oid] ? ('Edit mode unlocked for ' + oid) : ('Edit mode locked for ' + oid));
+          return;
+        }
+
         var qtyBtn = e.target.closest('[data-admin-ord-qty]');
         if (qtyBtn) {
-          var delta = Number(qtyBtn.getAttribute('data-admin-ord-qty'));
           var oid = qtyBtn.getAttribute('data-order-id');
+          if (!state.adminUnlockedOrders || !state.adminUnlockedOrders[oid]) {
+            showToast('Pehle "Edit Items" par tap karein.');
+            return;
+          }
+          var delta = Number(qtyBtn.getAttribute('data-admin-ord-qty'));
           var idx = Number(qtyBtn.getAttribute('data-item-idx'));
           var ord = state.orders.find(function (o) { return o.orderId === oid; });
           if (ord && ord.items && ord.items[idx]) {
@@ -5952,6 +6617,10 @@
         var addOrdItemBtn = e.target.closest('[data-admin-add-item-btn]');
         if (addOrdItemBtn) {
           var oid = addOrdItemBtn.getAttribute('data-admin-add-item-btn');
+          if (!state.adminUnlockedOrders || !state.adminUnlockedOrders[oid]) {
+            showToast('Pehle "Edit Items" par tap karein.');
+            return;
+          }
           var sel = staffBody.querySelector('[data-admin-add-select="' + oid + '"]');
           var itemId = sel ? sel.value : '';
           var found = findCatalogItem(itemId);
