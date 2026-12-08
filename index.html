@@ -1845,6 +1845,71 @@
       animation: sakuraGoldShine 2.2s linear infinite;
     }
 
+    .express-clock-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      margin-top: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.03em;
+      background: rgba(245, 158, 11, 0.14);
+      color: #B45309;
+      border: 1.5px solid #F59E0B;
+      white-space: nowrap;
+    }
+
+    html[data-theme="dark"] .express-clock-pill {
+      background: rgba(245, 158, 11, 0.22);
+      color: #FDE047;
+      border-color: #FACC15;
+    }
+
+    .express-clock-pill.overdue {
+      background: var(--danger-soft);
+      color: var(--red);
+      border-color: var(--danger-border);
+      animation: sakuraOverduePulse 1.4s ease-in-out infinite;
+    }
+
+    @keyframes sakuraOverduePulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.65; }
+    }
+
+    .emp-photo-details {
+      margin-top: 8px;
+      border: 1px dashed var(--border);
+      border-radius: 9px;
+      background: var(--pearl);
+      padding: 6px 9px;
+    }
+
+    .emp-photo-details > summary {
+      list-style: none;
+      cursor: pointer;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      user-select: none;
+    }
+
+    .emp-photo-details > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .emp-photo-details[open] > summary {
+      color: var(--royal-deep);
+      margin-bottom: 6px;
+    }
+
     @keyframes sakuraGoldShine {
       0% { filter: brightness(1); box-shadow: 0 0 10px rgba(250, 204, 21, 0.75), 0 0 18px rgba(245, 158, 11, 0.45); }
       50% { filter: brightness(1.25); box-shadow: 0 0 16px rgba(253, 224, 71, 1), 0 0 28px rgba(245, 158, 11, 0.8); }
@@ -2608,6 +2673,22 @@
         <button type="button" id="sheet-wa-btn" class="btn btn-whatsapp btn-sm">💬 WhatsApp</button>
       </div>
       <button type="button" id="sheet-send-btn" class="btn btn-royal btn-block">📨 Send</button>
+    </div>
+  </div>
+
+  <!-- Rider Step-by-Step Confirmation & Handover Double-Verification Modal -->
+  <div id="modal-rider-confirm" class="modal-backdrop" style="z-index:970;">
+    <div class="modal-card" style="max-width:440px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <div id="rider-confirm-title" style="font-size:16.5px;font-weight:800;">Confirm Action</div>
+        <button type="button" class="btn btn-subtle btn-sm" data-close-modal="modal-rider-confirm">✕</button>
+      </div>
+      <div id="rider-confirm-desc" style="font-size:13px;color:var(--text-secondary);margin-bottom:12px;line-height:1.45;"></div>
+      <div id="rider-confirm-checklist-box" style="display:none;margin-bottom:12px;padding:10px;background:var(--pearl);border:1.5px solid var(--royal-border);border-radius:10px;"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <button type="button" class="btn btn-subtle btn-sm" data-close-modal="modal-rider-confirm">Cancel</button>
+        <button type="button" id="rider-confirm-ok-btn" class="btn btn-royal btn-sm">✓ OK, Confirm</button>
+      </div>
     </div>
   </div>
 
@@ -5496,9 +5577,44 @@
         ensureMandatoryLocationPermission(role.toUpperCase());
       }
 
-      function renderStaffDeliveryBadge(deliveryType) {
+      function formatExpress24hClockText(createdAtIso) {
+        var startMs = createdAtIso ? Date.parse(createdAtIso) : NaN;
+        if (isNaN(startMs)) return { text: '⏱ 24:00:00', overdue: false };
+        var limitMs = 24 * 60 * 60 * 1000;
+        var diffMs = limitMs - (Date.now() - startMs);
+        var isOverdue = diffMs < 0;
+        var absSec = Math.floor(Math.abs(diffMs) / 1000);
+        var hrs = Math.floor(absSec / 3600);
+        var mins = Math.floor((absSec % 3600) / 60);
+        var secs = absSec % 60;
+        var hh = (hrs < 10 ? '0' : '') + hrs;
+        var mm = (mins < 10 ? '0' : '') + mins;
+        var ss = (secs < 10 ? '0' : '') + secs;
+        return {
+          text: (isOverdue ? '⏱ -' : '⏱ ') + hh + ':' + mm + ':' + ss,
+          overdue: isOverdue
+        };
+      }
+
+      function tickAllExpressClocks() {
+        var nodes = document.querySelectorAll('[data-express-clock]');
+        for (var i = 0; i < nodes.length; i++) {
+          var iso = nodes[i].getAttribute('data-express-clock');
+          var res = formatExpress24hClockText(iso);
+          nodes[i].textContent = res.text;
+          nodes[i].classList.toggle('overdue', res.overdue);
+        }
+      }
+
+      function renderStaffDeliveryBadge(deliveryType, createdAtIso) {
         if (deliveryType === 'Express') {
-          return '<span class="express-gold-alert">EXPRESS</span>';
+          var clk = formatExpress24hClockText(createdAtIso);
+          return (
+            '<div style="display:inline-flex;flex-direction:column;align-items:flex-end;flex-shrink:0;">' +
+              '<span class="express-gold-alert">EXPRESS</span>' +
+              '<span class="express-clock-pill' + (clk.overdue ? ' overdue' : '') + '" data-express-clock="' + esc(createdAtIso || '') + '">' + esc(clk.text) + '</span>' +
+            '</div>'
+          );
         }
         return '<span class="royal-badge">' + esc(deliveryType || 'Standard') + '</span>';
       }
@@ -5730,57 +5846,113 @@
 
       function renderEmployeePortal() {
         var body = document.getElementById('staff-portal-body');
-        var statuses = ['Pickup Requested', 'Picked Up', 'In Processing', 'Ready for Delivery', 'Delivered'];
+        var empFilter = state.empQueueFilter || 'pending'; // 'pending' | 'done' | 'all'
+
+        // Show orders that have reached vendor / are active in workshop (exclude Cancelled)
+        var validOrders = (state.orders || []).filter(function (o) {
+          return o && o.status !== 'Cancelled';
+        });
+
+        var pendingOrders = validOrders.filter(function (o) {
+          return o.status === 'Pickup Requested' || o.status === 'Picked Up' || o.status === 'In Processing';
+        });
+        var doneOrders = validOrders.filter(function (o) {
+          return o.status === 'Ready for Delivery' || o.status === 'Delivered';
+        });
+
+        var visibleList = empFilter === 'done'
+          ? doneOrders
+          : (empFilter === 'all' ? validOrders : pendingOrders);
+
         var headerBar =
-          buildRoleNotificationsPanelHtml('employee') +
-          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">' +
-            '<div>' +
-              '<div style="font-size:16px;font-weight:800;">Processing Queue (Employee)</div>' +
-              '<div style="font-size:12px;color:var(--muted);">Shows handover pieces &amp; Employee ID confirmation.</div>' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">' +
+            '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+              '<button type="button" class="chip' + (empFilter === 'pending' ? ' active' : '') + '" data-emp-filter="pending">⏳ Pending Work (' + pendingOrders.length + ')</button>' +
+              '<button type="button" class="chip' + (empFilter === 'done' ? ' active' : '') + '" data-emp-filter="done">✅ Saaf / Done (' + doneOrders.length + ')</button>' +
+              '<button type="button" class="chip' + (empFilter === 'all' ? ' active' : '') + '" data-emp-filter="all">All (' + validOrders.length + ')</button>' +
             '</div>' +
-            '<button type="button" class="btn btn-subtle btn-sm" data-staff-pull-cloud="1">🔄 Sync</button>' +
+            '<button type="button" class="btn btn-subtle btn-sm" style="padding:6px 10px;font-size:12px;" data-staff-pull-cloud="1">🔄</button>' +
           '</div>';
 
-        if (!state.orders.length) {
-          body.innerHTML = headerBar + '<div class="card" style="text-align:center;padding:28px;">No customer orders in queue yet.</div>';
+        if (!visibleList.length) {
+          body.innerHTML = headerBar +
+            '<div class="card" style="text-align:center;padding:22px;font-size:13px;color:var(--muted);">' +
+              (empFilter === 'done' ? 'Abhi koi order complete/saaf mark nahi hua hai.' : 'Abhi koi pending kaam nahi hai.') +
+            '</div>';
           return;
         }
 
         body.innerHTML = headerBar +
-          '<div style="display:flex;flex-direction:column;gap:12px;">' +
-          state.orders.map(function (ord) {
-            var itemsList = (ord.items && ord.items.length)
-              ? ord.items.map(function (it) {
-                  return '<div style="font-size:13px;padding:3px 0;border-bottom:1px dashed var(--border);">' +
-                    '<strong>' + esc(it.name) + '</strong> — ' + esc(it.service) + ' × <strong>' + it.qty + '</strong>' +
+          '<div style="display:flex;flex-direction:column;gap:8px;">' +
+          visibleList.map(function (ord) {
+            var isDone = (ord.status === 'Ready for Delivery' || ord.status === 'Delivered');
+            var arrivedTag = (ord.handoverConfirmed || ord.status === 'Picked Up' || ord.status === 'In Processing' || isDone)
+              ? '<span style="font-size:10.5px;font-weight:800;color:var(--green);background:rgba(22,163,74,0.12);border:1px solid rgba(22,163,74,0.35);padding:1px 7px;border-radius:999px;">✓ Reached</span>'
+              : '<span style="font-size:10.5px;font-weight:800;color:var(--muted);background:var(--surface);border:1px solid var(--border);padding:1px 7px;border-radius:999px;">Incoming</span>';
+
+            var itemsHtml = (ord.items && ord.items.length)
+              ? ord.items.map(function (it, idx) {
+                  return '<div style="font-size:12.5px;padding:2px 0;display:flex;justify-content:space-between;gap:6px;border-bottom:1px dashed var(--border);">' +
+                    '<span><strong>' + (idx + 1) + '. ' + esc(it.name) + '</strong> <span style="color:var(--muted);">(' + esc(it.service) + ')</span></span>' +
+                    '<strong>×' + it.qty + '</strong>' +
                   '</div>';
                 }).join('')
-              : '<div style="font-size:12.5px;color:var(--muted);">Instant Pickup (Awaiting item tag entry)</div>';
+              : '<div style="font-size:12px;color:var(--muted);">Bag received (Awaiting item tag)</div>';
 
-            var opts = statuses.map(function (st) {
-              return '<option value="' + esc(st) + '"' + (ord.status === st ? ' selected' : '') + '>' + esc(st) + '</option>';
-            }).join('');
+            var pendingCnt = Array.isArray(ord.pendingPhotos) ? ord.pendingPhotos.length : 0;
+            var approvedCnt = Array.isArray(ord.photos) ? ord.photos.length : 0;
+            var draft = pendingOrderPhotoDrafts[ord.orderId] || {};
+            var photoBadgeTxt = (pendingCnt + approvedCnt) > 0 ? (' (' + (pendingCnt + approvedCnt) + ')') : '';
+
+            var hiddenPhotoAccordion =
+              '<details class="emp-photo-details"' + (draft.dataUrl ? ' open' : '') + '>' +
+                '<summary>' +
+                  '<span>📷 Damage / Condition Photo' + photoBadgeTxt + '</span>' +
+                  '<span style="font-size:10.5px;">Tap to open ▾</span>' +
+                '</summary>' +
+                '<div style="padding-top:4px;">' +
+                  '<input type="file" accept="image/*" capture="environment" class="form-input" style="padding:5px;font-size:11.5px;margin-bottom:5px;" data-order-photo-file="' + esc(ord.orderId) + '" />' +
+                  (draft.dataUrl
+                    ? '<div style="margin-bottom:5px;display:flex;align-items:center;gap:6px;">' +
+                        '<img src="' + esc(draft.dataUrl) + '" alt="Preview" style="width:42px;height:42px;object-fit:cover;border-radius:6px;border:1px solid var(--border);" />' +
+                        '<span style="font-size:11px;color:var(--royal-deep);font-weight:700;">Ready</span>' +
+                      '</div>'
+                    : '') +
+                  '<div style="display:flex;gap:5px;">' +
+                    '<input type="text" class="form-input" style="padding:6px 8px;font-size:11.5px;" placeholder="Damage / stain note" value="' + esc(draft.caption || '') + '" data-order-photo-cap="' + esc(ord.orderId) + '" />' +
+                    '<button type="button" class="btn btn-royal btn-sm" style="padding:6px 10px;font-size:11.5px;white-space:nowrap;" data-upload-order-photo="' + esc(ord.orderId) + '" data-photo-role="employee">Send</button>' +
+                  '</div>' +
+                '</div>' +
+              '</details>';
 
             return (
-              '<div class="card">' +
-                '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
-                  '<strong>' + esc(ord.orderId) + ' • ' + esc(ord.customerName) + '</strong>' +
-                  renderStaffDeliveryBadge(ord.deliveryType) +
+              '<div class="card" style="padding:11px 13px;">' +
+                '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
+                  '<div style="min-width:0;flex:1;">' +
+                    '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
+                      '<strong style="font-size:13.5px;">' + esc(ord.orderId) + '</strong>' +
+                      arrivedTag +
+                    '</div>' +
+                    '<div style="font-size:13px;font-weight:700;color:var(--black);margin-top:2px;">' + esc(ord.customerName) + '</div>' +
+                  '</div>' +
+                  renderStaffDeliveryBadge(ord.deliveryType, ord.createdAt) +
                 '</div>' +
-                (ord.note ? '<div style="font-size:12px;color:var(--royal-deep);margin-bottom:6px;">Note: ' + esc(ord.note) + '</div>' : '') +
-                (ord.assignedEmployeeId ? '<div style="font-size:12px;font-weight:800;color:var(--royal-deep);margin-bottom:6px;">👤 Employee ID: ' + esc(ord.assignedEmployeeId) + (ord.handoverConfirmed ? ' • ✓ Handover Confirmed (' + esc(ord.orderId) + ')' : '') + '</div>' : '') +
-                '<div style="margin:8px 0;">' + itemsList + '</div>' +
-                '<div style="display:flex;align-items:center;gap:8px;margin-top:10px;">' +
-                  '<label style="font-size:12px;font-weight:800;">Status:</label>' +
-                  '<select class="form-select" style="padding:8px 10px;font-size:13px;" data-staff-status="' + esc(ord.orderId) + '">' + opts + '</select>' +
+                '<div style="margin:4px 0 7px;">' + itemsHtml + '</div>' +
+                '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+                  '<span style="font-size:11.5px;font-weight:800;color:' + (isDone ? 'var(--green)' : 'var(--royal-deep)') + ';">' +
+                    (isDone ? '✅ Saaf / Ready' : '⏳ Pending (' + esc(ord.status) + ')') +
+                  '</span>' +
+                  '<div style="display:flex;gap:5px;">' +
+                    '<button type="button" class="btn ' + (!isDone ? 'btn-royal' : 'btn-subtle') + ' btn-sm" style="padding:5px 9px;font-size:11.5px;" data-emp-work-state="In Processing" data-order-id="' + esc(ord.orderId) + '">Working</button>' +
+                    '<button type="button" class="btn ' + (isDone ? 'btn-primary' : 'btn-outline') + ' btn-sm" style="padding:5px 9px;font-size:11.5px;" data-emp-work-state="Ready for Delivery" data-order-id="' + esc(ord.orderId) + '">✓ Done Saaf</button>' +
+                  '</div>' +
                 '</div>' +
-                buildStaffPhotoUploaderHtml(ord, 'employee') +
+                hiddenPhotoAccordion +
               '</div>'
             );
           }).join('') +
           '</div>';
       }
-
 
       /* =========================================================
          UNIFIED ROLE NOTIFICATIONS, LIVE RIDER GPS & PIECE HANDOVER
@@ -6283,7 +6455,7 @@
         var liveActive = !!(state.riderLive && state.riderLive.active);
         var liveTxt = liveActive && state.riderLive.lat != null
           ? ('🟢 Live GPS ON (' + Number(state.riderLive.lat).toFixed(5) + ', ' + Number(state.riderLive.lng).toFixed(5) + ')')
-          : '⚪ Live GPS Standby (Tap Appoint/Start on an order)';
+          : '⚪ Live GPS Standby';
 
         var headerBar =
           buildRoleNotificationsPanelHtml('rider') +
@@ -6315,9 +6487,13 @@
               ? ord.items.map(function (it) { return it.name + ' ×' + it.qty; }).join(', ')
               : 'Instant Pickup Request';
             var delFee = Number(ord.deliveryFee || 0);
+            var isAppointed = !!ord.riderAppointed;
             var arrivedOk = !!ord.riderArrivedAtLocation;
+            var isPickedUp = (ord.status === 'Picked Up' || ord.status === 'In Processing' || ord.status === 'Ready for Delivery' || ord.status === 'Delivered');
+            var isDelivered = (ord.status === 'Delivered');
             var handoverDoneList = Array.isArray(ord.handoverPiecesDone) ? ord.handoverPiecesDone : [];
             var assignedEmp = ord.assignedEmployeeId || 'EMP-01';
+            var isHandoverDone = !!ord.handoverConfirmed;
 
             var handoverPiecesHtml = '';
             if (ord.items && ord.items.length > 0) {
@@ -6327,31 +6503,35 @@
                 var isDone = handoverDoneList.indexOf(pKey) !== -1;
                 if (isDone) allDoneCount++;
                 return (
-                  '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;background:var(--white);border:1px solid var(--border);border-radius:8px;margin-bottom:5px;">' +
-                    '<div style="font-size:12px;font-weight:700;">' + esc(it.name) + ' × ' + esc(it.qty) + '</div>' +
-                    '<button type="button" class="btn ' + (isDone ? 'btn-royal' : 'btn-subtle') + ' btn-sm" style="padding:4px 10px;font-size:11px;" data-toggle-handover-piece="' + esc(ord.orderId + '::' + pKey) + '">' +
-                      (isDone ? '✓ Done' : 'Mark Done') +
+                  '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;background:var(--white);border:1.5px solid ' + (isDone ? 'var(--royal)' : 'var(--border)') + ';border-radius:8px;margin-bottom:5px;">' +
+                    '<div style="font-size:12px;font-weight:700;">' + (pIdx + 1) + '. ' + esc(it.name) + ' × ' + it.qty + ' <span style="color:var(--muted);font-weight:600;">[' + esc(it.service) + ']</span></div>' +
+                    '<button type="button" class="btn ' + (isDone ? 'btn-royal' : 'btn-subtle') + ' btn-sm" style="padding:4px 10px;font-size:11px;white-space:nowrap;" data-toggle-handover-piece="' + esc(ord.orderId + '::' + pKey) + '">' +
+                      (isDone ? '✓ Checked' : 'Check Piece') +
                     '</button>' +
                   '</div>'
                 );
               }).join('');
 
               handoverPiecesHtml =
-                '<div style="margin-top:10px;padding:10px;background:var(--pearl);border:1.5px solid var(--royal-border);border-radius:10px;">' +
-                  '<div style="font-size:12px;font-weight:900;color:var(--royal-deep);margin-bottom:6px;">🤝 Handover to Employee (' + allDoneCount + '/' + ord.items.length + ' pieces Done)</div>' +
-                  '<div style="display:flex;gap:6px;margin-bottom:8px;">' +
-                    '<input type="text" class="form-input" style="padding:6px 9px;font-size:12px;" placeholder="Employee ID (e.g. EMP-01)" value="' + esc(assignedEmp) + '" data-rider-emp-id="' + esc(ord.orderId) + '" />' +
-                    '<button type="button" class="btn btn-primary btn-sm" style="white-space:nowrap;" data-confirm-employee-handover="' + esc(ord.orderId) + '">Confirm Handover</button>' +
+                '<div style="margin-top:8px;padding:10px;background:var(--pearl);border:1.5px solid var(--royal-border);border-radius:10px;">' +
+                  '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;">' +
+                    '<div style="font-size:12px;font-weight:900;color:var(--royal-deep);">Step 4 • Double-Verify Handover to Employee (' + allDoneCount + '/' + ord.items.length + ' checked)</div>' +
+                    (isHandoverDone ? '<span class="royal-badge">✓ Verified</span>' : '') +
                   '</div>' +
+                  '<div style="font-size:11px;color:var(--muted);margin-bottom:6px;">1) Har kapda check karein, 2) Employee ID daalein, 3) Pop-up mein double verify karke OK karein.</div>' +
                   pieceRows +
+                  '<div style="display:flex;gap:6px;margin-top:8px;">' +
+                    '<input type="text" class="form-input" style="padding:7px 9px;font-size:12px;" placeholder="Employee ID (e.g. EMP-01)" value="' + esc(assignedEmp) + '" data-rider-emp-id="' + esc(ord.orderId) + '" />' +
+                    '<button type="button" class="btn btn-primary btn-sm" style="white-space:nowrap;" data-confirm-employee-handover="' + esc(ord.orderId) + '">' + (isHandoverDone ? '✓ Handover Verified' : 'Double-Check & Handover') + '</button>' +
+                  '</div>' +
                 '</div>';
             } else {
               handoverPiecesHtml =
-                '<div style="margin-top:10px;padding:10px;background:var(--pearl);border:1px solid var(--border);border-radius:10px;">' +
-                  '<div style="font-size:12px;font-weight:800;margin-bottom:6px;">🤝 Handover Bag to Employee</div>' +
+                '<div style="margin-top:8px;padding:10px;background:var(--pearl);border:1.5px solid var(--royal-border);border-radius:10px;">' +
+                  '<div style="font-size:12px;font-weight:900;color:var(--royal-deep);margin-bottom:6px;">Step 4 • Double-Verify Handover Bag to Employee</div>' +
                   '<div style="display:flex;gap:6px;">' +
-                    '<input type="text" class="form-input" style="padding:6px 9px;font-size:12px;" placeholder="Employee ID (e.g. EMP-01)" value="' + esc(assignedEmp) + '" data-rider-emp-id="' + esc(ord.orderId) + '" />' +
-                    '<button type="button" class="btn btn-primary btn-sm" style="white-space:nowrap;" data-confirm-employee-handover="' + esc(ord.orderId) + '">✓ Done Handover</button>' +
+                    '<input type="text" class="form-input" style="padding:7px 9px;font-size:12px;" placeholder="Employee ID (e.g. EMP-01)" value="' + esc(assignedEmp) + '" data-rider-emp-id="' + esc(ord.orderId) + '" />' +
+                    '<button type="button" class="btn btn-primary btn-sm" style="white-space:nowrap;" data-confirm-employee-handover="' + esc(ord.orderId) + '">' + (isHandoverDone ? '✓ Handover Verified' : 'Double-Check & Handover') + '</button>' +
                   '</div>' +
                 '</div>';
             }
@@ -6359,7 +6539,7 @@
             return (
               '<div class="card card-royal">' +
                 '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
-                  '<strong>' + esc(ord.orderId) + '</strong> ' + renderStaffDeliveryBadge(ord.deliveryType) +
+                  '<strong>' + esc(ord.orderId) + '</strong> ' + renderStaffDeliveryBadge(ord.deliveryType, ord.createdAt) +
                   '<span class="status-pill' + (ord.status === 'Cancelled' ? ' cancelled' : '') + '">' + esc(ord.status) + '</span>' +
                 '</div>' +
                 '<div style="font-size:15px;font-weight:800;margin-bottom:2px;">' + esc(ord.customerName) + '</div>' +
@@ -6369,20 +6549,30 @@
                   (ord.distanceKm != null ? '<div style="font-size:11.5px;color:var(--royal-deep);font-weight:700;margin-top:3px;">Distance: ' + Number(ord.distanceKm).toFixed(2) + ' km • Delivery Fee: ' + (delFee === 0 ? 'Free' : '₹' + delFee) + '</div>' : '') +
                 '</div>' +
                 '<div style="font-size:12.5px;color:var(--text-secondary);margin-bottom:10px;"><strong>Items:</strong> ' + esc(itemsSummary) + '</div>' +
-                '<div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:6px;margin-bottom:8px;">' +
+
+                '<div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:6px;margin-bottom:10px;">' +
                   '<a href="tel:+91' + esc(cleanPh) + '" class="btn btn-primary btn-sm">📞 Call</a>' +
                   '<a href="https://wa.me/' + esc(waPhone) + '" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm">💬 WhatsApp</a>' +
                   '<a href="' + esc(mapTarget) + '" target="_blank" rel="noopener" class="btn btn-outline btn-sm">🗺️ Exact Pin</a>' +
                 '</div>' +
-                '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">' +
-                  '<button type="button" class="btn btn-royal btn-sm" data-rider-appoint-order="' + esc(ord.orderId) + '">' + (ord.riderAppointed ? '✓ Rider Appointed (Live)' : '🛵 Appoint & Start Live') + '</button>' +
-                  '<button type="button" class="btn ' + (arrivedOk ? 'btn-primary' : 'btn-outline') + ' btn-sm" data-rider-arrived-ok="' + esc(ord.orderId) + '">' + (arrivedOk ? '✓ Reached OK' : '📍 Reached Location • OK') + '</button>' +
+
+                '<div style="display:flex;flex-direction:column;gap:6px;padding:9px;background:var(--pearl);border:1px solid var(--border);border-radius:10px;">' +
+                  '<div style="font-size:11.5px;font-weight:800;color:var(--muted);">Single-Step Rider Flow (Confirm Pop-up on Every Step)</div>' +
+                  '<button type="button" class="btn ' + (isAppointed ? 'btn-primary' : 'btn-royal') + ' btn-sm btn-block" data-rider-appoint-order="' + esc(ord.orderId) + '">' +
+                    (isAppointed ? '✓ Step 1 Done: Rider Appointed (Live)' : 'Step 1 • Appoint & Start Live') +
+                  '</button>' +
+                  '<button type="button" class="btn ' + (arrivedOk ? 'btn-primary' : 'btn-outline') + ' btn-sm btn-block" data-rider-arrived-ok="' + esc(ord.orderId) + '">' +
+                    (arrivedOk ? '✓ Step 2 Done: Reached Location' : 'Step 2 • Reached at Location') +
+                  '</button>' +
+                  '<button type="button" class="btn ' + (isPickedUp ? 'btn-primary' : 'btn-subtle') + ' btn-sm btn-block" data-rider-status="Picked Up" data-order-id="' + esc(ord.orderId) + '">' +
+                    (isPickedUp ? '✓ Step 3 Done: Picked Up' : 'Step 3 • Mark Picked Up') +
+                  '</button>' +
+                  handoverPiecesHtml +
+                  '<button type="button" class="btn ' + (isDelivered ? 'btn-primary' : 'btn-royal') + ' btn-sm btn-block" style="margin-top:4px;" data-rider-status="Delivered" data-order-id="' + esc(ord.orderId) + '">' +
+                    (isDelivered ? '✓ Step 5 Done: Delivered' : 'Step 5 • Mark Delivered') +
+                  '</button>' +
                 '</div>' +
-                '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">' +
-                  '<button type="button" class="btn btn-subtle btn-sm" data-rider-status="Picked Up" data-order-id="' + esc(ord.orderId) + '">✓ Mark Picked Up</button>' +
-                  '<button type="button" class="btn btn-royal btn-sm" data-rider-status="Delivered" data-order-id="' + esc(ord.orderId) + '">✓ Mark Delivered</button>' +
-                '</div>' +
-                handoverPiecesHtml +
+
                 buildStaffPhotoUploaderHtml(ord, 'rider') +
               '</div>'
             );
@@ -6529,7 +6719,7 @@
               '<div class="card">' +
                 '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">' +
                   '<strong>' + esc(ord.orderId) + ' • ' + esc(ord.customerName) + '</strong>' +
-                  renderStaffDeliveryBadge(ord.deliveryType) +
+                  renderStaffDeliveryBadge(ord.deliveryType, ord.createdAt) +
                 '</div>' +
                 '<div style="font-size:12px;color:var(--muted);margin-bottom:4px;">📞 ' + esc(ord.customerPhone) + ' • 📍 ' + esc(ord.addressText) + '</div>' +
                 '<div style="font-size:11.5px;color:var(--royal-deep);font-weight:700;margin-bottom:8px;">🚚 ' + (ord.distanceKm != null ? (Number(ord.distanceKm).toFixed(2) + ' km • ') : '') + (delFee === 0 ? 'Free Delivery' : '₹' + delFee + ' Delivery') + '</div>' +
@@ -7380,7 +7570,90 @@
         }
       });
 
+      var pendingRiderConfirmAction = null;
+
+      function openRiderStepConfirmModal(cfg) {
+        var modal = document.getElementById('modal-rider-confirm');
+        var tEl = document.getElementById('rider-confirm-title');
+        var dEl = document.getElementById('rider-confirm-desc');
+        var listEl = document.getElementById('rider-confirm-checklist-box');
+        var okBtn = document.getElementById('rider-confirm-ok-btn');
+        if (!modal || !okBtn) return;
+
+        if (tEl) tEl.textContent = cfg.title || 'Confirm Step';
+        if (dEl) dEl.innerHTML = cfg.desc || '';
+        if (listEl) {
+          if (cfg.checklistHtml) {
+            listEl.innerHTML = cfg.checklistHtml;
+            listEl.style.display = 'block';
+          } else {
+            listEl.innerHTML = '';
+            listEl.style.display = 'none';
+          }
+        }
+        okBtn.textContent = cfg.okLabel || '✓ OK, Confirm';
+        okBtn.disabled = !!cfg.requireAllChecked;
+        pendingRiderConfirmAction = cfg.onConfirm || null;
+
+        if (cfg.requireAllChecked && listEl) {
+          listEl.onchange = function () {
+            var boxes = listEl.querySelectorAll('input[type="checkbox"][data-hv-chk]');
+            var allOk = true;
+            for (var i = 0; i < boxes.length; i++) {
+              if (!boxes[i].checked) { allOk = false; break; }
+            }
+            okBtn.disabled = !allOk;
+          };
+        } else if (listEl) {
+          listEl.onchange = null;
+        }
+
+        openModal('modal-rider-confirm');
+      }
+
+      var riderModalOkBtn = document.getElementById('rider-confirm-ok-btn');
+      if (riderModalOkBtn) {
+        riderModalOkBtn.addEventListener('click', function () {
+          if (riderModalOkBtn.disabled) return;
+          var fn = pendingRiderConfirmAction;
+          pendingRiderConfirmAction = null;
+          closeModal('modal-rider-confirm');
+          if (typeof fn === 'function') fn();
+        });
+      }
+
+      setInterval(tickAllExpressClocks, 1000);
+
       staffBody.addEventListener('click', function (e) {
+        var empFilterBtn = e.target.closest('[data-emp-filter]');
+        if (empFilterBtn) {
+          state.empQueueFilter = empFilterBtn.getAttribute('data-emp-filter') || 'pending';
+          renderEmployeePortal();
+          return;
+        }
+
+        var empWorkBtn = e.target.closest('[data-emp-work-state]');
+        if (empWorkBtn) {
+          var oid = empWorkBtn.getAttribute('data-order-id');
+          var nextSt = empWorkBtn.getAttribute('data-emp-work-state');
+          var updatedOrd = null;
+          for (var i = 0; i < state.orders.length; i++) {
+            if (state.orders[i].orderId === oid) {
+              state.orders[i].status = nextSt;
+              updatedOrd = state.orders[i];
+              break;
+            }
+          }
+          writeJSON(KEYS.ORDERS, state.orders);
+          if (updatedOrd) pushOrderToCloud(updatedOrd);
+          if (nextSt === 'Ready for Delivery') {
+            showRoleNotification('admin', 'Order Cleaned (' + oid + ')', 'Vendor marked order ' + oid + ' as Ready for Delivery.', { orderId: oid });
+          }
+          renderEmployeePortal();
+          showToast(nextSt === 'Ready for Delivery' ? (oid + ' marked Done / Saaf!') : (oid + ' marked Working!'));
+          return;
+        }
+
         if (e.target.closest('[data-rider-start-live]')) {
           startContinuousRiderLiveLocation((state.riderLive && state.riderLive.orderId) || '', 'RDR-01');
           showToast('Live location started! Admin can track live.');
@@ -7392,53 +7665,70 @@
         if (appBtn) {
           var oid = appBtn.getAttribute('data-rider-appoint-order');
           var ord = state.orders.find(function (o) { return o.orderId === oid; });
-          if (ord) {
-            ord.riderAppointed = true;
-            ord.riderAppointedAt = new Date().toISOString();
-            writeJSON(KEYS.ORDERS, state.orders);
-            pushOrderToCloud(ord);
-          }
-          startContinuousRiderLiveLocation(oid, 'RDR-01');
-          showRoleNotification('customer', 'Rider Appointed (' + oid + ')', 'Rider has accepted your pickup and is on the way. Tap View below to track live.', { orderId: oid });
-          showRoleNotification('admin', 'Rider Active (' + oid + ')', 'Rider appointed & live location streaming.', { orderId: oid });
-          renderRiderPortal();
-          showToast('Rider appointed & live location started!');
+          openRiderStepConfirmModal({
+            title: '🛵 Step 1: Appoint & Start Live?',
+            desc: 'Order <strong>' + esc(oid) + '</strong> (' + esc(ord ? ord.customerName : 'Customer') + ') ke liye rider appoint karke live GPS location start karni hai? OK dabane par customer ko notification jayega.',
+            okLabel: '✓ OK, Appoint Rider',
+            onConfirm: function () {
+              var targetOrd = state.orders.find(function (o) { return o.orderId === oid; });
+              if (targetOrd) {
+                targetOrd.riderAppointed = true;
+                targetOrd.riderAppointedAt = new Date().toISOString();
+                writeJSON(KEYS.ORDERS, state.orders);
+                pushOrderToCloud(targetOrd);
+              }
+              startContinuousRiderLiveLocation(oid, 'RDR-01');
+              showRoleNotification('customer', 'Rider Appointed (' + oid + ')', 'Rider has accepted your pickup and is on the way. Tap View below to track live.', { orderId: oid });
+              showRoleNotification('admin', 'Rider Active (' + oid + ')', 'Rider appointed & live location streaming.', { orderId: oid });
+              renderRiderPortal();
+              showToast('Rider appointed & live location started!');
+            }
+          });
           return;
         }
 
         var arrBtn = e.target.closest('[data-rider-arrived-ok]');
         if (arrBtn) {
           var oid = arrBtn.getAttribute('data-rider-arrived-ok');
-          acquireDeviceGpsOnce(
-            function (fix) {
-              var ord = state.orders.find(function (o) { return o.orderId === oid; });
-              if (ord) {
-                ord.riderArrivedAtLocation = true;
-                ord.riderArrivedAt = new Date().toISOString();
-                ord.riderLastLat = fix.lat;
-                ord.riderLastLng = fix.lng;
-                writeJSON(KEYS.ORDERS, state.orders);
-                pushOrderToCloud(ord);
-              }
-              publishRiderLiveCoords(fix.lat, fix.lng, { orderId: oid, arrivedOrderId: oid, accuracy: fix.accuracy });
-              showRoleNotification('customer', 'Rider Reached Location (' + oid + ')', 'Rider has arrived at your location for pickup.', { orderId: oid });
-              showRoleNotification('admin', 'Rider at Location (' + oid + ')', 'Rider confirmed arrival OK for order ' + oid, { orderId: oid });
-              renderRiderPortal();
-              showToast('Location reached OK! Customer notified.');
-            },
-            function () {
-              var ord = state.orders.find(function (o) { return o.orderId === oid; });
-              if (ord) {
-                ord.riderArrivedAtLocation = true;
-                ord.riderArrivedAt = new Date().toISOString();
-                writeJSON(KEYS.ORDERS, state.orders);
-                pushOrderToCloud(ord);
-              }
-              showRoleNotification('customer', 'Rider Reached Location (' + oid + ')', 'Rider has arrived at your location for pickup.', { orderId: oid });
-              renderRiderPortal();
-              showToast('Arrival OK recorded!');
+          var ord = state.orders.find(function (o) { return o.orderId === oid; });
+          openRiderStepConfirmModal({
+            title: '📍 Step 2: Reached at Location?',
+            desc: 'Kya aap customer <strong>' + esc(ord ? ord.customerName : '') + '</strong> (' + esc(oid) + ') ki location par pahunch gaye hain? OK dabane par customer ko <strong>"Reached at your location"</strong> ka notification jayega.',
+            okLabel: '✓ OK, Reached Location',
+            onConfirm: function () {
+              acquireDeviceGpsOnce(
+                function (fix) {
+                  var targetOrd = state.orders.find(function (o) { return o.orderId === oid; });
+                  if (targetOrd) {
+                    targetOrd.riderArrivedAtLocation = true;
+                    targetOrd.riderArrivedAt = new Date().toISOString();
+                    targetOrd.riderLastLat = fix.lat;
+                    targetOrd.riderLastLng = fix.lng;
+                    writeJSON(KEYS.ORDERS, state.orders);
+                    pushOrderToCloud(targetOrd);
+                  }
+                  publishRiderLiveCoords(fix.lat, fix.lng, { orderId: oid, arrivedOrderId: oid, accuracy: fix.accuracy });
+                  showRoleNotification('customer', 'Reached at your location (' + oid + ')', 'Rider has reached at your location for order ' + oid + '.', { orderId: oid });
+                  showRoleNotification('admin', 'Rider at Location (' + oid + ')', 'Rider confirmed arrival OK for order ' + oid, { orderId: oid });
+                  renderRiderPortal();
+                  showToast('Location reached OK! Customer notified.');
+                },
+                function () {
+                  var targetOrd = state.orders.find(function (o) { return o.orderId === oid; });
+                  if (targetOrd) {
+                    targetOrd.riderArrivedAtLocation = true;
+                    targetOrd.riderArrivedAt = new Date().toISOString();
+                    writeJSON(KEYS.ORDERS, state.orders);
+                    pushOrderToCloud(targetOrd);
+                  }
+                  showRoleNotification('customer', 'Reached at your location (' + oid + ')', 'Rider has reached at your location for order ' + oid + '.', { orderId: oid });
+                  showRoleNotification('admin', 'Rider at Location (' + oid + ')', 'Rider confirmed arrival OK for order ' + oid, { orderId: oid });
+                  renderRiderPortal();
+                  showToast('Arrival OK recorded! Customer notified.');
+                }
+              );
             }
-          );
+          });
           return;
         }
 
@@ -7465,43 +7755,68 @@
         if (hoBtn) {
           var oid = hoBtn.getAttribute('data-confirm-employee-handover');
           var empInp = staffBody.querySelector('[data-rider-emp-id="' + oid + '"]');
-          var empId = (empInp && empInp.value.trim()) ? empInp.value.trim().toUpperCase() : 'EMP-01';
-          var ord = state.orders.find(function (o) { return o.orderId === oid; });
-          if (ord) {
-            ord.assignedEmployeeId = empId;
-            ord.handoverConfirmed = true;
-            ord.handoverAt = new Date().toISOString();
-            if (ord.items && ord.items.length) {
-              ord.handoverPiecesDone = ord.items.map(function (it, i) { return it.name + '::' + i; });
-            }
-            writeJSON(KEYS.ORDERS, state.orders);
-            pushOrderToCloud(ord);
+          var empId = (empInp && empInp.value.trim()) ? empInp.value.trim().toUpperCase() : '';
+          if (!empId) {
+            showToast('Pehle Employee ID daalein (e.g. EMP-01).');
+            if (empInp) empInp.focus();
+            return;
           }
-          showRoleNotification('employee', 'Handover Confirmed (' + oid + ')', 'Order ' + oid + ' handed over under Employee ID: ' + empId, { orderId: oid, employeeId: empId });
-          showRoleNotification('admin', 'Employee Handover (' + oid + ')', 'Order ' + oid + ' given to Employee ID ' + empId, { orderId: oid, employeeId: empId });
-          renderRiderPortal();
-          showToast('Handover confirmed for ' + oid + ' (' + empId + ')');
-        }
-      });
+          var ord = state.orders.find(function (o) { return o.orderId === oid; });
+          var items = (ord && Array.isArray(ord.items)) ? ord.items : [];
+          var doneList = (ord && Array.isArray(ord.handoverPiecesDone)) ? ord.handoverPiecesDone : [];
 
+          if (items.length > 0 && doneList.length < items.length) {
+            showToast('Pehle upar saare ' + items.length + ' kapde "Check Piece" karke tick karein!');
+            return;
+          }
 
+          var checklistHtml = '';
+          if (items.length > 0) {
+            checklistHtml =
+              '<div style="font-size:12px;font-weight:800;margin-bottom:6px;color:var(--royal-deep);">Double-Check All Garments Before Giving to ' + esc(empId) + ':</div>' +
+              items.map(function (it, idx) {
+                return (
+                  '<label style="display:flex;align-items:center;gap:8px;padding:6px 4px;font-size:12.5px;font-weight:700;cursor:pointer;border-bottom:1px dashed var(--border);">' +
+                    '<input type="checkbox" data-hv-chk="1" style="width:17px;height:17px;accent-color:var(--royal);" />' +
+                    '<span>' + (idx + 1) + '. ' + esc(it.name) + ' × ' + it.qty + ' (' + esc(it.service) + ')</span>' +
+                  '</label>'
+                );
+              }).join('') +
+              '<label style="display:flex;align-items:center;gap:8px;padding:8px 4px 2px;font-size:12.5px;font-weight:800;color:var(--black);cursor:pointer;">' +
+                '<input type="checkbox" data-hv-chk="1" style="width:17px;height:17px;accent-color:var(--royal);" />' +
+                '<span>Maine saare kapde ginti karke Employee ID <strong>' + esc(empId) + '</strong> ko de diye hain.</span>' +
+              '</label>';
+          } else {
+            checklistHtml =
+              '<label style="display:flex;align-items:center;gap:8px;padding:6px 4px;font-size:12.5px;font-weight:800;cursor:pointer;">' +
+                '<input type="checkbox" data-hv-chk="1" style="width:17px;height:17px;accent-color:var(--royal);" />' +
+                '<span>Maine Instant Pickup bag double-check karke Employee ID <strong>' + esc(empId) + '</strong> ko handover kar diya hai.</span>' +
+              '</label>';
+          }
 
-
-      staffBody.addEventListener('change', function (e) {
-        var fileInp = e.target.closest('[data-order-photo-file]');
-        if (fileInp) {
-          var oid = fileInp.getAttribute('data-order-photo-file');
-          var f = fileInp.files && fileInp.files[0];
-          if (!f) return;
-          var capEl = staffBody.querySelector('[data-order-photo-cap="' + oid + '"]');
-          var curCap = capEl ? capEl.value : '';
-          compressOrderPhotoFile(f, function (compressedUrl) {
-            if (!compressedUrl) { showToast('Could not read photo.'); return; }
-            pendingOrderPhotoDrafts[oid] = { dataUrl: compressedUrl, caption: curCap };
-            if (state.staffRole === 'admin') renderAdminPortal();
-            else if (state.staffRole === 'employee') renderEmployeePortal();
-            else if (state.staffRole === 'rider') renderRiderPortal();
-            showToast('Photo prepared! Click button to send.');
+          openRiderStepConfirmModal({
+            title: '🤝 Step 4: Double-Verification Handover',
+            desc: 'Order <strong>' + esc(oid) + '</strong> ko Employee <strong>' + esc(empId) + '</strong> ko handover karne se pehle neeche sabhi checkboxes tick karke double-verify karein:',
+            checklistHtml: checklistHtml,
+            requireAllChecked: true,
+            okLabel: '✓ Double-Verified & Handover OK',
+            onConfirm: function () {
+              var targetOrd = state.orders.find(function (o) { return o.orderId === oid; });
+              if (targetOrd) {
+                targetOrd.assignedEmployeeId = empId;
+                targetOrd.handoverConfirmed = true;
+                targetOrd.handoverAt = new Date().toISOString();
+                if (targetOrd.items && targetOrd.items.length) {
+                  targetOrd.handoverPiecesDone = targetOrd.items.map(function (it, i) { return it.name + '::' + i; });
+                }
+                writeJSON(KEYS.ORDERS, state.orders);
+                pushOrderToCloud(targetOrd);
+              }
+              showRoleNotification('employee', 'Handover Double-Verified (' + oid + ')', 'Order ' + oid + ' double-checked & handed over under Employee ID: ' + empId, { orderId: oid, employeeId: empId });
+              showRoleNotification('admin', 'Rider -> Employee Handover (' + oid + ')', 'Double-verified handover completed to ' + empId + ' for order ' + oid, { orderId: oid, employeeId: empId });
+              renderRiderPortal();
+              showToast('Double-verified handover done to ' + empId + '!');
+            }
           });
           return;
         }
@@ -7649,18 +7964,36 @@
         if (riderBtn) {
           var oid = riderBtn.getAttribute('data-order-id');
           var st = riderBtn.getAttribute('data-rider-status');
-          var updatedOrd = null;
-          for (var i = 0; i < state.orders.length; i++) {
-            if (state.orders[i].orderId === oid) {
-              state.orders[i].status = st;
-              updatedOrd = state.orders[i];
-              break;
+          var ord = state.orders.find(function (o) { return o.orderId === oid; });
+          var stepTitle = st === 'Picked Up' ? '📦 Step 3: Confirm Mark Picked Up?' : '✅ Step 5: Confirm Mark Delivered?';
+          var stepDesc = st === 'Picked Up'
+            ? ('Kya aapne customer <strong>' + esc(ord ? ord.customerName : '') + '</strong> (' + esc(oid) + ') se saare kapde pickup kar liye hain? OK dabane par order <strong>Picked Up</strong> mark ho jayega.')
+            : ('Kya aapne order <strong>' + esc(oid) + '</strong> (' + esc(ord ? ord.customerName : '') + ') ke saare kapde deliver kar diye hain? OK dabane par order <strong>Delivered</strong> mark ho jayega.');
+          var okBtnText = st === 'Picked Up' ? '✓ OK, Mark Picked Up' : '✓ OK, Mark Delivered';
+
+          openRiderStepConfirmModal({
+            title: stepTitle,
+            desc: stepDesc,
+            okLabel: okBtnText,
+            onConfirm: function () {
+              var updatedOrd = null;
+              for (var i = 0; i < state.orders.length; i++) {
+                if (state.orders[i].orderId === oid) {
+                  state.orders[i].status = st;
+                  if (st === 'Picked Up') state.orders[i].pickedUpAt = new Date().toISOString();
+                  if (st === 'Delivered') state.orders[i].deliveredAt = new Date().toISOString();
+                  updatedOrd = state.orders[i];
+                  break;
+                }
+              }
+              writeJSON(KEYS.ORDERS, state.orders);
+              if (updatedOrd) pushOrderToCloud(updatedOrd);
+              showRoleNotification('customer', 'Order ' + st + ' (' + oid + ')', 'Your order ' + oid + ' is now marked as ' + st + '.', { orderId: oid });
+              showRoleNotification('admin', 'Order ' + st + ' (' + oid + ')', 'Rider marked order ' + oid + ' as ' + st + '.', { orderId: oid });
+              renderRiderPortal();
+              showToast(oid + ' marked ' + st + '!');
             }
-          }
-          writeJSON(KEYS.ORDERS, state.orders);
-          if (updatedOrd) pushOrderToCloud(updatedOrd);
-          renderRiderPortal();
-          showToast(oid + ' marked ' + st);
+          });
           return;
         }
 
