@@ -3867,7 +3867,16 @@
          ACCOUNT TAB (REFER & SHARE WITHOUT MONEY/COUPONS)
          ========================================================= */
       function getReferralShareUrl(code) {
-        var base = window.location.href.split('?')[0].split('#')[0];
+        var href = window.location.href.split('?')[0].split('#')[0];
+        var isWebHttp = (href.indexOf('https://') === 0 || href.indexOf('http://') === 0) &&
+                        href.indexOf('localhost') === -1 &&
+                        href.indexOf('127.0.0.1') === -1;
+        var base = isWebHttp
+          ? href
+          : ((state.settings && state.settings.publicAppUrl && state.settings.publicAppUrl.trim())
+              ? state.settings.publicAppUrl.trim()
+              : 'https://sakura09985.github.io/Sakura/');
+        if (base.slice(-1) !== '/') base += '/';
         return base + '?ref=' + encodeURIComponent(code);
       }
 
