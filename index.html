@@ -2450,10 +2450,49 @@
         } catch (e) {}
       }
 
+      function flushOfflineOrderAlertsOnOnline() {
+        var reachedIso = new Date().toISOString();
+        var changed = false;
+        var pendingOrders = [];
+        for (var i = 0; i < state.orders.length; i++) {
+          var o = state.orders[i];
+          if (o && o.pendingOnlineAlert) {
+            o.pendingOnlineAlert = false;
+            if (!o.receivedAt) o.receivedAt = reachedIso;
+            changed = true;
+            pendingOrders.push(o);
+            pushOrderToCloud(o);
+          }
+        }
+        if (changed) {
+          writeJSON(KEYS.ORDERS, state.orders);
+          rerenderActiveViews();
+          var firstOrd = pendingOrders[0];
+          var waUrl = buildWhatsAppOrderUrl(firstOrd);
+          var placedTxt = firstOrd.createdAt
+            ? new Date(firstOrd.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+            : '';
+          var reachedTxt = new Date(firstOrd.receivedAt || reachedIso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+          var sumEl = document.getElementById('order-sent-summary');
+          var linkEl = document.getElementById('order-sent-wa-link');
+          if (sumEl && linkEl) {
+            sumEl.innerHTML =
+              'Order <strong>' + esc(firstOrd.orderId) + '</strong> was placed <strong>Offline</strong> at <strong>' + esc(placedTxt) +
+              '</strong> and reached you at <strong>' + esc(reachedTxt) + '</strong>.';
+            linkEl.href = waUrl;
+            openModal('modal-order-sent');
+          }
+          showToast('Online now! Offline order ' + firstOrd.orderId + ' synced & message ready.');
+        }
+      }
+
       window.addEventListener('online', function () {
         state.cloudConnected = true;
         updateCloudBadgeUI();
-        flushSyncQueue();
+        flushSyncQueue(function () {
+          flushOfflineOrderAlertsOnOnline();
+        });
+        flushOfflineOrderAlertsOnOnline();
         pullAllFromCloud(false);
         startFirebaseLiveStream();
       });
@@ -3577,9 +3616,19 @@
         var distStr = order.distanceKm != null ? (Number(order.distanceKm).toFixed(2) + ' km') : 'N/A';
         var feeLine = delFee === 0 ? ('FREE (' + distStr + ')') : ('₹' + delFee + ' (' + distStr + ')');
 
+        var placedFmt = order.createdAt
+          ? new Date(order.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+          : 'N/A';
+        var offlineFlag = order.bookedOffline ? 'Yes (Offline)' : 'No (Online)';
+        var reachedIso = order.receivedAt || (!order.bookedOffline ? order.createdAt : new Date().toISOString());
+        var reachedFmt = new Date(reachedIso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+
         var lines = [
           '*SAKURA DRY CLEANERS — NEW PICKUP ORDER*',
           'Order ID: *' + order.orderId + '*',
+          'Order Placed At: *' + placedFmt + '*',
+          'Booked Offline: *' + offlineFlag + '*',
+          'Reached You At: *' + reachedFmt + '*',
           'Customer: *' + order.customerName + '*',
           'Phone: ' + order.customerPhone,
           'Delivery Speed: *' + order.deliveryType + ' Delivery*',
@@ -3659,10 +3708,15 @@
           }
         }
 
+        var wasOffline = isAppOffline();
+        var placedIso = new Date().toISOString();
         var orderId = 'SKR-' + String(Math.floor(100000 + Math.random() * 900000));
         var orderObj = {
           orderId: orderId,
-          createdAt: new Date().toISOString(),
+          createdAt: placedIso,
+          bookedOffline: wasOffline,
+          receivedAt: wasOffline ? null : placedIso,
+          pendingOnlineAlert: wasOffline,
           status: 'Pickup Requested',
           deliveryType: state.deliveryType,
           expressSurchargePct: state.deliveryType === 'Express' ? Number(state.settings.expressSurchargePct || 0) : 0,
