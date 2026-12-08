@@ -1,1 +1,95 @@
+name: Build Sakura Android APK & AAB
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Prepare www folder automatically
+        run: |
+          mkdir -p www
+          cp -f index.html manifest.json sw.js www/ 2>/dev/null || true
+          cp -f icon-*.png screenshot-*.png www/ 2>/dev/null || true
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Add & Sync Capacitor Android
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Configure AndroidManifest Permissions
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if [ -f "$MANIFEST" ]; then
+            for perm in \
+              "android.permission.ACCESS_FINE_LOCATION" \
+              "android.permission.ACCESS_COARSE_LOCATION" \
+              "android.permission.POST_NOTIFICATIONS"
+            do
+              if ! grep -q "$perm" "$MANIFEST"; then
+                sed -i "s|<application|<uses-permission android:name=\"$perm\" />\n    <application|" "$MANIFEST"
+              fi
+            done
+          fi
+
+      - name: Update Android Launcher Icons
+        run: |
+          SRC_ICON=""
+          for f in icon-512.png icon-192.png www/icon-512.png www/icon-192.png; do
+            if [ -f "$f" ]; then
+              SRC_ICON="$f"
+              break
+            fi
+          done
+
+          if [ -n "$SRC_ICON" ]; then
+            for dir in android/app/src/main/res/mipmap-*; do
+              if [ -d "$dir" ]; then
+                for target in "$dir"/ic_launcher*.png; do
+                  [ -e "$target" ] && cp -f "$SRC_ICON" "$target"
+                done
+              fi
+            done
+          fi
+
+      - name: Build Debug APK & Release AAB
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          ./gradlew bundleRelease
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sakura-android-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload Play Store AAB Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sakura-playstore-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
 
