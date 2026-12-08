@@ -1,0 +1,13 @@
+{
+  "appId": "com.sakuradrycleaners.app",
+  "appName": "Sakura Dry Cleaners",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#08090C"
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}
