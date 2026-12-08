@@ -2444,8 +2444,31 @@
         </div>
       </div>
 
-      <div class="container" id="staff-portal-body"></div>
-      <div class="container" id="staff-account-pane" style="display:none;"></div>
+      <div class="container" id="staff-portal-body" style="padding-bottom:calc(88px + var(--safe-bottom));"></div>
+      <div class="container" id="staff-account-pane" style="display:none;padding-bottom:calc(88px + var(--safe-bottom));"></div>
+
+      <!-- Dedicated Admin APK Bottom Navigation Bar -->
+      <nav id="admin-bottom-nav" class="bottom-nav" aria-label="Admin Navigation" style="display:none;">
+        <div class="bottom-nav-inner">
+          <button type="button" class="nav-btn active" data-admin-nav="home">
+            <span style="font-size:18px;">🏠</span>
+            <span>Home</span>
+          </button>
+          <button type="button" class="nav-btn" data-admin-nav="notifications">
+            <span style="font-size:18px;">🔔</span>
+            <span>Alerts</span>
+            <span id="admin-nav-notif-badge" class="nav-badge">0</span>
+          </button>
+          <button type="button" class="nav-btn" data-admin-nav="rider">
+            <span style="font-size:18px;">🛵</span>
+            <span>Rider</span>
+          </button>
+          <button type="button" class="nav-btn" data-admin-nav="controls">
+            <span style="font-size:18px;">⚙️</span>
+            <span>Controls</span>
+          </button>
+        </div>
+      </nav>
     </section>
 
   </div>
@@ -5344,7 +5367,7 @@
         var list = document.getElementById('customer-orders-list');
         if (!cust) return;
 
-        var myOrders = state.orders.filter(function (o) { return o.customerPhone === cust.phone; });
+        var myOrders = state.orders.filter(function (o) { return o.customerPhone === cust.phone && !o.hiddenForCustomer; });
         if (!myOrders.length) {
           list.innerHTML =
             '<div class="card" style="text-align:center;padding:28px 16px;">' +
@@ -5354,10 +5377,33 @@
           return;
         }
 
-        list.innerHTML = myOrders.map(function (ord) {
+        var deletableOrders = myOrders.filter(function (o) {
+          return o.status === 'Delivered' || o.status === 'Cancelled';
+        });
+        var cancelledOrders = myOrders.filter(function (o) {
+          return o.status === 'Cancelled';
+        });
+
+        var historyToolbarHtml = '';
+        if (deletableOrders.length > 0) {
+          historyToolbarHtml =
+            '<div class="card" style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+              '<span style="font-size:12px;font-weight:700;color:var(--muted);">Manage History (' + deletableOrders.length + ' old/cancelled)</span>' +
+              '<div style="display:flex;gap:6px;">' +
+                (cancelledOrders.length > 0
+                  ? '<button type="button" class="btn btn-subtle btn-sm" style="padding:5px 9px;font-size:11.5px;" data-cust-clear-history="cancelled">🗑️ Delete Cancelled (' + cancelledOrders.length + ')</button>'
+                  : '') +
+                '<button type="button" class="btn btn-danger btn-sm" style="padding:5px 9px;font-size:11.5px;" data-cust-clear-history="all_old">🗑️ Clear Old History</button>' +
+              '</div>' +
+            '</div>';
+        }
+
+        list.innerHTML = historyToolbarHtml + myOrders.map(function (ord) {
           var dateStr = new Date(ord.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
           var isCancelled = ord.status === 'Cancelled';
+          var isDelivered = ord.status === 'Delivered';
           var canCustomerCancel = ord.status === 'Pickup Requested';
+          var canCustomerDelete = isCancelled || isDelivered;
           var delFee = Number(ord.deliveryFee || 0);
           var delBadge = ord.distanceKm != null
             ? (Number(ord.distanceKm).toFixed(2) + ' km • ' + (delFee === 0 ? 'Free Delivery' : '₹' + delFee + ' Delivery'))
@@ -5417,9 +5463,11 @@
           }
 
           var approvedPhotosHtml = buildCustomerApprovedPhotosHtml(ord);
-          var waHref = buildWhatsAppOrderUrl(ord);
           var cancelBtnHtml = canCustomerCancel
             ? '<button type="button" class="btn btn-danger btn-sm btn-block" data-cust-cancel-order="' + esc(ord.orderId) + '">Cancel Pickup</button>'
+            : '';
+          var deleteHistoryBtnHtml = canCustomerDelete
+            ? '<button type="button" class="btn btn-subtle btn-sm btn-block" data-cust-delete-order="' + esc(ord.orderId) + '">🗑️ Delete from History</button>'
             : '';
 
           var progressMap = {
@@ -5445,7 +5493,7 @@
               approvedPhotosHtml +
               '<div style="display:flex;flex-direction:column;gap:6px;margin-top:10px;">' +
                 cancelBtnHtml +
-                
+                deleteHistoryBtnHtml +
               '</div>' +
             '</div>'
           );
@@ -5556,6 +5604,29 @@
         for (var j = 0; j < dots.length; j++) dots[j].classList.toggle('filled', j < state.pinBuffer.length);
       }
 
+      function syncAdminBottomNavUI() {
+        var nav = document.getElementById('admin-bottom-nav');
+        if (!nav) return;
+        if (state.staffRole !== 'admin') {
+          nav.style.display = 'none';
+          return;
+        }
+        nav.style.display = 'block';
+        var curPage = state.adminPage || 'home';
+        var btns = nav.querySelectorAll('[data-admin-nav]');
+        for (var i = 0; i < btns.length; i++) {
+          btns[i].classList.toggle('active', !staffAccountOpen && btns[i].getAttribute('data-admin-nav') === curPage);
+        }
+        var unreadCount = (state.notifications || []).filter(function (n) {
+          return (n.targetRole === 'admin' || n.targetRole === 'all') && !n.acked;
+        }).length;
+        var badge = document.getElementById('admin-nav-notif-badge');
+        if (badge) {
+          badge.textContent = unreadCount;
+          badge.classList.toggle('visible', unreadCount > 0);
+        }
+      }
+
       function enterStaffRole(role) {
         state.staffRole = role;
         localStorage.setItem(KEYS.STAFF_ROLE, role);
@@ -5564,16 +5635,20 @@
         applyThemeMode(state.theme);
 
         var badgeMap = {
-          admin: 'ROLE: ADMIN PORTAL (APK MODE)',
+          admin: 'ADMIN APK • COMMAND CENTER',
           employee: 'ROLE: EMPLOYEE PORTAL (APK MODE)',
           rider: 'ROLE: RIDER PORTAL (APK MODE)'
         };
         document.getElementById('staff-role-badge').textContent = badgeMap[role] || 'STAFF PORTAL';
 
         closeStaffAccountView();
-        if (role === 'admin') renderAdminPortal();
+        if (role === 'admin') {
+          state.adminPage = state.adminPage || 'home';
+          renderAdminPortal();
+        }
         if (role === 'employee') renderEmployeePortal();
         if (role === 'rider') renderRiderPortal();
+        syncAdminBottomNavUI();
         ensureMandatoryLocationPermission(role.toUpperCase());
       }
 
@@ -6580,8 +6655,239 @@
           '</div>';
       }
 
+      function getAdminDashboardCounts() {
+        var all = state.orders || [];
+        var total = all.length;
+        var pending = 0;
+        var express = 0;
+        var dailyCleared = 0;
+        var todayStr = new Date().toDateString();
+
+        for (var i = 0; i < all.length; i++) {
+          var o = all[i];
+          if (!o) continue;
+          if (o.status !== 'Delivered' && o.status !== 'Cancelled') {
+            pending++;
+          }
+          if (o.deliveryType === 'Express' && o.status !== 'Cancelled') {
+            express++;
+          }
+          if (o.status === 'Delivered') {
+            var refDate = o.deliveredAt || o.createdAt || '';
+            if (refDate && new Date(refDate).toDateString() === todayStr) {
+              dailyCleared++;
+            }
+          }
+        }
+        return {
+          total: total,
+          pending: pending,
+          express: express,
+          dailyCleared: dailyCleared
+        };
+      }
+
+      function buildAdminHomeDashboardHtml() {
+        var stats = getAdminDashboardCounts();
+        return (
+          '<div class="card-dark" style="margin-bottom:14px;">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
+              '<span class="royal-badge" style="background:rgba(29,78,216,0.32);color:#93C5FD;border-color:#3B82F6;">📊 LIVE BUSINESS OVERVIEW</span>' +
+              '<button type="button" class="btn btn-subtle btn-sm" style="padding:4px 10px;font-size:11.5px;" data-staff-pull-cloud="1">🔄 Sync</button>' +
+            '</div>' +
+            '<div style="font-size:20px;font-weight:900;">Sakura Admin Home</div>' +
+            '<div style="font-size:12px;color:#CBD5E1;margin-top:2px;">Real-time order summary • Panipat Hub</div>' +
+          '</div>' +
+
+          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">' +
+            '<div class="card card-royal" style="padding:18px 16px;">' +
+              '<div style="font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:0.04em;">Total Orders</div>' +
+              '<div style="font-size:32px;font-weight:900;color:var(--black);margin-top:6px;line-height:1.1;">' + stats.total + '</div>' +
+              '<div style="font-size:11.5px;color:var(--royal-deep);font-weight:700;margin-top:6px;">All recorded pickups</div>' +
+            '</div>' +
+
+            '<div class="card card-royal" style="padding:18px 16px;">' +
+              '<div style="font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:0.04em;">Pending Orders</div>' +
+              '<div style="font-size:32px;font-weight:900;color:var(--royal);margin-top:6px;line-height:1.1;">' + stats.pending + '</div>' +
+              '<div style="font-size:11.5px;color:var(--muted);font-weight:700;margin-top:6px;">Active in queue</div>' +
+            '</div>' +
+
+            '<div class="card" style="padding:18px 16px;border:1.5px solid #F59E0B;">' +
+              '<div style="font-size:12px;font-weight:800;color:#B45309;text-transform:uppercase;letter-spacing:0.04em;">⚡ Express Orders</div>' +
+              '<div style="font-size:32px;font-weight:900;color:#D97706;margin-top:6px;line-height:1.1;">' + stats.express + '</div>' +
+              '<div style="font-size:11.5px;color:var(--muted);font-weight:700;margin-top:6px;">24h priority queue</div>' +
+            '</div>' +
+
+            '<div class="card" style="padding:18px 16px;border:1.5px solid var(--green);">' +
+              '<div style="font-size:12px;font-weight:800;color:var(--green);text-transform:uppercase;letter-spacing:0.04em;">✅ Daily Cleared</div>' +
+              '<div style="font-size:32px;font-weight:900;color:var(--green);margin-top:6px;line-height:1.1;">' + stats.dailyCleared + '</div>' +
+              '<div style="font-size:11.5px;color:var(--muted);font-weight:700;margin-top:6px;">Delivered today</div>' +
+            '</div>' +
+          '</div>'
+        );
+      }
+
+      function buildAdminNotificationsPageHtml() {
+        var list = (state.notifications || []).filter(function (n) {
+          return n.targetRole === 'admin' || n.targetRole === 'all';
+        });
+
+        var pendingPhotoCards = [];
+        for (var i = 0; i < state.orders.length; i++) {
+          var o = state.orders[i];
+          if (o && Array.isArray(o.pendingPhotos) && o.pendingPhotos.length > 0) {
+            pendingPhotoCards.push(
+              '<div class="card" style="margin-bottom:10px;border:1.5px solid #F59E0B;">' +
+                '<div style="font-size:13.5px;font-weight:800;margin-bottom:6px;">📷 Pending Photo Check — ' + esc(o.orderId) + ' (' + esc(o.customerName) + ')</div>' +
+                o.pendingPhotos.map(function (p) {
+                  return (
+                    '<div style="display:flex;align-items:center;gap:8px;padding:6px;background:var(--pearl);border:1px solid var(--border);border-radius:8px;margin-bottom:6px;">' +
+                      '<img src="' + esc(p.dataUrl) + '" alt="Pending" style="width:62px;height:62px;object-fit:cover;border-radius:6px;flex-shrink:0;" />' +
+                      '<div style="min-width:0;flex:1;">' +
+                        '<div style="font-size:11.5px;font-weight:800;">By ' + esc(p.uploadedByRole || 'STAFF') + '</div>' +
+                        '<div style="font-size:12px;color:var(--muted);">' + esc(p.caption || 'No note') + '</div>' +
+                        '<div style="display:flex;gap:6px;margin-top:6px;">' +
+                          '<button type="button" class="btn btn-royal btn-sm" style="padding:4px 10px;font-size:11px;" data-approve-photo="' + esc(o.orderId + '::' + p.id) + '">✓ Accept</button>' +
+                          '<button type="button" class="btn btn-danger btn-sm" style="padding:4px 10px;font-size:11px;" data-reject-photo="' + esc(o.orderId + '::' + p.id) + '">✕ Reject</button>' +
+                        '</div>' +
+                      '</div>' +
+                    '</div>'
+                  );
+                }).join('') +
+              '</div>'
+            );
+          }
+        }
+
+        var notifRows = list.length
+          ? list.map(function (n) {
+              var tm = '';
+              try { tm = new Date(n.createdAt).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }); } catch (e) {}
+              return (
+                '<div class="card" style="padding:11px 13px;border-color:' + (n.acked ? 'var(--border)' : 'var(--royal)') + ';">' +
+                  '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+                    '<div style="min-width:0;flex:1;">' +
+                      '<div style="font-size:13px;font-weight:800;">' + esc(n.title) + '</div>' +
+                      '<div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">' + esc(n.body) + '</div>' +
+                      (tm ? '<div style="font-size:10.5px;color:var(--muted);margin-top:4px;">' + esc(tm) + '</div>' : '') +
+                    '</div>' +
+                    (!n.acked
+                      ? '<button type="button" class="btn btn-royal btn-sm" style="padding:5px 10px;font-size:11.5px;white-space:nowrap;" data-ack-notif-id="' + esc(n.id) + '">OK</button>'
+                      : '<span style="font-size:11px;color:var(--green);font-weight:800;">✓ Read</span>') +
+                  '</div>' +
+                '</div>'
+              );
+            }).join('')
+          : '<div class="card" style="text-align:center;padding:26px;color:var(--muted);">No admin notifications right now.</div>';
+
+        return (
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">' +
+            '<div>' +
+              '<div style="font-size:17px;font-weight:900;">🔔 Admin Notifications</div>' +
+              '<div style="font-size:12px;color:var(--muted);">Live alerts, rider updates &amp; photo checks</div>' +
+            '</div>' +
+            '<div style="display:flex;gap:6px;">' +
+              '<button type="button" class="btn btn-outline btn-sm" data-admin-ack-all="1">✓ Mark All OK</button>' +
+              '<button type="button" class="btn btn-subtle btn-sm" data-staff-pull-cloud="1">🔄</button>' +
+            '</div>' +
+          '</div>' +
+          pendingPhotoCards.join('') +
+          '<div style="display:flex;flex-direction:column;gap:8px;">' + notifRows + '</div>'
+        );
+      }
+
+      var adminEmbeddedRiderMap = null;
+      function buildAdminRiderPageHtml() {
+        var rl = state.riderLive || {};
+        var hasCoords = rl.lat != null && !isNaN(Number(rl.lat));
+        var updTxt = rl.updatedAt ? new Date(rl.updatedAt).toLocaleTimeString('en-IN') : 'Waiting for signal';
+        var activeRiderOrders = (state.orders || []).filter(function (o) {
+          return o && o.status !== 'Delivered' && o.status !== 'Cancelled';
+        });
+
+        var ordersHtml = activeRiderOrders.length
+          ? activeRiderOrders.map(function (ord) {
+              return (
+                '<div class="card" style="padding:12px 14px;">' +
+                  '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">' +
+                    '<strong>' + esc(ord.orderId) + ' • ' + esc(ord.customerName) + '</strong>' +
+                    renderStaffDeliveryBadge(ord.deliveryType, ord.createdAt) +
+                  '</div>' +
+                  '<div style="font-size:12px;color:var(--muted);margin-bottom:6px;">📍 ' + esc(ord.addressText) + '</div>' +
+                  '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+                    '<span class="status-pill">' + esc(ord.status) + '</span>' +
+                    '<button type="button" class="btn btn-royal btn-sm" data-open-live-rider="' + esc(ord.orderId) + '">🗺️ Track Order Pin</button>' +
+                  '</div>' +
+                '</div>'
+              );
+            }).join('')
+          : '<div class="card" style="text-align:center;padding:22px;color:var(--muted);">No active pickup/delivery runs right now.</div>';
+
+        return (
+          '<div class="card card-royal" style="margin-bottom:12px;">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">' +
+              '<div>' +
+                '<div style="font-size:16px;font-weight:900;">🛵 Live Rider Tracking</div>' +
+                '<div style="font-size:12px;color:var(--royal-deep);font-weight:700;">' +
+                  (hasCoords
+                    ? ('🟢 GPS: ' + Number(rl.lat).toFixed(5) + ', ' + Number(rl.lng).toFixed(5) + ' • ' + esc(updTxt))
+                    : '⚪ Waiting for Rider GPS signal...') +
+                '</div>' +
+              '</div>' +
+              '<button type="button" class="btn btn-subtle btn-sm" data-staff-pull-cloud="1">🔄 Refresh</button>' +
+            '</div>' +
+            '<div id="admin-rider-live-map" class="map-picker-box" style="height:240px;"></div>' +
+          '</div>' +
+          '<div style="font-size:14px;font-weight:800;margin-bottom:8px;">Active Rider Tasks (' + activeRiderOrders.length + ')</div>' +
+          '<div style="display:flex;flex-direction:column;gap:10px;">' + ordersHtml + '</div>'
+        );
+      }
+
+      function initAdminEmbeddedRiderMap() {
+        var el = document.getElementById('admin-rider-live-map');
+        if (!el || typeof L === 'undefined') return;
+        if (adminEmbeddedRiderMap) {
+          try { adminEmbeddedRiderMap.remove(); } catch (e) {}
+          adminEmbeddedRiderMap = null;
+        }
+        var rl = state.riderLive || {};
+        var shopLat = Number(state.settings.shopLat || 29.3854421);
+        var shopLng = Number(state.settings.shopLng || 76.9487159);
+        var rLat = (rl.lat != null && !isNaN(Number(rl.lat))) ? Number(rl.lat) : shopLat;
+        var rLng = (rl.lng != null && !isNaN(Number(rl.lng))) ? Number(rl.lng) : shopLng;
+
+        var map = L.map('admin-rider-live-map', { zoomControl: true, attributionControl: false }).setView([rLat, rLng], 15);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+        L.circleMarker([shopLat, shopLng], {
+          radius: 7, color: '#0A0A0A', fillColor: '#2563EB', fillOpacity: 1, weight: 2
+        }).addTo(map).bindTooltip('Sakura Dry Cleaners');
+        L.marker([rLat, rLng]).addTo(map).bindTooltip('Rider (' + (rl.riderId || 'RDR-01') + ')');
+        adminEmbeddedRiderMap = map;
+        setTimeout(function () { try { map.invalidateSize(); } catch (e) {} }, 120);
+      }
+
       function renderAdminPortal() {
         var body = document.getElementById('staff-portal-body');
+        var page = state.adminPage || 'home';
+        syncAdminBottomNavUI();
+
+        if (page === 'home') {
+          body.innerHTML = buildAdminHomeDashboardHtml();
+          return;
+        }
+
+        if (page === 'notifications') {
+          body.innerHTML = buildAdminNotificationsPageHtml();
+          return;
+        }
+
+        if (page === 'rider') {
+          body.innerHTML = buildAdminRiderPageHtml();
+          setTimeout(initAdminEmbeddedRiderMap, 80);
+          return;
+        }
+
+        // page === 'controls': Full Admin Controls (Orders & Prices, Catalog & Rates, Shop Pin/Logo/Contact, Firebase & Referrals, Role PINs)
         var tabs = [
           { id: 'orders', label: 'Orders & Prices' },
           { id: 'catalog', label: 'Catalog & Rates' },
@@ -6589,15 +6895,6 @@
           { id: 'cloud', label: 'Firebase & Referrals' },
           { id: 'security', label: 'Role PINs' }
         ];
-
-        var totalItemsCount = 0;
-        for (var c = 0; c < state.catalog.length; c++) totalItemsCount += state.catalog[c].items.length;
-
-        var overviewStats =
-          '<div class="stat-grid">' +
-            '<div class="stat-box"><div class="stat-num">' + state.orders.length + '</div><div class="stat-lbl">Total Orders</div></div>' +
-            '<div class="stat-box"><div class="stat-num">' + totalItemsCount + '</div><div class="stat-lbl">Catalog Items</div></div>' +
-          '</div>';
 
         var tabBarHtml = '<div class="staff-tabs">' + tabs.map(function (t) {
           return '<button type="button" class="chip' + (state.adminTab === t.id ? ' active' : '') + '" data-admin-tab="' + t.id + '">' + t.label + '</button>';
@@ -6610,19 +6907,7 @@
         if (state.adminTab === 'cloud') contentHtml = buildAdminCloudHtml();
         if (state.adminTab === 'security') contentHtml = buildAdminSecurityHtml();
 
-        var liveRiderBtnHtml =
-          '<div class="card" style="margin-bottom:12px;padding:11px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
-            '<div>' +
-              '<div style="font-size:13px;font-weight:800;">🛵 Live Rider Location</div>' +
-              '<div style="font-size:11.5px;color:var(--muted);">' +
-                ((state.riderLive && state.riderLive.lat != null)
-                  ? ('GPS: ' + Number(state.riderLive.lat).toFixed(5) + ', ' + Number(state.riderLive.lng).toFixed(5) + (state.riderLive.orderId ? (' • Order ' + state.riderLive.orderId) : ''))
-                  : 'Waiting for rider live GPS signal') +
-              '</div>' +
-            '</div>' +
-            '<button type="button" class="btn btn-royal btn-sm" data-open-live-rider="' + esc((state.riderLive && state.riderLive.orderId) || '') + '">🗺️ Track Live</button>' +
-          '</div>';
-        body.innerHTML = buildRoleNotificationsPanelHtml('admin') + liveRiderBtnHtml + overviewStats + tabBarHtml + contentHtml;
+        body.innerHTML = tabBarHtml + contentHtml;
 
         if (state.adminTab === 'branding') {
           setTimeout(function () {
@@ -6964,6 +7249,53 @@
           return;
         }
 
+        var custDelOrdBtn = e.target.closest('[data-cust-delete-order]');
+        if (custDelOrdBtn) {
+          var oid = custDelOrdBtn.getAttribute('data-cust-delete-order');
+          var cust = getCurrentCustomer();
+          if (!cust) return;
+          for (var i = 0; i < state.orders.length; i++) {
+            var o = state.orders[i];
+            if (o && o.orderId === oid && o.customerPhone === cust.phone && (o.status === 'Delivered' || o.status === 'Cancelled')) {
+              o.hiddenForCustomer = true;
+              pushOrderToCloud(o);
+              break;
+            }
+          }
+          writeJSON(KEYS.ORDERS, state.orders);
+          renderCustomerOrders();
+          showToast('Order ' + oid + ' deleted from your history.');
+          return;
+        }
+
+        var custClearHistBtn = e.target.closest('[data-cust-clear-history]');
+        if (custClearHistBtn) {
+          var mode = custClearHistBtn.getAttribute('data-cust-clear-history');
+          var cust = getCurrentCustomer();
+          if (!cust) return;
+          var msg = mode === 'cancelled'
+            ? 'Saare cancelled orders apni history se delete karne hain?'
+            : 'Saare purane (Delivered & Cancelled) orders apni history se delete karne hain?';
+          if (!confirm(msg)) return;
+          var removedCount = 0;
+          for (var i = 0; i < state.orders.length; i++) {
+            var o = state.orders[i];
+            if (!o || o.customerPhone !== cust.phone || o.hiddenForCustomer) continue;
+            var match = mode === 'cancelled'
+              ? (o.status === 'Cancelled')
+              : (o.status === 'Delivered' || o.status === 'Cancelled');
+            if (match) {
+              o.hiddenForCustomer = true;
+              removedCount++;
+              pushOrderToCloud(o);
+            }
+          }
+          writeJSON(KEYS.ORDERS, state.orders);
+          renderCustomerOrders();
+          showToast(removedCount + ' order(s) deleted from history.');
+          return;
+        }
+
         var closeBtn = e.target.closest('[data-close-modal]');
         if (closeBtn) {
           closeModal(closeBtn.getAttribute('data-close-modal'));
@@ -7020,6 +7352,7 @@
         if (portalBody) portalBody.style.display = 'none';
         if (!accPane) return;
         accPane.style.display = 'block';
+        syncAdminBottomNavUI();
 
         var roleName = (state.staffRole || 'STAFF').toUpperCase();
         var pendingPhotosTotal = 0;
@@ -7031,27 +7364,62 @@
         var activeOrdersCount = state.orders.filter(function (o) {
           return o.status !== 'Delivered' && o.status !== 'Cancelled';
         }).length;
+        var isCustomLogo = !!(window.SAKURA_ACTIVE_LOGO && window.SAKURA_ACTIVE_LOGO !== window.SAKURA_DEFAULT_LOGO);
+
+        var adminPowerHtml = '';
+        if (state.staffRole === 'admin') {
+          adminPowerHtml =
+            '<div class="card card-royal" style="margin-bottom:12px;display:flex;flex-direction:column;gap:10px;">' +
+              '<div style="font-size:15px;font-weight:900;color:var(--royal-deep);">⚡ Admin Power Controls</div>' +
+
+              '<div style="padding:10px;border-radius:10px;background:var(--pearl);border:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;">' +
+                '<div style="display:flex;align-items:center;gap:10px;min-width:0;">' +
+                  '<img data-sakura-logo src="' + esc(window.SAKURA_ACTIVE_LOGO) + '" alt="Logo" class="sakura-logo-img" style="width:40px;height:40px;flex-shrink:0;" />' +
+                  '<div style="min-width:0;">' +
+                    '<div style="font-size:13px;font-weight:800;">Shop Logo Data</div>' +
+                    '<div style="font-size:11.5px;color:var(--muted);">' + (isCustomLogo ? 'Custom logo active' : 'Default Sakura logo active') + '</div>' +
+                  '</div>' +
+                '</div>' +
+                '<button type="button" id="admin-acc-delete-logo-btn" class="btn btn-danger btn-sm" style="white-space:nowrap;">🗑️ Delete Logo</button>' +
+              '</div>' +
+
+              '<div style="padding:10px;border-radius:10px;background:var(--danger-soft);border:1.5px solid var(--danger-border);">' +
+                '<div style="font-size:13.5px;font-weight:900;color:var(--red);margin-bottom:3px;">🧹 Erase All Staff, Rider &amp; Admin History</div>' +
+                '<div style="font-size:11.5px;color:var(--text-secondary);margin-bottom:8px;line-height:1.4;">' +
+                  'Admin, Rider aur Employee ke saare logs, notifications, live GPS history, aur completed/cancelled staff records erase karega. <strong>Customers ka profile aur unka order data safe rahega.</strong>' +
+                '</div>' +
+                '<button type="button" id="admin-acc-erase-staff-history-btn" class="btn btn-danger btn-block btn-sm">🗑️ Erase All Staff &amp; Rider History</button>' +
+              '</div>' +
+            '</div>';
+        }
 
         accPane.innerHTML =
           '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">' +
-            '<button type="button" id="staff-back-to-queue-btn" class="btn btn-subtle btn-sm">← Back to ' + esc(roleName) + ' Queue</button>' +
+            '<button type="button" id="staff-back-to-queue-btn" class="btn btn-subtle btn-sm">← Back to ' + esc(roleName) + '</button>' +
             '<span class="royal-badge">' + esc(roleName) + ' ACCOUNT</span>' +
           '</div>' +
 
           '<div class="card card-royal" style="margin-bottom:12px;">' +
-            '<div style="font-size:16px;font-weight:800;">Sakura Staff — ' + esc(roleName) + '</div>' +
-            '<div style="font-size:12.5px;color:var(--muted);margin-top:2px;">Shop: ' + esc(state.settings.address) + '</div>' +
+            '<div style="display:flex;align-items:center;gap:12px;">' +
+              '<img data-sakura-logo src="' + esc(window.SAKURA_ACTIVE_LOGO) + '" alt="Sakura" class="sakura-logo-img" style="width:52px;height:52px;flex-shrink:0;" />' +
+              '<div style="min-width:0;flex:1;">' +
+                '<div style="font-size:16.5px;font-weight:900;">Sakura — ' + esc(roleName) + ' Account</div>' +
+                '<div style="font-size:12px;color:var(--muted);margin-top:2px;">📍 ' + esc(state.settings.address) + '</div>' +
+              '</div>' +
+            '</div>' +
             '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;">' +
               '<div style="padding:10px;border-radius:10px;background:var(--pearl);border:1px solid var(--border);">' +
-                '<div style="font-size:16px;font-weight:900;color:var(--royal-deep);">' + activeOrdersCount + '</div>' +
-                '<div style="font-size:11px;color:var(--muted);font-weight:700;">Active Orders</div>' +
+                '<div style="font-size:17px;font-weight:900;color:var(--royal-deep);">' + activeOrdersCount + '</div>' +
+                '<div style="font-size:11px;color:var(--muted);font-weight:700;">Active Queue</div>' +
               '</div>' +
               '<div style="padding:10px;border-radius:10px;background:var(--pearl);border:1px solid var(--border);">' +
-                '<div style="font-size:16px;font-weight:900;color:var(--royal-deep);">' + pendingPhotosTotal + '</div>' +
+                '<div style="font-size:17px;font-weight:900;color:var(--royal-deep);">' + pendingPhotosTotal + '</div>' +
                 '<div style="font-size:11px;color:var(--muted);font-weight:700;">Pending Photo Checks</div>' +
               '</div>' +
             '</div>' +
           '</div>' +
+
+          adminPowerHtml +
 
           '<div class="theme-switcher-card" style="margin-bottom:12px;padding:14px 16px;border-radius:var(--radius-lg);">' +
             '<div>' +
@@ -7094,8 +7462,31 @@
       }
 
       document.getElementById('screen-staff').addEventListener('click', function (e) {
+        var adminNavBtn = e.target.closest('[data-admin-nav]');
+        if (adminNavBtn && state.staffRole === 'admin') {
+          state.adminPage = adminNavBtn.getAttribute('data-admin-nav') || 'home';
+          closeStaffAccountView();
+          renderAdminPortal();
+          scrollAppToTop();
+          return;
+        }
+
+        if (e.target.closest('[data-admin-ack-all]')) {
+          for (var i = 0; i < state.notifications.length; i++) {
+            if (state.notifications[i].targetRole === 'admin' || state.notifications[i].targetRole === 'all') {
+              state.notifications[i].acked = true;
+              state.notifications[i].ackedAt = new Date().toISOString();
+            }
+          }
+          writeJSON(NOTIF_LOG_KEY, state.notifications);
+          renderAdminPortal();
+          showToast('All admin notifications marked OK.');
+          return;
+        }
+
         if (e.target.closest('#staff-back-to-queue-btn')) {
           closeStaffAccountView();
+          syncAdminBottomNavUI();
           return;
         }
         if (e.target.closest('#staff-acc-sync-btn')) {
@@ -7103,15 +7494,81 @@
           return;
         }
         if (e.target.closest('#staff-acc-open-photos-btn')) {
-          state.adminTab = 'orders';
+          state.adminPage = 'notifications';
           closeStaffAccountView();
           renderAdminPortal();
+          return;
+        }
+        if (e.target.closest('#admin-acc-delete-logo-btn')) {
+          if (!confirm('Custom shop logo delete karke default Sakura logo lagana hai?')) return;
+          state.seasonalPreset = 'none';
+          try { localStorage.setItem(KEYS.SEASONAL_PRESET, 'none'); } catch (err) {}
+          syncAllLogos('', false);
+          pushLogoToCloud('');
+          pushConfigToCloud();
+          openStaffAccountView();
+          showToast('Logo deleted & reset to default!');
+          return;
+        }
+        if (e.target.closest('#admin-acc-erase-staff-history-btn')) {
+          if (!confirm('Admin, Rider aur Employee ki saari history, notifications aur logs erase karne hain? (Customers ka data safe rahega)')) return;
+          // 1. Clear all staff/rider/admin notifications
+          state.notifications = [];
+          writeJSON(NOTIF_LOG_KEY, state.notifications);
+          fbRequest('DELETE', 'notifications', null);
+
+          // 2. Reset Rider live GPS session history
+          state.riderLive = {
+            active: false,
+            lat: null,
+            lng: null,
+            speed: null,
+            heading: null,
+            accuracy: null,
+            riderId: 'RDR-01',
+            orderId: '',
+            arrivedOrderId: '',
+            updatedAt: ''
+          };
+          writeJSON(RIDER_LIVE_KEY, state.riderLive);
+          fbRequest('PUT', 'riderLive', state.riderLive);
+
+          // 3. Scrub staff/rider operational logs & hide completed/cancelled orders from staff view while keeping customer records intact
+          for (var k = 0; k < state.orders.length; k++) {
+            var ord = state.orders[k];
+            if (!ord) continue;
+            delete ord.riderAppointed;
+            delete ord.riderAppointedAt;
+            delete ord.riderArrivedAtLocation;
+            delete ord.riderArrivedAt;
+            delete ord.riderLastLat;
+            delete ord.riderLastLng;
+            delete ord.handoverPiecesDone;
+            delete ord.handoverConfirmed;
+            delete ord.handoverAt;
+            delete ord.assignedEmployeeId;
+            ord.pendingPhotos = [];
+            if (ord.status === 'Delivered' || ord.status === 'Cancelled') {
+              ord.staffArchived = true;
+            }
+            pushOrderToCloud(ord);
+          }
+          // Keep active orders in staff queue; remove staff-archived completed/cancelled orders from local staff list only if customer isn't viewing them
+          state.orders = state.orders.filter(function (o) {
+            return o && !o.staffArchived;
+          });
+          writeJSON(KEYS.ORDERS, state.orders);
+
+          openStaffAccountView();
+          showToast('All Admin, Rider & Staff history erased! Customers data safe.');
           return;
         }
         if (e.target.closest('#staff-logout-btn')) {
           closeStaffAccountView();
           state.staffRole = '';
           localStorage.removeItem(KEYS.STAFF_ROLE);
+          var adminNav = document.getElementById('admin-bottom-nav');
+          if (adminNav) adminNav.style.display = 'none';
           if (getCurrentCustomer()) enterCustomerApp();
           else { renderLoginScreen(); showScreen('screen-login'); }
         }
