@@ -5868,7 +5868,6 @@
         sendDirectFirebase('PUT', 'orders/' + encodeURIComponent(ord.orderId), ord);
         return true;
       }
-      }
 
       function buildStaffPhotoUploaderHtml(ord, roleLabel) {
         var pendingCnt = Array.isArray(ord.pendingPhotos) ? ord.pendingPhotos.length : 0;
@@ -7508,6 +7507,7 @@
             '<button type="button" id="staff-logout-btn" class="btn btn-danger btn-block">🚪 Logout Role</button>' +
           '</div>';
       }
+
       function closeStaffAccountView() {
         staffAccountOpen = false;
         var portalBody = document.getElementById('staff-portal-body');
@@ -7653,14 +7653,6 @@
           writeJSON(KEYS.ORDERS, state.orders);
           openStaffAccountView();
           showToast(niceLabel + ' history deleted! Customers data safe.');
-          return;
-        }
-            return o && !o.staffArchived;
-          });
-          writeJSON(KEYS.ORDERS, state.orders);
-
-          openStaffAccountView();
-          showToast('All Admin, Rider & Staff history erased! Customers data safe.');
           return;
         }
         if (e.target.closest('#staff-logout-btn')) {
