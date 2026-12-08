@@ -946,6 +946,15 @@
       cursor: pointer;
     }
 
+
+    #help-contact-card a,
+    #help-contact-card a:link,
+    #help-contact-card a:visited,
+    #help-contact-card a:hover,
+    #help-contact-card a:active {
+      text-decoration: none !important;
+    }
+
     .topbar-wx-right {
       position: relative;
       z-index: 5;
@@ -2287,18 +2296,20 @@
                 <div style="font-size:15px;font-weight:800;">Help &amp; Support — Contact Details</div>
                 <span class="royal-badge">Official</span>
               </div>
-              <div style="font-size:13px;display:flex;flex-direction:column;gap:6px;">
+              <div style="font-size:12.5px;display:flex;flex-direction:column;gap:5px;">
                 <div><strong>Address:</strong> <span id="contact-addr-val">Virat Nagar Phase 2, Panipat, Haryana, India</span></div>
-                <div><strong>WhatsApp / Phone:</strong> <a id="contact-phone-link" href="https://wa.me/919350726785" target="_blank" rel="noopener" style="color:var(--royal-deep);font-weight:700;">9350726785 (@sakuradrycleaners)</a></div>
-                <div><strong>Instagram:</strong> <a id="contact-ig-link" href="https://instagram.com/sakuradrycleaner" target="_blank" rel="noopener" style="color:var(--royal-deep);font-weight:700;">@sakuradrycleaner</a></div>
-                <div><strong>Gmail:</strong> <a id="contact-email-link" href="mailto:sakuradrycleaner@gmail.com" style="color:var(--royal-deep);font-weight:700;">sakuradrycleaner@gmail.com</a></div>
+                <div><strong>WhatsApp / Phone:</strong> <a id="contact-phone-link" href="https://wa.me/919350726785" target="_blank" rel="noopener" style="color:var(--royal-deep);font-weight:700;text-decoration:none !important;">9350726785 (@sakuradrycleaners)</a></div>
+                <div><strong>Instagram:</strong> <a id="contact-ig-link" href="https://instagram.com/sakuradrycleaner" target="_blank" rel="noopener" style="color:var(--royal-deep);font-weight:700;text-decoration:none !important;">@sakuradrycleaner</a></div>
+                <div><strong>Gmail:</strong> <a id="contact-email-link" href="mailto:sakuradrycleaner@gmail.com" style="color:var(--royal-deep);font-weight:700;text-decoration:none !important;">sakuradrycleaner@gmail.com</a></div>
               </div>
             </div>
 
-            <div class="card" style="display:flex;flex-direction:column;gap:8px;">
-              <button type="button" id="view-terms-modal-btn" class="btn btn-subtle btn-block">📜 View Terms &amp; Conditions</button>
-              <button type="button" id="customer-logout-btn" class="btn btn-outline btn-block">🔄 Switch / Logout Account</button>
-              <button type="button" id="customer-delete-account-btn" class="btn btn-danger btn-block">🗑️ Delete Account (Keep Orders &amp; Data)</button>
+            <div style="display:flex;flex-direction:column;gap:6px;margin-top:2px;">
+              <button type="button" id="view-terms-modal-btn" class="btn btn-subtle btn-sm" style="padding:7px 10px;font-size:12px;">📜 Terms &amp; Conditions</button>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 4px;">
+                <button type="button" id="customer-logout-btn" style="background:none;border:none;color:var(--muted);font-size:11.5px;font-weight:600;cursor:pointer;padding:4px 6px;">Switch / Logout</button>
+                <button type="button" id="customer-delete-account-btn" style="background:none;border:none;color:var(--muted);font-size:11.5px;font-weight:600;cursor:pointer;padding:4px 6px;opacity:0.75;">Delete Account</button>
+              </div>
             </div>
           </div>
         </div>
@@ -3926,9 +3937,24 @@
       requestNotificationPermissionSilent();
       applyThemeMode(state.theme);
         updateApkInstallButtons();
+        var apkCard = document.getElementById('pwa-apk-install-card');
+        if (apkCard) {
+          apkCard.style.display = isInstalledApkOrStandaloneApp() ? 'none' : 'flex';
+        }
         setTimeout(function () {
-          initInteractiveMap('login-map-box', state.settings.shopLat, state.settings.shopLng, false, updateLoginPinBanner);
-        }, 80);
+          initInteractiveMap('login-map-box', state.settings.shopLat, state.settings.shopLng, true, function (lat, lng) {
+            updateLoginPinBanner(lat, lng);
+          });
+          acquireDeviceGpsOnce(
+            function (fix) {
+              var inst = mapInstances['login-map-box'];
+              if (inst && inst.setPin) inst.setPin(fix.lat, fix.lng, true);
+              else updateLoginPinBanner(fix.lat, fix.lng);
+            },
+            function () {},
+            { allowNetworkFallback: true }
+          );
+        }, 120);
       }
 
       document.getElementById('login-gps-btn').addEventListener('click', function () {
@@ -5874,6 +5900,19 @@
         );
       }
 
+      
+      function isInstalledApkOrStandaloneApp() {
+        try {
+          var bridge = window.SakuraAndroid || window.Android || window.AndroidInterface;
+          if (bridge) return true;
+          var ua = String(navigator.userAgent || '');
+          if (/SakuraAndroidApp|wv/i.test(ua) && /Android/i.test(ua)) return true;
+          if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+          if (navigator.standalone === true) return true;
+        } catch (e) {}
+        return false;
+      }
+
       var LOC_PERM_GRANTED_KEY = 'sakura_loc_perm_granted_v1';
 
       function tryNetworkApproxLocation(onNetOk, onNetFail) {
@@ -5984,22 +6023,31 @@
 
       function handleMandatoryLocationRequest() {
         var stEl = document.getElementById('mandatory-loc-status');
-        if (stEl) stEl.textContent = 'Checking location...';
+        var retryBtn = document.getElementById('mandatory-loc-retry-btn');
+        if (stEl) stEl.textContent = 'Connecting GPS...';
         acquireDeviceGpsOnce(
           function (fix) {
             dismissMandatoryLocationModal();
-            if (document.getElementById('screen-login').classList.contains('active') && !state.loginPinCoords) {
+            if (document.getElementById('screen-login').classList.contains('active')) {
               var inst = mapInstances['login-map-box'];
               if (inst && inst.setPin) inst.setPin(fix.lat, fix.lng, true);
               else updateLoginPinBanner(fix.lat, fix.lng);
             }
-            showToast('Location ready!');
+            showToast('GPS connected & map pinned to your location!');
           },
-          function () {
-            dismissMandatoryLocationModal();
-            showToast('Continuing—tap pin on map or use Locate Me.');
+          function (err) {
+            if (retryBtn) retryBtn.style.display = 'block';
+            if (stEl) {
+              stEl.className = 'pin-status-pill';
+              stEl.style.borderColor = 'var(--red)';
+              stEl.style.color = 'var(--red)';
+              stEl.textContent = (err && err.code === 1)
+                ? '⚠️ Location permission required! Please turn ON Location/GPS and tap "Allow Location Now".'
+                : '⚠️ GPS still turning ON — tap "I Enabled Location in Settings — Retry" or tap on the map.';
+            }
+            showToast('Please enable Location/GPS to continue.');
           },
-          { allowNetworkFallback: true }
+          { allowNetworkFallback: false }
         );
       }
 
@@ -6018,57 +6066,43 @@
 
       function ensureMandatoryLocationPermission(roleContext, onGranted) {
         var modal = document.getElementById('modal-mandatory-location');
-        if (!modal) { if (onGranted) onGranted(); return; }
-
         var alreadyGranted = false;
-        var alreadyPromptedOnce = false;
         try {
           alreadyGranted = localStorage.getItem(LOC_PERM_GRANTED_KEY) === 'true';
-          alreadyPromptedOnce = localStorage.getItem(ONE_TIME_LOC_DONE_KEY) === 'true';
         } catch (e) {}
 
-        if (alreadyGranted || alreadyPromptedOnce) {
-          modal.classList.remove('open');
-          if (onGranted) onGranted();
+        function applyFixToLoginMap(fix) {
+          if (!fix || fix.lat == null || fix.lng == null) return;
+          var loginScr = document.getElementById('screen-login');
+          if (loginScr && loginScr.classList.contains('active')) {
+            var inst = mapInstances['login-map-box'];
+            if (inst && inst.setPin) inst.setPin(fix.lat, fix.lng, true);
+            else updateLoginPinBanner(fix.lat, fix.lng);
+          }
+        }
+
+        function showMandatoryPromptModal() {
+          if (!modal) { if (onGranted) onGranted(); return; }
+          var stEl = document.getElementById('mandatory-loc-status');
+          if (stEl) {
+            stEl.className = 'pin-status-pill';
+            stEl.textContent = '⚠️ First-time Location mandatory: Tap "Allow Location Now" so GPS turns ON and centers your map pin.';
+          }
+          modal.classList.add('open');
+        }
+
+        if (alreadyGranted) {
+          if (modal) modal.classList.remove('open');
+          acquireDeviceGpsOnce(function (fix) {
+            applyFixToLoginMap(fix);
+            if (onGranted) onGranted(fix);
+          }, function () {
+            if (onGranted) onGranted(null);
+          }, { allowNetworkFallback: true });
           return;
         }
 
-        try { localStorage.setItem(ONE_TIME_LOC_DONE_KEY, 'true'); } catch (e) {}
-
-        function triggerNativeSystemPromptOnce() {
-          acquireDeviceGpsOnce(
-            function (fix) {
-              modal.classList.remove('open');
-              if (document.getElementById('screen-login').classList.contains('active') && !state.loginPinCoords) {
-                var inst = mapInstances['login-map-box'];
-                if (inst && inst.setPin) inst.setPin(fix.lat, fix.lng, true);
-                else updateLoginPinBanner(fix.lat, fix.lng);
-              }
-              if (onGranted) onGranted();
-            },
-            function () {
-              dismissMandatoryLocationModal();
-              if (onGranted) onGranted();
-            },
-            { allowNetworkFallback: true }
-          );
-        }
-
-        if (navigator.permissions && navigator.permissions.query) {
-          navigator.permissions.query({ name: 'geolocation' }).then(function (res) {
-            if (res.state === 'granted') {
-              try { localStorage.setItem(LOC_PERM_GRANTED_KEY, 'true'); } catch (e) {}
-              modal.classList.remove('open');
-              if (onGranted) onGranted();
-            } else {
-              triggerNativeSystemPromptOnce();
-            }
-          }).catch(function () {
-            triggerNativeSystemPromptOnce();
-          });
-        } else {
-          triggerNativeSystemPromptOnce();
-        }
+        showMandatoryPromptModal();
       }
 
       function publishRiderLiveCoords(lat, lng, extra) {
@@ -7983,54 +8017,74 @@
           }
         }
 
+        function triggerOpenEditProfile() {
+          var cust = getCurrentCustomer();
+          if (!cust) { showToast('Customer profile not found.'); return; }
+          var full = String(cust.name || '').trim();
+          var titleVal = 'Mr.';
+          var rest = full;
+          var m = full.match(/^(Mr\.|Mrs\.|Miss)\s+(.*)$/i);
+          if (m) {
+            if (/^mrs\.?$/i.test(m[1])) titleVal = 'Mrs.';
+            else if (/^miss$/i.test(m[1])) titleVal = 'Miss';
+            else titleVal = 'Mr.';
+            rest = m[2].trim();
+          }
+          var parts = rest.split(/\s+/);
+          var firstVal = parts.shift() || '';
+          var lastVal = parts.join(' ');
+          var tInp = document.getElementById('edit-prof-title');
+          var fInp = document.getElementById('edit-prof-first');
+          var lInp = document.getElementById('edit-prof-last');
+          var pInp = document.getElementById('edit-prof-phone');
+          if (tInp) tInp.value = titleVal;
+          if (fInp) fInp.value = firstVal;
+          if (lInp) lInp.value = lastVal;
+          if (pInp) pInp.value = cust.phone || '';
+
+          var activeAddr = getActiveAddress(cust);
+          var alInp = document.getElementById('edit-prof-addr-label');
+          var atInp = document.getElementById('edit-prof-addr-text');
+          if (alInp) alInp.value = (activeAddr && activeAddr.label) || 'Home';
+          if (atInp) atInp.value = (activeAddr && activeAddr.text) || '';
+
+          var startLat = (activeAddr && activeAddr.lat != null) ? Number(activeAddr.lat) : Number(state.settings.shopLat || 29.3854421);
+          var startLng = (activeAddr && activeAddr.lng != null) ? Number(activeAddr.lng) : Number(state.settings.shopLng || 76.9487159);
+          updateEditProfilePin(startLat, startLng);
+
+          var modalEl = document.getElementById('modal-edit-profile');
+          if (modalEl) modalEl.classList.add('open');
+          setTimeout(function () {
+            try { initInteractiveMap('edit-prof-map-box', startLat, startLng, true, updateEditProfilePin); } catch (err) {}
+          }, 120);
+        }
+
+        function triggerOpenShareSheet() {
+          var cust2 = getCurrentCustomer();
+          var code2 = (cust2 && cust2.referralCode) ? cust2.referralCode : generateReferralCode(cust2 && cust2.phone);
+          var url2 = getReferralShareUrl(code2);
+          var cEl = document.getElementById('sheet-ref-code');
+          var lEl = document.getElementById('sheet-ref-link');
+          if (cEl) cEl.textContent = code2;
+          if (lEl) lEl.textContent = url2;
+          var sb = document.getElementById('share-sheet-backdrop');
+          if (sb) sb.classList.add('open');
+        }
+
         document.addEventListener('click', function (e) {
           var editBtn = e.target.closest('#open-edit-profile-btn');
           if (editBtn) {
-            var cust = getCurrentCustomer();
-            if (!cust) return;
-            var full = String(cust.name || '').trim();
-            var titleVal = 'Mr.';
-            var rest = full;
-            var m = full.match(/^(Mr\.|Mrs\.|Miss)\s+(.*)$/i);
-            if (m) {
-              if (/^mrs\.?$/i.test(m[1])) titleVal = 'Mrs.';
-              else if (/^miss$/i.test(m[1])) titleVal = 'Miss';
-              else titleVal = 'Mr.';
-              rest = m[2].trim();
-            }
-            var parts = rest.split(/\s+/);
-            var firstVal = parts.shift() || '';
-            var lastVal = parts.join(' ');
-            document.getElementById('edit-prof-title').value = titleVal;
-            document.getElementById('edit-prof-first').value = firstVal;
-            document.getElementById('edit-prof-last').value = lastVal;
-            document.getElementById('edit-prof-phone').value = cust.phone || '';
-
-            var activeAddr = getActiveAddress(cust);
-            document.getElementById('edit-prof-addr-label').value = (activeAddr && activeAddr.label) || 'Home';
-            document.getElementById('edit-prof-addr-text').value = (activeAddr && activeAddr.text) || '';
-            var startLat = (activeAddr && activeAddr.lat != null) ? Number(activeAddr.lat) : Number(state.settings.shopLat || 29.3854421);
-            var startLng = (activeAddr && activeAddr.lng != null) ? Number(activeAddr.lng) : Number(state.settings.shopLng || 76.9487159);
-            updateEditProfilePin(startLat, startLng);
-
-            openModal('modal-edit-profile');
-            setTimeout(function () {
-              initInteractiveMap('edit-prof-map-box', startLat, startLng, true, updateEditProfilePin);
-            }, 100);
+            e.preventDefault();
+            e.stopPropagation();
+            triggerOpenEditProfile();
             return;
           }
 
           var shareBtn = e.target.closest('#open-share-sheet-btn');
           if (shareBtn) {
-            var cust2 = getCurrentCustomer();
-            var code2 = (cust2 && cust2.referralCode) ? cust2.referralCode : generateReferralCode(cust2 && cust2.phone);
-            var url2 = getReferralShareUrl(code2);
-            var cEl = document.getElementById('sheet-ref-code');
-            var lEl = document.getElementById('sheet-ref-link');
-            if (cEl) cEl.textContent = code2;
-            if (lEl) lEl.textContent = url2;
-            var sb = document.getElementById('share-sheet-backdrop');
-            if (sb) sb.classList.add('open');
+            e.preventDefault();
+            e.stopPropagation();
+            triggerOpenShareSheet();
             return;
           }
 
