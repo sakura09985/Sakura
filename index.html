@@ -1159,6 +1159,33 @@
     }
 
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    .express-gold-alert {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: #FFFFFF !important;
+      color: #D97706 !important;
+      background-image: linear-gradient(110deg, #B45309 0%, #F59E0B 25%, #FDE047 50%, #F59E0B 75%, #92400E 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      border: 2px solid #FACC15 !important;
+      box-shadow: 0 0 12px rgba(250, 204, 21, 0.85), 0 0 22px rgba(245, 158, 11, 0.55), inset 0 0 6px rgba(250, 204, 21, 0.35);
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 3px 10px;
+      border-radius: 999px;
+      animation: sakuraGoldShine 2.2s linear infinite;
+    }
+
+    @keyframes sakuraGoldShine {
+      0% { filter: brightness(1); box-shadow: 0 0 10px rgba(250, 204, 21, 0.75), 0 0 18px rgba(245, 158, 11, 0.45); }
+      50% { filter: brightness(1.25); box-shadow: 0 0 16px rgba(253, 224, 71, 1), 0 0 28px rgba(245, 158, 11, 0.8); }
+      100% { filter: brightness(1); box-shadow: 0 0 10px rgba(250, 204, 21, 0.75), 0 0 18px rgba(245, 158, 11, 0.45); }
+    }
   </style>
 </head>
 <body>
@@ -2521,6 +2548,22 @@
         }
       });
 
+      function isUserEditingStaffForm() {
+        var staffScreen = document.getElementById('screen-staff');
+        if (!staffScreen || !staffScreen.classList.contains('active')) return false;
+        var activeEl = document.activeElement;
+        if (activeEl && staffScreen.contains(activeEl)) {
+          var tag = activeEl.tagName;
+          if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return true;
+        }
+        var draftNames = ['admin-new-cat-name', 'admin-new-item-name', 'admin-new-item-min', 'admin-new-item-max'];
+        for (var i = 0; i < draftNames.length; i++) {
+          var el = document.getElementById(draftNames[i]);
+          if (el && String(el.value || '').trim() !== '') return true;
+        }
+        return false;
+      }
+
       function rerenderActiveViews() {
         if (document.getElementById('screen-customer') && document.getElementById('screen-customer').classList.contains('active')) {
           refreshCustomerUI();
@@ -2529,6 +2572,7 @@
           if (document.getElementById('tab-account').classList.contains('active')) renderAccountTab();
         }
         if (document.getElementById('screen-staff') && document.getElementById('screen-staff').classList.contains('active')) {
+          if (isUserEditingStaffForm()) return;
           if (state.staffRole === 'admin') renderAdminPortal();
           if (state.staffRole === 'employee') renderEmployeePortal();
           if (state.staffRole === 'rider') renderRiderPortal();
@@ -3418,7 +3462,7 @@
                     (item.showNoteTag !== false ? (
                       (item.customNote && String(item.customNote).trim())
                         ? '<span class="range-note">' + esc(String(item.customNote).trim()) + '</span>'
-                        : ((isRange ? '<span class="range-note">Final price confirmed by staff</span>' : '') +
+                        : ((isRange ? '<span class="range-note">Max price shown • Staff confirms discount</span>' : '') +
                            (isPerSqFt ? '<span class="range-note">Measured in sq. ft. at pickup</span>' : ''))
                     ) : '') +
                   '</div>' +
@@ -3661,7 +3705,7 @@
           }
           var totals = computeCartTotals(order.items, order.deliveryType, delFee);
           var totText = totals.hasRange
-            ? (formatINR(totals.totalMin) + ' – ' + formatINR(totals.totalMax) + ' (Final price confirmed by staff)')
+            ? (formatINR(totals.totalMin) + ' – ' + formatINR(totals.totalMax) + ' (Max price shown • Staff confirms discount)')
             : formatINR(totals.totalMin);
           lines.push('');
           lines.push('*Estimated Total (incl. Delivery):* ' + totText);
@@ -3839,21 +3883,33 @@
             itemsHtml = '<div style="font-size:12.5px;color:var(--muted);">Instant Doorstep Pickup (' + esc(ord.deliveryType) + ' Delivery)</div>';
           }
 
+          var approvedPhotosHtml = buildCustomerApprovedPhotosHtml(ord);
           var waHref = buildWhatsAppOrderUrl(ord);
           var cancelBtnHtml = canCustomerCancel
             ? '<button type="button" class="btn btn-danger btn-sm btn-block" data-cust-cancel-order="' + esc(ord.orderId) + '">Cancel Pickup</button>'
             : '';
 
+          var progressMap = {
+            'Pickup Requested': 'Step 1/5: Pickup requested — Rider/Shop notified',
+            'Picked Up': 'Step 2/5: Garments picked up from your doorstep',
+            'In Processing': 'Step 3/5: Cleaning & care in progress at Sakura',
+            'Ready for Delivery': 'Step 4/5: Ready & packed for delivery',
+            'Delivered': 'Step 5/5: Delivered — Thank you for choosing Sakura!',
+            'Cancelled': 'Order cancelled'
+          };
+          var progText = progressMap[ord.status] || ord.status;
           return (
             '<div class="card">' +
               '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
                 '<strong style="font-size:14.5px;">' + esc(ord.orderId) + '</strong>' +
                 '<span class="status-pill' + (isCancelled ? ' cancelled' : '') + '">' + esc(ord.status) + '</span>' +
               '</div>' +
+              '<div style="font-size:12px;font-weight:700;color:var(--royal-deep);background:var(--royal-soft);border:1px solid var(--royal-border);padding:6px 10px;border-radius:8px;margin-bottom:6px;">🔔 ' + esc(progText) + '</div>' +
               '<div style="font-size:11.5px;color:var(--muted);margin-bottom:4px;">' + esc(dateStr) + ' • ' + esc(ord.addressLabel) + '</div>' +
               '<div style="font-size:11.5px;color:var(--royal-deep);font-weight:700;margin-bottom:8px;">🚚 ' + esc(delBadge) + '</div>' +
               itemsHtml +
               totalHtml +
+              approvedPhotosHtml +
               '<div style="display:flex;flex-direction:column;gap:6px;margin-top:10px;">' +
                 cancelBtnHtml +
                 '<a href="' + esc(waHref) + '" target="_blank" rel="noopener" class="btn btn-subtle btn-sm btn-block">📲 Re-send Order on WhatsApp</a>' +
@@ -4001,6 +4057,238 @@
         if (role === 'rider') renderRiderPortal();
       }
 
+            function renderStaffDeliveryBadge(deliveryType) {
+        if (deliveryType === 'Express') {
+          return '<span class="express-gold-alert">⚡ EXPRESS</span>';
+        }
+        return '<span class="royal-badge">' + esc(deliveryType) + '</span>';
+      }
+
+      /* =========================================================
+         ORDER PHOTO ATTACHMENT & ADMIN APPROVAL WORKFLOW
+         - Employee/Rider uploads -> goes to ord.pendingPhotos
+         - Admin reviews -> Accept moves to ord.photos (visible to Customer), Reject removes
+         - Admin can also directly attach approved photo to ord.photos
+         ========================================================= */
+      var pendingOrderPhotoDrafts = {}; // key: orderId -> { dataUrl, caption, fileName }
+
+      function compressOrderPhotoFile(file, onReady) {
+        if (!file) { if (onReady) onReady(null); return; }
+        var reader = new FileReader();
+        reader.onload = function (ev) {
+          var img = new Image();
+          img.onload = function () {
+            var maxDim = 800;
+            var w = img.width || 600;
+            var h = img.height || 600;
+            if (w > maxDim || h > maxDim) {
+              if (w > h) {
+                h = Math.max(1, Math.round((h * maxDim) / w));
+                w = maxDim;
+              } else {
+                w = Math.max(1, Math.round((w * maxDim) / h));
+                h = maxDim;
+              }
+            }
+            var canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            var ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            try {
+              var outUrl = canvas.toDataURL('image/jpeg', 0.72);
+              if (onReady) onReady(outUrl);
+            } catch (err) {
+              if (onReady) onReady(ev.target.result);
+            }
+          };
+          img.onerror = function () {
+            if (onReady) onReady(null);
+          };
+          img.src = ev.target.result;
+        };
+        reader.onerror = function () {
+          if (onReady) onReady(null);
+        };
+        reader.readAsDataURL(file);
+      }
+
+      function addPhotoToOrder(orderId, dataUrl, caption, actorRole) {
+        if (!orderId || !dataUrl) return false;
+        var ord = state.orders.find(function (o) { return o.orderId === orderId; });
+        if (!ord) return false;
+        ord.photos = Array.isArray(ord.photos) ? ord.photos : [];
+        ord.pendingPhotos = Array.isArray(ord.pendingPhotos) ? ord.pendingPhotos : [];
+
+        var entry = {
+          id: 'pht_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+          dataUrl: dataUrl,
+          caption: String(caption || '').trim(),
+          uploadedByRole: String(actorRole || 'staff').toUpperCase(),
+          uploadedAt: new Date().toISOString()
+        };
+
+        if (String(actorRole).toLowerCase() === 'admin') {
+          entry.approvedAt = new Date().toISOString();
+          ord.photos.push(entry);
+        } else {
+          ord.pendingPhotos.push(entry);
+        }
+
+        writeJSON(KEYS.ORDERS, state.orders);
+        pushOrderToCloud(ord);
+        return true;
+      }
+
+      function approvePendingPhoto(orderId, photoId) {
+        var ord = state.orders.find(function (o) { return o.orderId === orderId; });
+        if (!ord || !Array.isArray(ord.pendingPhotos)) return false;
+        var idx = ord.pendingPhotos.findIndex(function (p) { return p.id === photoId; });
+        if (idx === -1) return false;
+        var item = ord.pendingPhotos.splice(idx, 1)[0];
+        item.approvedAt = new Date().toISOString();
+        ord.photos = Array.isArray(ord.photos) ? ord.photos : [];
+        ord.photos.push(item);
+        writeJSON(KEYS.ORDERS, state.orders);
+        pushOrderToCloud(ord);
+        return true;
+      }
+
+      function rejectPendingPhoto(orderId, photoId) {
+        var ord = state.orders.find(function (o) { return o.orderId === orderId; });
+        if (!ord || !Array.isArray(ord.pendingPhotos)) return false;
+        var before = ord.pendingPhotos.length;
+        ord.pendingPhotos = ord.pendingPhotos.filter(function (p) { return p.id !== photoId; });
+        if (ord.pendingPhotos.length === before) return false;
+        writeJSON(KEYS.ORDERS, state.orders);
+        pushOrderToCloud(ord);
+        return true;
+      }
+
+      function removeApprovedPhoto(orderId, photoId) {
+        var ord = state.orders.find(function (o) { return o.orderId === orderId; });
+        if (!ord || !Array.isArray(ord.photos)) return false;
+        var before = ord.photos.length;
+        ord.photos = ord.photos.filter(function (p) { return p.id !== photoId; });
+        if (ord.photos.length === before) return false;
+        writeJSON(KEYS.ORDERS, state.orders);
+        pushOrderToCloud(ord);
+        return true;
+      }
+
+      function buildStaffPhotoUploaderHtml(ord, roleLabel) {
+        var pendingCnt = Array.isArray(ord.pendingPhotos) ? ord.pendingPhotos.length : 0;
+        var approvedCnt = Array.isArray(ord.photos) ? ord.photos.length : 0;
+        var draft = pendingOrderPhotoDrafts[ord.orderId] || {};
+        return (
+          '<div style="margin-top:10px;padding:10px;background:var(--pearl);border:1px solid var(--border);border-radius:10px;">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;">' +
+              '<span style="font-size:12px;font-weight:800;">📷 Garment Damage / Condition Photo</span>' +
+              '<span style="font-size:11px;color:var(--muted);font-weight:700;">Pending: ' + pendingCnt + ' • Approved: ' + approvedCnt + '</span>' +
+            '</div>' +
+            '<div style="font-size:11px;color:var(--muted);margin-bottom:6px;">Photo goes to Admin first for check &amp; approval before customer sees it.</div>' +
+            '<input type="file" accept="image/*" capture="environment" class="form-input" style="padding:6px;font-size:12px;margin-bottom:6px;" data-order-photo-file="' + esc(ord.orderId) + '" />' +
+            (draft.dataUrl
+              ? '<div style="margin-bottom:6px;display:flex;align-items:center;gap:8px;">' +
+                  '<img src="' + esc(draft.dataUrl) + '" alt="Preview" style="width:52px;height:52px;object-fit:cover;border-radius:8px;border:1px solid var(--border);" />' +
+                  '<span style="font-size:11px;color:var(--royal-deep);font-weight:700;">Photo ready to send for Admin approval</span>' +
+                '</div>'
+              : '') +
+            '<div style="display:flex;gap:6px;">' +
+              '<input type="text" class="form-input" style="padding:7px 9px;font-size:12px;" placeholder="Note (e.g. torn hem / burn / stain)" value="' + esc(draft.caption || '') + '" data-order-photo-cap="' + esc(ord.orderId) + '" />' +
+              '<button type="button" class="btn btn-royal btn-sm" style="white-space:nowrap;" data-upload-order-photo="' + esc(ord.orderId) + '" data-photo-role="' + esc(roleLabel) + '">Send to Admin</button>' +
+            '</div>' +
+          '</div>'
+        );
+      }
+
+      function buildAdminPhotoSectionHtml(ord) {
+        var pendingList = Array.isArray(ord.pendingPhotos) ? ord.pendingPhotos : [];
+        var approvedList = Array.isArray(ord.photos) ? ord.photos : [];
+        var draft = pendingOrderPhotoDrafts[ord.orderId] || {};
+
+        var pendingHtml = '';
+        if (pendingList.length > 0) {
+          pendingHtml =
+            '<div style="margin-bottom:8px;padding:8px;background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:10px;">' +
+              '<div style="font-size:12px;font-weight:900;color:#B45309;margin-bottom:6px;">⏳ Pending Admin Approval (' + pendingList.length + ')</div>' +
+              pendingList.map(function (p) {
+                return (
+                  '<div style="display:flex;align-items:center;gap:8px;padding:6px;background:#FFFFFF;border:1px solid #FDE68A;border-radius:8px;margin-bottom:6px;">' +
+                    '<img src="' + esc(p.dataUrl) + '" alt="Pending Photo" style="width:64px;height:64px;object-fit:cover;border-radius:6px;flex-shrink:0;" />' +
+                    '<div style="min-width:0;flex:1;">' +
+                      '<div style="font-size:11.5px;font-weight:800;color:#0A0A0A;">By ' + esc(p.uploadedByRole || 'STAFF') + '</div>' +
+                      '<div style="font-size:11.5px;color:#374151;word-break:break-word;">' + esc(p.caption || 'No note') + '</div>' +
+                      '<div style="display:flex;gap:6px;margin-top:6px;">' +
+                        '<button type="button" class="btn btn-royal btn-sm" style="padding:4px 9px;font-size:11px;" data-approve-photo="' + esc(ord.orderId + '::' + p.id) + '">✓ Accept</button>' +
+                        '<button type="button" class="btn btn-danger btn-sm" style="padding:4px 9px;font-size:11px;" data-reject-photo="' + esc(ord.orderId + '::' + p.id) + '">✕ Reject</button>' +
+                      '</div>' +
+                    '</div>' +
+                  '</div>'
+                );
+              }).join('') +
+            '</div>';
+        }
+
+        var approvedHtml = '';
+        if (approvedList.length > 0) {
+          approvedHtml =
+            '<div style="margin-bottom:8px;">' +
+              '<div style="font-size:11.5px;font-weight:800;color:var(--royal-deep);margin-bottom:4px;">✓ Approved Photos Visible to Customer (' + approvedList.length + ')</div>' +
+              '<div style="display:grid;grid-template-columns:repeat(2, 1fr);gap:6px;">' +
+              approvedList.map(function (p) {
+                return (
+                  '<div style="padding:6px;background:var(--white);border:1px solid var(--border);border-radius:8px;">' +
+                    '<img src="' + esc(p.dataUrl) + '" alt="Approved Photo" style="width:100%;height:96px;object-fit:cover;border-radius:6px;margin-bottom:4px;" />' +
+                    '<div style="font-size:11px;color:var(--text-secondary);font-weight:700;">' + esc(p.caption || 'Garment photo') + '</div>' +
+                    '<button type="button" class="btn btn-danger btn-sm" style="margin-top:4px;padding:3px 7px;font-size:10.5px;width:100%;" data-remove-approved-photo="' + esc(ord.orderId + '::' + p.id) + '">Remove</button>' +
+                  '</div>'
+                );
+              }).join('') +
+              '</div>' +
+            '</div>';
+        }
+
+        return (
+          '<div style="margin-top:10px;padding:10px;background:var(--pearl);border:1px solid var(--border);border-radius:10px;">' +
+            '<div style="font-size:12px;font-weight:800;margin-bottom:6px;">📷 Order Photos &amp; Approval</div>' +
+            pendingHtml +
+            approvedHtml +
+            '<input type="file" accept="image/*" capture="environment" class="form-input" style="padding:6px;font-size:12px;margin-bottom:6px;" data-order-photo-file="' + esc(ord.orderId) + '" />' +
+            (draft.dataUrl
+              ? '<div style="margin-bottom:6px;display:flex;align-items:center;gap:8px;">' +
+                  '<img src="' + esc(draft.dataUrl) + '" alt="Preview" style="width:52px;height:52px;object-fit:cover;border-radius:8px;border:1px solid var(--border);" />' +
+                  '<span style="font-size:11px;color:var(--royal-deep);font-weight:700;">Ready to add directly to customer view</span>' +
+                '</div>'
+              : '') +
+            '<div style="display:flex;gap:6px;">' +
+              '<input type="text" class="form-input" style="padding:7px 9px;font-size:12px;" placeholder="Note (e.g. torn / burnt / stain)" value="' + esc(draft.caption || '') + '" data-order-photo-cap="' + esc(ord.orderId) + '" />' +
+              '<button type="button" class="btn btn-primary btn-sm" style="white-space:nowrap;" data-upload-order-photo="' + esc(ord.orderId) + '" data-photo-role="admin">+ Add Photo</button>' +
+            '</div>' +
+          '</div>'
+        );
+      }
+
+      function buildCustomerApprovedPhotosHtml(ord) {
+        var approvedList = Array.isArray(ord.photos) ? ord.photos : [];
+        if (!approvedList.length) return '';
+        return (
+          '<div style="margin-top:8px;padding:8px 10px;background:var(--pearl);border:1px solid var(--border);border-radius:10px;">' +
+            '<div style="font-size:11.5px;font-weight:800;color:var(--black);margin-bottom:6px;">📷 Verified Garment Photos (' + approvedList.length + ')</div>' +
+            '<div style="display:grid;grid-template-columns:repeat(2, 1fr);gap:8px;">' +
+            approvedList.map(function (p) {
+              return (
+                '<div style="background:var(--white);border:1px solid var(--border);border-radius:8px;padding:5px;">' +
+                  '<img src="' + esc(p.dataUrl) + '" alt="Garment Photo" style="width:100%;height:105px;object-fit:cover;border-radius:6px;" />' +
+                  (p.caption ? '<div style="font-size:11px;color:var(--text-secondary);font-weight:700;margin-top:4px;">' + esc(p.caption) + '</div>' : '') +
+                '</div>'
+              );
+            }).join('') +
+            '</div>' +
+          '</div>'
+        );
+      }
+
       function renderEmployeePortal() {
         var body = document.getElementById('staff-portal-body');
         var statuses = ['Pickup Requested', 'Picked Up', 'In Processing', 'Ready for Delivery', 'Delivered'];
@@ -4037,7 +4325,7 @@
               '<div class="card">' +
                 '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
                   '<strong>' + esc(ord.orderId) + ' • ' + esc(ord.customerName) + '</strong>' +
-                  '<span class="royal-badge">' + esc(ord.deliveryType) + '</span>' +
+                  renderStaffDeliveryBadge(ord.deliveryType) +
                 '</div>' +
                 (ord.note ? '<div style="font-size:12px;color:var(--royal-deep);margin-bottom:6px;">Note: ' + esc(ord.note) + '</div>' : '') +
                 '<div style="margin:8px 0;">' + itemsList + '</div>' +
@@ -4045,6 +4333,7 @@
                   '<label style="font-size:12px;font-weight:800;">Status:</label>' +
                   '<select class="form-select" style="padding:8px 10px;font-size:13px;" data-staff-status="' + esc(ord.orderId) + '">' + opts + '</select>' +
                 '</div>' +
+                buildStaffPhotoUploaderHtml(ord, 'employee') +
               '</div>'
             );
           }).join('') +
@@ -4081,7 +4370,7 @@
             return (
               '<div class="card card-royal">' +
                 '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
-                  '<strong>' + esc(ord.orderId) + ' • ' + esc(ord.deliveryType) + '</strong>' +
+                  '<strong>' + esc(ord.orderId) + '</strong> ' + renderStaffDeliveryBadge(ord.deliveryType) +
                   '<span class="status-pill' + (ord.status === 'Cancelled' ? ' cancelled' : '') + '">' + esc(ord.status) + '</span>' +
                 '</div>' +
                 '<div style="font-size:15px;font-weight:800;margin-bottom:2px;">' + esc(ord.customerName) + '</div>' +
@@ -4100,6 +4389,7 @@
                   '<button type="button" class="btn btn-subtle btn-sm" data-rider-status="Picked Up" data-order-id="' + esc(ord.orderId) + '">✓ Mark Picked Up</button>' +
                   '<button type="button" class="btn btn-royal btn-sm" data-rider-status="Delivered" data-order-id="' + esc(ord.orderId) + '">✓ Mark Delivered</button>' +
                 '</div>' +
+                buildStaffPhotoUploaderHtml(ord, 'rider') +
               '</div>'
             );
           }).join('') +
@@ -4189,7 +4479,7 @@
                   '</div>' +
                   (isRange
                     ? '<div style="display:flex;align-items:center;gap:6px;margin-top:6px;">' +
-                        '<span style="font-size:11.5px;font-weight:700;">Confirm Final ₹:</span>' +
+                        '<span style="font-size:11.5px;font-weight:700;">Discounted / Final ₹:</span>' +
                         '<input type="number" class="form-input" style="padding:5px 8px;width:110px;font-size:12.5px;" value="' + (it.confirmedUnitPrice != null ? esc(it.confirmedUnitPrice) : '') + '" placeholder="Final ₹" data-confirm-price-input="' + esc(ord.orderId + '::' + idx) + '" />' +
                         '<button type="button" class="btn btn-royal btn-sm" style="padding:5px 10px;" data-save-confirmed-price="' + esc(ord.orderId + '::' + idx) + '">Lock ₹</button>' +
                       '</div>'
@@ -4211,7 +4501,7 @@
               '<div class="card">' +
                 '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">' +
                   '<strong>' + esc(ord.orderId) + ' • ' + esc(ord.customerName) + '</strong>' +
-                  '<span class="royal-badge">' + esc(ord.deliveryType) + '</span>' +
+                  renderStaffDeliveryBadge(ord.deliveryType) +
                 '</div>' +
                 '<div style="font-size:12px;color:var(--muted);margin-bottom:4px;">📞 ' + esc(ord.customerPhone) + ' • 📍 ' + esc(ord.addressText) + '</div>' +
                 '<div style="font-size:11.5px;color:var(--royal-deep);font-weight:700;margin-bottom:8px;">🚚 ' + (ord.distanceKm != null ? (Number(ord.distanceKm).toFixed(2) + ' km • ') : '') + (delFee === 0 ? 'Free Delivery' : '₹' + delFee + ' Delivery') + '</div>' +
@@ -4224,6 +4514,7 @@
                   '<div style="font-size:13px;">Total: <strong>' + totalDisplay + '</strong></div>' +
                   '<select class="form-select" style="width:auto;padding:7px 10px;font-size:12.5px;" data-staff-status="' + esc(ord.orderId) + '">' + opts + '</select>' +
                 '</div>' +
+                buildAdminPhotoSectionHtml(ord) +
                 adminCancelBtn +
               '</div>'
             );
@@ -4253,8 +4544,8 @@
             '</div>' +
             '<div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:6px;margin-bottom:8px;">' +
               '<input id="admin-new-item-name" class="form-input" style="padding:8px;font-size:12.5px;" placeholder="Garment / Item Name" />' +
-              '<input id="admin-new-item-min" type="number" class="form-input" style="padding:8px;font-size:12.5px;" placeholder="Min ₹" />' +
-              '<input id="admin-new-item-max" type="number" class="form-input" style="padding:8px;font-size:12.5px;" placeholder="Max ₹ (opt)" />' +
+              '<input id="admin-new-item-min" type="number" class="form-input" style="padding:8px;font-size:12.5px;" placeholder="Max ₹ (MRP)" />' +
+              '<input id="admin-new-item-max" type="number" class="form-input" style="padding:8px;font-size:12.5px;" placeholder="Base ₹ (opt)" />' +
             '</div>' +
             '<button type="button" id="admin-add-item-btn" class="btn btn-royal btn-block btn-sm">+ Add Item to Catalog</button>' +
           '</div>';
@@ -4269,7 +4560,7 @@
                   '<button type="button" class="btn btn-subtle btn-sm" style="padding:4px 8px;" data-move-item="' + esc(cat.id + '::' + iIdx + '::1') + '">↓</button>' +
                 '</div>' +
                 '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
-                  '<input type="number" class="form-input" style="width:80px;padding:5px 7px;font-size:12px;" value="' + esc(it.minPrice) + '" data-edit-item-min="' + esc(cat.id + '::' + it.id) + '" title="Min Price ₹" />' +
+                  '<input type="number" class="form-input" style="width:80px;padding:5px 7px;font-size:12px;" value="' + esc(it.minPrice) + '" data-edit-item-min="' + esc(cat.id + '::' + it.id) + '" title="Maximum Price (₹) — Staff decides discount" />' +
                   '<input type="number" class="form-input" style="width:82px;padding:5px 7px;font-size:12px;" value="' + (it.maxPrice != null ? esc(it.maxPrice) : '') + '" placeholder="Max ₹" data-edit-item-max="' + esc(cat.id + '::' + it.id) + '" title="Optional Max Price ₹" />' +
                   '<input type="text" class="form-input" style="width:92px;padding:5px 7px;font-size:12px;" value="' + esc(it.unitLabel || '') + '" placeholder="Unit (/ sq. ft.)" data-edit-item-unit="' + esc(cat.id + '::' + it.id) + '" title="Optional Unit Label" />' +
                   '<input type="text" class="form-input" style="width:118px;padding:5px 7px;font-size:12px;" value="' + esc(it.service || '') + '" placeholder="Tag (e.g. Dry Clean)" data-edit-item-srv="' + esc(cat.id + '::' + it.id) + '" title="Service / Category Tag" />' +
@@ -4754,6 +5045,84 @@
          ========================================================= */
       var staffBody = document.getElementById('staff-portal-body');
 
+
+      staffBody.addEventListener('change', function (e) {
+        var fileInp = e.target.closest('[data-order-photo-file]');
+        if (fileInp) {
+          var oid = fileInp.getAttribute('data-order-photo-file');
+          var f = fileInp.files && fileInp.files[0];
+          if (!f) return;
+          var capEl = staffBody.querySelector('[data-order-photo-cap="' + oid + '"]');
+          var curCap = capEl ? capEl.value : '';
+          compressOrderPhotoFile(f, function (compressedUrl) {
+            if (!compressedUrl) { showToast('Could not read photo.'); return; }
+            pendingOrderPhotoDrafts[oid] = { dataUrl: compressedUrl, caption: curCap };
+            if (state.staffRole === 'admin') renderAdminPortal();
+            else if (state.staffRole === 'employee') renderEmployeePortal();
+            else if (state.staffRole === 'rider') renderRiderPortal();
+            showToast('Photo prepared! Click button to send.');
+          });
+          return;
+        }
+      });
+
+      staffBody.addEventListener('click', function (e) {
+        var upBtn = e.target.closest('[data-upload-order-photo]');
+        if (upBtn) {
+          var oid = upBtn.getAttribute('data-upload-order-photo');
+          var roleLbl = upBtn.getAttribute('data-photo-role') || state.staffRole || 'employee';
+          var capEl = staffBody.querySelector('[data-order-photo-cap="' + oid + '"]');
+          var capVal = capEl ? capEl.value.trim() : '';
+          var draft = pendingOrderPhotoDrafts[oid];
+          if (!draft || !draft.dataUrl) {
+            showToast('Please choose/capture a garment photo first.');
+            return;
+          }
+          var ok = addPhotoToOrder(oid, draft.dataUrl, capVal || draft.caption || '', roleLbl);
+          if (ok) {
+            delete pendingOrderPhotoDrafts[oid];
+            if (String(roleLbl).toLowerCase() === 'admin') {
+              renderAdminPortal();
+              showToast('Photo added & approved for customer view!');
+            } else {
+              if (state.staffRole === 'employee') renderEmployeePortal();
+              else if (state.staffRole === 'rider') renderRiderPortal();
+              showToast('Sent to Admin for approval! Customer sees it only after Admin accepts.');
+            }
+          }
+          return;
+        }
+
+        var appBtn = e.target.closest('[data-approve-photo]');
+        if (appBtn) {
+          var parts = appBtn.getAttribute('data-approve-photo').split('::');
+          if (approvePendingPhoto(parts[0], parts[1])) {
+            renderAdminPortal();
+            showToast('Photo accepted! Now visible to customer.');
+          }
+          return;
+        }
+
+        var rejBtn = e.target.closest('[data-reject-photo]');
+        if (rejBtn) {
+          var parts = rejBtn.getAttribute('data-reject-photo').split('::');
+          if (rejectPendingPhoto(parts[0], parts[1])) {
+            renderAdminPortal();
+            showToast('Pending photo rejected.');
+          }
+          return;
+        }
+
+        var remBtn = e.target.closest('[data-remove-approved-photo]');
+        if (remBtn) {
+          var parts = remBtn.getAttribute('data-remove-approved-photo').split('::');
+          if (removeApprovedPhoto(parts[0], parts[1])) {
+            renderAdminPortal();
+            showToast('Photo removed.');
+          }
+          return;
+        }
+      });
       staffBody.addEventListener('change', function (e) {
         var statusSel = e.target.closest('[data-staff-status]');
         if (statusSel) {
@@ -4944,28 +5313,39 @@
         }
 
         if (e.target.id === 'admin-add-item-btn') {
-          var cId = document.getElementById('admin-new-item-cat').value;
-          var srv = document.getElementById('admin-new-item-srv').value;
-          var iName = document.getElementById('admin-new-item-name').value.trim();
-          var minP = Number(document.getElementById('admin-new-item-min').value);
-          var maxRaw = document.getElementById('admin-new-item-max').value.trim();
+          var catSel = document.getElementById('admin-new-item-cat');
+          var srvSel = document.getElementById('admin-new-item-srv');
+          var nameInp = document.getElementById('admin-new-item-name');
+          var minInp = document.getElementById('admin-new-item-min');
+          var maxInp = document.getElementById('admin-new-item-max');
+          var cId = catSel ? catSel.value : '';
+          var srv = srvSel ? srvSel.value : 'Dry Clean';
+          var iName = nameInp ? nameInp.value.trim() : '';
+          var rawPrice = minInp ? Number(minInp.value) : 0;
+          var maxRaw = maxInp ? maxInp.value.trim() : '';
           var maxP = maxRaw ? Number(maxRaw) : null;
 
-          if (!iName || !(minP > 0)) { showToast('Enter item name and valid Min ₹ price.'); return; }
+          if (!cId) { showToast('Please select a category first.'); return; }
+          if (!iName || !(rawPrice > 0)) { showToast('Enter item name and valid price (₹).'); return; }
           var cat = state.catalog.find(function (c) { return c.id === cId; });
           if (cat) {
+            // Store price as maximum / rate reference with discount note support
             cat.items.push({
               id: 'itm_' + Date.now(),
               name: iName,
-              minPrice: minP,
-              maxPrice: (maxP && maxP > minP) ? maxP : null,
+              minPrice: rawPrice,
+              maxPrice: (maxP && maxP > rawPrice) ? maxP : null,
+              priceIsMax: true,
               service: srv,
               visible: true
             });
+            if (nameInp) nameInp.value = '';
+            if (minInp) minInp.value = '';
+            if (maxInp) maxInp.value = '';
             writeJSON(KEYS.CATALOG, state.catalog);
             pushConfigToCloud();
             renderAdminPortal();
-            showToast('Item added & synced.');
+            showToast('Item added & synced! Staff will confirm final discounted price.');
           }
           return;
         }
