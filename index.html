@@ -1164,6 +1164,441 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      gap: 4px;
+      background-color: #FFFFFF !important;
+      background-image: none !important;
+      color: #D97706 !important;
+      -webkit-text-fill-color: #D97706 !important;
+      border: 2px solid #F59E0B !important;
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.55);
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      padding: 3px 10px;
+      border-radius: 999px;
+      line-height: 1.2;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    @keyframes sakuraStormFlash {
+      0%, 86%, 100% { filter: brightness(1); }
+      89% { filter: brightness(1.35); }
+      92% { filter: brightness(1); }
+    }
+
+    .topbar-inner {
+      position: relative;
+      z-index: 4;
+      width: 100%;
+    }
+
+    .topbar-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .topbar-title {
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .topbar-sub {
+      font-size: 12px;
+      color: #E4E4E7;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      cursor: pointer;
+    }
+
+    .topbar-wx-right {
+      position: relative;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 2px;
+      flex-shrink: 0;
+      cursor: pointer;
+      text-align: right;
+    }
+
+    .topbar-wx-main {
+      font-size: 15.5px;
+      font-weight: 900;
+      line-height: 1.15;
+      color: #FFFFFF;
+      letter-spacing: -0.02em;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+    }
+
+    .topbar-wx-meta {
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1.15;
+      color: #E0F2FE;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+    }
+
+    .customer-content { padding-bottom: calc(86px + var(--safe-bottom)); }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; animation: tabFadeIn 0.16s ease-out; }
+
+    @keyframes tabFadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 120;
+      background: #0A0A0A;
+      border-top: 2px solid #1D4ED8;
+      padding: 6px 8px calc(6px + var(--safe-bottom));
+    }
+
+    .bottom-nav-inner {
+      max-width: 720px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+    }
+
+    .nav-btn {
+      position: relative;
+      background: transparent;
+      border: none;
+      color: #A1A1AA;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 6px 4px;
+      font-size: 11px;
+      font-weight: 700;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+    .nav-btn.active { color: #FFFFFF; background: #1D4ED8; }
+
+    .nav-badge {
+      position: absolute;
+      top: 2px;
+      right: 22%;
+      background: #1D4ED8;
+      color: #FFFFFF;
+      border: 1px solid #FFFFFF;
+      font-size: 10px;
+      font-weight: 800;
+      min-width: 17px;
+      height: 17px;
+      border-radius: 999px;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 0 4px;
+    }
+
+    .nav-badge.visible { display: inline-flex; }
+
+    .delivery-toggle {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: #18181B;
+      border: 1px solid rgba(59, 130, 246, 0.45);
+      border-radius: var(--radius-md);
+      padding: 4px;
+      gap: 4px;
+    }
+
+    .delivery-opt {
+      border: none;
+      background: transparent;
+      color: #D4D4D8;
+      padding: 9px 8px;
+      border-radius: 9px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .delivery-opt.active { background: #1D4ED8; color: #FFFFFF; }
+
+    .quick-cat-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    @media (min-width: 520px) {
+      .quick-cat-grid { grid-template-columns: repeat(4, 1fr); }
+    }
+
+    .quick-cat-btn {
+      background: var(--white);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 10px 8px;
+      text-align: center;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .quick-cat-btn.active { border-color: var(--royal); background: var(--royal-soft); }
+
+    .cat-icon-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--royal-soft);
+      border: 1px solid var(--royal-border);
+      font-size: 18px;
+      line-height: 1;
+      margin-bottom: 2px;
+    }
+
+    .quick-cat-btn.active .cat-icon-pill { background: var(--royal); border-color: var(--royal-deep); }
+
+    .filter-chips-bar {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 4px 0 8px;
+      scrollbar-width: none;
+    }
+
+    .filter-chips-bar::-webkit-scrollbar { display: none; }
+
+    .chip {
+      flex-shrink: 0;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+      border: 1.5px solid var(--border);
+      background: var(--white);
+      color: var(--black);
+      cursor: pointer;
+    }
+
+    .chip.active { background: var(--royal); color: #FFFFFF; border-color: var(--royal); }
+
+    .category-block {
+      margin-top: 16px;
+      background: var(--white);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+
+    .category-header {
+      background: #0A0A0A;
+      color: #FFFFFF;
+      padding: 11px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 2px solid #1D4ED8;
+    }
+
+    .category-header h3 { font-size: 13.5px; font-weight: 800; letter-spacing: 0.03em; }
+
+    .item-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .item-row:last-child { border-bottom: none; }
+    .item-info { min-width: 0; flex: 1; }
+    .item-name { font-size: 14px; font-weight: 700; color: var(--black); }
+    .item-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 3px; }
+    .item-price { font-size: 14px; font-weight: 800; color: var(--black); }
+
+    .range-note {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--royal-deep);
+      background: var(--royal-soft);
+      border: 1px solid var(--royal-border);
+      padding: 1px 6px;
+      border-radius: 5px;
+    }
+
+    .qty-stepper {
+      display: inline-flex;
+      align-items: center;
+      background: #0A0A0A;
+      color: #FFFFFF;
+      border: 1.5px solid #2563EB;
+      border-radius: 10px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .qty-stepper button {
+      background: transparent;
+      border: none;
+      color: #FFFFFF;
+      font-size: 17px;
+      font-weight: 800;
+      width: 32px;
+      height: 32px;
+      cursor: pointer;
+    }
+
+    .qty-stepper span {
+      min-width: 24px;
+      text-align: center;
+      font-size: 13px;
+      font-weight: 800;
+      color: #FFFFFF;
+      background: #1D4ED8;
+      height: 32px;
+      line-height: 32px;
+      padding: 0 4px;
+    }
+
+    .add-btn {
+      background: var(--white);
+      color: var(--royal-deep);
+      border: 1.5px solid var(--royal);
+      border-radius: 10px;
+      padding: 6px 14px;
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 500;
+      background: rgba(5, 6, 10, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal-card {
+      width: 100%;
+      max-width: 440px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: var(--white);
+      border: 1.5px solid var(--royal);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      box-shadow: var(--shadow-md);
+    }
+
+    .pin-dots { display: flex; justify-content: center; gap: 12px; margin: 16px 0; }
+    .pin-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--black); background: var(--white); }
+    .pin-dot.filled { background: var(--royal); border-color: var(--royal); }
+    .pin-keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+
+    .pin-key {
+      padding: 14px;
+      font-size: 18px;
+      font-weight: 800;
+      background: var(--pearl);
+      color: var(--black);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      cursor: pointer;
+    }
+
+    .staff-topbar {
+      background: #0A0A0A;
+      color: #FFFFFF;
+      padding: calc(12px + var(--safe-top)) 16px;
+      border-bottom: 2px solid #1D4ED8;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .staff-tabs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 14px; scrollbar-width: none; }
+    .staff-tabs::-webkit-scrollbar { display: none; }
+
+    .status-pill {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      background: var(--royal);
+      color: #FFFFFF;
+    }
+
+    .status-pill.cancelled {
+      background: var(--danger-soft);
+      color: var(--red);
+      border: 1px solid var(--danger-border);
+    }
+
+    .stat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 14px; }
+    .stat-box { background: var(--white); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px; }
+    .stat-num { font-size: 18px; font-weight: 900; color: var(--royal-deep); }
+    .stat-lbl { font-size: 11.5px; color: var(--muted); font-weight: 700; }
+
+    .toast {
+      position: fixed;
+      bottom: calc(82px + var(--safe-bottom));
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: #0A0A0A;
+      color: #FFFFFF;
+      border: 1.5px solid #2563EB;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      z-index: 900;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      max-width: 92vw;
+      text-align: center;
+    }
+
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    .express-gold-alert {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       background: #FFFFFF !important;
       color: #D97706 !important;
       background-image: linear-gradient(110deg, #B45309 0%, #F59E0B 25%, #FDE047 50%, #F59E0B 75%, #92400E 100%);
@@ -1387,9 +1822,12 @@
 
               <div class="delivery-toggle" id="home-delivery-toggle" style="margin-bottom:12px;">
                 <button type="button" class="delivery-opt active" data-delivery="Standard">Standard Delivery</button>
-                <button type="button" class="delivery-opt" data-delivery="Express">Express Delivery (+<span id="home-express-pct">30</span>%)</button>
+                <button type="button" class="delivery-opt" data-delivery="Express">Express (<span id="home-express-pct">30</span>% of bill, min ₹50)</button>
               </div>
 
+              <div id="express-rule-info-line" style="font-size:11.5px;color:#E0F2FE;background:rgba(29,78,216,0.22);border:1px solid rgba(147,197,253,0.35);border-radius:8px;padding:7px 10px;margin-bottom:10px;line-height:1.35;">
+                ⚡ <strong>Express:</strong> Bill ka <strong><span id="home-express-rule-pct">30</span>%</strong> lagega (minimum <strong>₹50</strong>; agar 30% ₹50 se kam banta hai to ₹50, ₹1 bhi zyada banta hai to wahi <span id="home-express-rule-pct-2">30</span>%). Distance delivery (1 km tak free) alag se waisi hi rahegi.
+              </div>
               <div style="display:flex;gap:8px;margin-bottom:12px;">
                 <input id="instant-note-input" class="form-input" type="text" placeholder="Optional note (e.g. 2 bags, call on arrival)" style="background:#18181B;color:#FFFFFF;border-color:#3F3F46;font-size:13px;padding:10px 12px;" />
               </div>
@@ -1446,7 +1884,7 @@
                 <div style="font-size:13.5px;font-weight:800;margin-bottom:8px;">Delivery Speed</div>
                 <div class="delivery-toggle" id="cart-delivery-toggle" style="background:var(--surface);border-color:var(--border);">
                   <button type="button" class="delivery-opt active" data-delivery="Standard">Standard Delivery</button>
-                  <button type="button" class="delivery-opt" data-delivery="Express">Express Delivery (+<span id="cart-express-pct">30</span>%)</button>
+                  <button type="button" class="delivery-opt" data-delivery="Express">Express (<span id="cart-express-pct">30</span>% of bill, min ₹50)</button>
                 </div>
 
                 <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:8px;">
@@ -1594,11 +2032,14 @@
               <div id="staff-role-badge" style="font-size:11.5px;color:#93C5FD;font-weight:700;">STAFF PORTAL</div>
             </div>
           </div>
-          <button type="button" id="staff-logout-btn" class="btn btn-royal btn-sm">Logout Role</button>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button type="button" id="staff-account-icon-btn" title="Staff Account & Settings" aria-label="Staff Account & Settings" style="width:38px;height:38px;border-radius:999px;border:1.5px solid #3B82F6;background:#111827;color:#FFFFFF;display:inline-flex;align-items:center;justify-content:center;font-size:17px;cursor:pointer;box-shadow:0 0 10px rgba(37,99,235,0.35);">👤</button>
+          </div>
         </div>
       </div>
 
       <div class="container" id="staff-portal-body"></div>
+      <div class="container" id="staff-account-pane" style="display:none;"></div>
     </section>
 
   </div>
@@ -2018,6 +2459,7 @@
         activePhone: localStorage.getItem(KEYS.ACTIVE_PHONE) || '',
         cart: readJSON(KEYS.CART, {}),
         orders: readJSON(KEYS.ORDERS, []),
+        cart: {},
         staffRole: localStorage.getItem(KEYS.STAFF_ROLE) || '',
         deliveryType: 'Standard',
         selectedCategoryId: 'ALL',
@@ -2036,6 +2478,8 @@
       if (!readJSON(KEYS.CATALOG, null)) {
         writeJSON(KEYS.CATALOG, state.catalog);
       }
+      state.cart = normalizeCartState(readJSON(KEYS.CART, {}));
+      writeJSON(KEYS.CART, state.cart);
 
       function applyThemeMode(mode) {
         var resolved = mode === 'dark' ? 'dark' : 'light';
@@ -3369,6 +3813,10 @@
           }
         }
         document.getElementById('home-express-pct').textContent = state.settings.expressSurchargePct;
+        var rPct1 = document.getElementById('home-express-rule-pct');
+        var rPct2 = document.getElementById('home-express-rule-pct-2');
+        if (rPct1) rPct1.textContent = state.settings.expressSurchargePct;
+        if (rPct2) rPct2.textContent = state.settings.expressSurchargePct;
         document.getElementById('cart-express-pct').textContent = state.settings.expressSurchargePct;
         updateCloudBadgeUI();
         applyThemeMode(state.theme);
@@ -3390,7 +3838,7 @@
       function updateCartBadge() {
         var totalQty = 0;
         var keys = Object.keys(state.cart);
-        for (var i = 0; i < keys.length; i++) totalQty += Number(state.cart[keys[i]] || 0);
+        for (var i = 0; i < keys.length; i++) totalQty += getCartItemQty(keys[i]);
         var badge = document.getElementById('nav-cart-badge');
         badge.textContent = totalQty;
         badge.classList.toggle('visible', totalQty > 0);
@@ -3439,7 +3887,7 @@
           if (!matchedItems.length) continue;
 
           var rowsHtml = matchedItems.map(function (item) {
-            var qty = Number(state.cart[item.id] || 0);
+            var qty = getCartItemQty(item.id);
             var isRange = item.maxPrice != null && Number(item.maxPrice) > Number(item.minPrice);
             var isPerSqFt = !!item.unitLabel;
             var priceStr = formatPriceDisplay(item.minPrice, item.maxPrice, item.unitLabel);
@@ -3500,14 +3948,110 @@
       /* =========================================================
          CART, DISTANCE DELIVERY FEE & WHATSAPP CHECKOUT
          ========================================================= */
+      function isCartObjectMap(c) {
+        if (!c || typeof c !== 'object' || Array.isArray(c)) return false;
+        var ks = Object.keys(c);
+        for (var i = 0; i < ks.length; i++) {
+          var v = c[ks[i]];
+          if (v && typeof v === 'object' && v.qty != null) return true;
+        }
+        return false;
+      }
+
+      function normalizeCartState(rawCart) {
+        var out = {};
+        if (!rawCart || typeof rawCart !== 'object') return out;
+        var keys = Object.keys(rawCart);
+        for (var i = 0; i < keys.length; i++) {
+          var id = keys[i];
+          var val = rawCart[id];
+          if (val && typeof val === 'object' && val.qty != null) {
+            var q = Number(val.qty || 0);
+            if (q > 0) {
+              out[id] = {
+                itemId: val.itemId || id,
+                name: String(val.name || ''),
+                categoryName: String(val.categoryName || ''),
+                service: String(val.service || 'Dry Clean'),
+                unitLabel: String(val.unitLabel || ''),
+                qty: q,
+                minPrice: Number(val.minPrice || 0),
+                maxPrice: (val.maxPrice != null && Number(val.maxPrice) > Number(val.minPrice || 0)) ? Number(val.maxPrice) : null,
+                lockedAt: val.lockedAt || new Date().toISOString()
+              };
+            }
+          } else {
+            var numQty = Number(val || 0);
+            if (numQty > 0) {
+              var found = findCatalogItem(id);
+              if (found) {
+                var it = found.item;
+                var isRng = it.maxPrice != null && Number(it.maxPrice) > Number(it.minPrice);
+                out[id] = {
+                  itemId: it.id,
+                  name: it.name,
+                  categoryName: found.category.name,
+                  service: it.service,
+                  unitLabel: it.unitLabel || '',
+                  qty: numQty,
+                  minPrice: Number(it.minPrice),
+                  maxPrice: isRng ? Number(it.maxPrice) : null,
+                  lockedAt: new Date().toISOString()
+                };
+              }
+            }
+          }
+        }
+        return out;
+      }
+
+      function getCartItemQty(itemId) {
+        var entry = state.cart[itemId];
+        if (!entry) return 0;
+        if (typeof entry === 'object') return Number(entry.qty || 0);
+        return Number(entry || 0);
+      }
+
       function updateCartQty(itemId, delta) {
-        var next = Number(state.cart[itemId] || 0) + delta;
-        if (next <= 0) delete state.cart[itemId];
-        else state.cart[itemId] = next;
+        state.cart = normalizeCartState(state.cart);
+        var cur = state.cart[itemId];
+        var curQty = cur ? Number(cur.qty || 0) : 0;
+        var next = curQty + Number(delta || 0);
+
+        if (next <= 0) {
+          delete state.cart[itemId];
+        } else if (cur && typeof cur === 'object') {
+          cur.qty = next;
+        } else {
+          var found = findCatalogItem(itemId);
+          if (!found) return;
+          var it = found.item;
+          var isRng = it.maxPrice != null && Number(it.maxPrice) > Number(it.minPrice);
+          state.cart[itemId] = {
+            itemId: it.id,
+            name: it.name,
+            categoryName: found.category.name,
+            service: it.service,
+            unitLabel: it.unitLabel || '',
+            qty: next,
+            minPrice: Number(it.minPrice),
+            maxPrice: isRng ? Number(it.maxPrice) : null,
+            lockedAt: new Date().toISOString()
+          };
+        }
+
         writeJSON(KEYS.CART, state.cart);
         updateCartBadge();
         renderCatalog();
         if (document.getElementById('tab-cart').classList.contains('active')) renderCart();
+      }
+
+      function calcExpressChargeForAmount(amount, pct) {
+        var amt = Number(amount || 0);
+        if (amt <= 0) return 0;
+        var ratePct = Number(pct != null ? pct : (state.settings.expressSurchargePct != null ? state.settings.expressSurchargePct : 30));
+        var computed = Math.round((amt * ratePct) / 100);
+        return computed < 50 ? 50 : computed;
       }
 
       function computeCartTotals(cartItemsList, deliveryType, deliveryFeeOverride) {
@@ -3529,9 +4073,9 @@
           baseMax += unitMax * row.qty;
         }
 
-        var pct = deliveryType === 'Express' ? Number(state.settings.expressSurchargePct || 0) : 0;
-        var surchargeMin = Math.round((baseMin * pct) / 100);
-        var surchargeMax = Math.round((baseMax * pct) / 100);
+        var pct = deliveryType === 'Express' ? Number(state.settings.expressSurchargePct != null ? state.settings.expressSurchargePct : 30) : 0;
+        var surchargeMin = deliveryType === 'Express' ? calcExpressChargeForAmount(baseMin, pct) : 0;
+        var surchargeMax = deliveryType === 'Express' ? calcExpressChargeForAmount(baseMax, pct) : 0;
 
         var delFee = 0;
         if (deliveryFeeOverride != null) {
@@ -3591,43 +4135,43 @@
           }
         }
 
+        state.cart = normalizeCartState(state.cart);
         var snapshotItems = [];
         var listHtml = [];
 
         for (var i = 0; i < itemIds.length; i++) {
-          var found = findCatalogItem(itemIds[i]);
-          if (!found) continue;
-          var qty = state.cart[itemIds[i]];
-          var it = found.item;
-          var isRange = it.maxPrice != null && Number(it.maxPrice) > Number(it.minPrice);
+          var cEntry = state.cart[itemIds[i]];
+          if (!cEntry || Number(cEntry.qty || 0) <= 0) continue;
+          var qty = Number(cEntry.qty);
+          var isRange = cEntry.maxPrice != null && Number(cEntry.maxPrice) > Number(cEntry.minPrice);
 
           snapshotItems.push({
-            itemId: it.id,
-            name: it.name,
-            categoryName: found.category.name,
-            service: it.service,
-            unitLabel: it.unitLabel || '',
+            itemId: cEntry.itemId || itemIds[i],
+            name: cEntry.name,
+            categoryName: cEntry.categoryName,
+            service: cEntry.service,
+            unitLabel: cEntry.unitLabel || '',
             qty: qty,
-            minPrice: Number(it.minPrice),
-            maxPrice: isRange ? Number(it.maxPrice) : null,
+            minPrice: Number(cEntry.minPrice),
+            maxPrice: isRange ? Number(cEntry.maxPrice) : null,
             confirmedUnitPrice: null
           });
 
           listHtml.push(
             '<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;">' +
               '<div style="min-width:0;flex:1;">' +
-                '<div style="font-size:14px;font-weight:800;">' + esc(it.name) + '</div>' +
-                '<div style="font-size:11.5px;color:var(--muted);">' + esc(found.category.name) + ' • ' + esc(it.service) + '</div>' +
+                '<div style="font-size:14px;font-weight:800;">' + esc(cEntry.name) + '</div>' +
+                '<div style="font-size:11.5px;color:var(--muted);">' + esc(cEntry.categoryName) + ' • ' + esc(cEntry.service) + '</div>' +
                 '<div style="font-size:13px;font-weight:800;margin-top:3px;">' +
-                  esc(formatPriceDisplay(it.minPrice, it.maxPrice, it.unitLabel)) + ' × ' + qty +
+                  esc(formatPriceDisplay(cEntry.minPrice, cEntry.maxPrice, cEntry.unitLabel)) + ' × ' + qty +
                   (isRange ? ' <span class="range-note">Range</span>' : '') +
-                  (it.unitLabel ? ' <span class="range-note">sq. ft.</span>' : '') +
+                  (cEntry.unitLabel ? ' <span class="range-note">sq. ft.</span>' : '') +
                 '</div>' +
               '</div>' +
               '<div class="qty-stepper">' +
-                '<button type="button" data-cart-action="dec" data-item-id="' + esc(it.id) + '">−</button>' +
+                '<button type="button" data-cart-action="dec" data-item-id="' + esc(cEntry.itemId || itemIds[i]) + '">−</button>' +
                 '<span>' + qty + '</span>' +
-                '<button type="button" data-cart-action="inc" data-item-id="' + esc(it.id) + '">+</button>' +
+                '<button type="button" data-cart-action="inc" data-item-id="' + esc(cEntry.itemId || itemIds[i]) + '">+</button>' +
               '</div>' +
             '</div>'
           );
@@ -3739,21 +4283,21 @@
         }
         var snapshotItems = [];
         if (!isInstantPickup) {
-          var ids = Object.keys(state.cart).filter(function (id) { return state.cart[id] > 0; });
+          state.cart = normalizeCartState(state.cart);
+          var ids = Object.keys(state.cart).filter(function (id) { return getCartItemQty(id) > 0; });
           for (var i = 0; i < ids.length; i++) {
-            var found = findCatalogItem(ids[i]);
-            if (!found) continue;
-            var it = found.item;
-            var isRange = it.maxPrice != null && Number(it.maxPrice) > Number(it.minPrice);
+            var cEntry = state.cart[ids[i]];
+            if (!cEntry) continue;
+            var isRange = cEntry.maxPrice != null && Number(cEntry.maxPrice) > Number(cEntry.minPrice);
             snapshotItems.push({
-              itemId: it.id,
-              name: it.name,
-              categoryName: found.category.name,
-              service: it.service,
-              unitLabel: it.unitLabel || '',
-              qty: Number(state.cart[ids[i]]),
-              minPrice: Number(it.minPrice),
-              maxPrice: isRange ? Number(it.maxPrice) : null,
+              itemId: cEntry.itemId || ids[i],
+              name: cEntry.name,
+              categoryName: cEntry.categoryName,
+              service: cEntry.service,
+              unitLabel: cEntry.unitLabel || '',
+              qty: Number(cEntry.qty),
+              minPrice: Number(cEntry.minPrice),
+              maxPrice: isRange ? Number(cEntry.maxPrice) : null,
               confirmedUnitPrice: null
             });
           }
@@ -3766,6 +4310,10 @@
         var wasOffline = isAppOffline();
         var placedIso = new Date().toISOString();
         var orderId = 'SKR-' + String(Math.floor(100000 + Math.random() * 900000));
+        var lockedExpressPct = state.deliveryType === 'Express'
+          ? Number(state.settings.expressSurchargePct != null ? state.settings.expressSurchargePct : 30)
+          : 0;
+        var lockedExpressRule = state.deliveryType === 'Express' ? 'pct_or_min50' : 'none';
         var orderObj = {
           orderId: orderId,
           createdAt: placedIso,
@@ -3774,7 +4322,8 @@
           pendingOnlineAlert: wasOffline,
           status: 'Pickup Requested',
           deliveryType: state.deliveryType,
-          expressSurchargePct: state.deliveryType === 'Express' ? Number(state.settings.expressSurchargePct || 0) : 0,
+          expressSurchargePct: lockedExpressPct,
+          expressRule: lockedExpressRule,
           distanceKm: delInfo.distanceKm,
           deliveryFee: delInfo.fee,
           customerName: cust.name,
@@ -3872,7 +4421,35 @@
               '</div>';
             }).join('');
 
-            var tot = computeCartTotals(ord.items, ord.deliveryType, delFee);
+            var ordPct = ord.deliveryType === 'Express'
+              ? (ord.expressSurchargePct != null ? Number(ord.expressSurchargePct) : 30)
+              : 0;
+            var ordBaseMin = 0, ordBaseMax = 0, ordHasRange = false;
+            for (var k = 0; k < ord.items.length; k++) {
+              var r = ord.items[k];
+              var uMin = r.confirmedUnitPrice != null ? Number(r.confirmedUnitPrice) : Number(r.minPrice);
+              var uMax = r.confirmedUnitPrice != null
+                ? Number(r.confirmedUnitPrice)
+                : (r.maxPrice != null && Number(r.maxPrice) > Number(r.minPrice) ? Number(r.maxPrice) : uMin);
+              if (r.confirmedUnitPrice == null && ((r.maxPrice != null && Number(r.maxPrice) > Number(r.minPrice)) || r.unitLabel)) {
+                ordHasRange = true;
+              }
+              ordBaseMin += uMin * r.qty;
+              ordBaseMax += uMax * r.qty;
+            }
+            var ordSurMin = ord.deliveryType === 'Express' ? calcExpressChargeForAmount(ordBaseMin, ordPct) : 0;
+            var ordSurMax = ord.deliveryType === 'Express' ? calcExpressChargeForAmount(ordBaseMax, ordPct) : 0;
+            var tot = {
+              baseMin: ordBaseMin,
+              baseMax: ordBaseMax,
+              surchargePct: ordPct,
+              surchargeMin: ordSurMin,
+              surchargeMax: ordSurMax,
+              deliveryFee: delFee,
+              totalMin: ordBaseMin + ordSurMin + delFee,
+              totalMax: ordBaseMax + ordSurMax + delFee,
+              hasRange: ordHasRange
+            };
             var totVal = tot.hasRange
               ? (formatINR(tot.totalMin) + ' – ' + formatINR(tot.totalMax) + ' (Pending final confirmation)')
               : formatINR(tot.totalMin);
@@ -4052,16 +4629,17 @@
         };
         document.getElementById('staff-role-badge').textContent = badgeMap[role] || 'STAFF PORTAL';
 
+        closeStaffAccountView();
         if (role === 'admin') renderAdminPortal();
         if (role === 'employee') renderEmployeePortal();
         if (role === 'rider') renderRiderPortal();
       }
 
-            function renderStaffDeliveryBadge(deliveryType) {
+      function renderStaffDeliveryBadge(deliveryType) {
         if (deliveryType === 'Express') {
-          return '<span class="express-gold-alert">⚡ EXPRESS</span>';
+          return '<span class="express-gold-alert">EXPRESS</span>';
         }
-        return '<span class="royal-badge">' + esc(deliveryType) + '</span>';
+        return '<span class="royal-badge">' + esc(deliveryType || 'Standard') + '</span>';
       }
 
       /* =========================================================
@@ -4793,12 +5371,113 @@
         }
       });
 
-      document.getElementById('staff-logout-btn').addEventListener('click', function () {
-        state.staffRole = '';
-        localStorage.removeItem(KEYS.STAFF_ROLE);
-        if (getCurrentCustomer()) enterCustomerApp();
-        else { renderLoginScreen(); showScreen('screen-login'); }
+
+      var staffAccountOpen = false;
+
+      function openStaffAccountView() {
+        staffAccountOpen = true;
+        var portalBody = document.getElementById('staff-portal-body');
+        var accPane = document.getElementById('staff-account-pane');
+        if (portalBody) portalBody.style.display = 'none';
+        if (!accPane) return;
+        accPane.style.display = 'block';
+
+        var roleName = (state.staffRole || 'STAFF').toUpperCase();
+        var pendingPhotosTotal = 0;
+        for (var i = 0; i < state.orders.length; i++) {
+          if (Array.isArray(state.orders[i].pendingPhotos)) {
+            pendingPhotosTotal += state.orders[i].pendingPhotos.length;
+          }
+        }
+        var activeOrdersCount = state.orders.filter(function (o) {
+          return o.status !== 'Delivered' && o.status !== 'Cancelled';
+        }).length;
+
+        accPane.innerHTML =
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">' +
+            '<button type="button" id="staff-back-to-queue-btn" class="btn btn-subtle btn-sm">← Back to ' + esc(roleName) + ' Queue</button>' +
+            '<span class="royal-badge">' + esc(roleName) + ' ACCOUNT</span>' +
+          '</div>' +
+
+          '<div class="card card-royal" style="margin-bottom:12px;">' +
+            '<div style="font-size:16px;font-weight:800;">Sakura Staff — ' + esc(roleName) + '</div>' +
+            '<div style="font-size:12.5px;color:var(--muted);margin-top:2px;">Shop: ' + esc(state.settings.address) + '</div>' +
+            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;">' +
+              '<div style="padding:10px;border-radius:10px;background:var(--pearl);border:1px solid var(--border);">' +
+                '<div style="font-size:16px;font-weight:900;color:var(--royal-deep);">' + activeOrdersCount + '</div>' +
+                '<div style="font-size:11px;color:var(--muted);font-weight:700;">Active Orders</div>' +
+              '</div>' +
+              '<div style="padding:10px;border-radius:10px;background:var(--pearl);border:1px solid var(--border);">' +
+                '<div style="font-size:16px;font-weight:900;color:var(--royal-deep);">' + pendingPhotosTotal + '</div>' +
+                '<div style="font-size:11px;color:var(--muted);font-weight:700;">Pending Photo Checks</div>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="theme-switcher-card" style="margin-bottom:12px;padding:14px 16px;border-radius:var(--radius-lg);">' +
+            '<div>' +
+              '<div style="font-size:14.5px;font-weight:800;">Theme Mode</div>' +
+              '<div style="font-size:12px;color:var(--muted);">Switch Light &amp; Dark theme</div>' +
+            '</div>' +
+            '<div class="theme-seg">' +
+              '<button type="button" class="theme-seg-btn' + (state.theme !== 'dark' ? ' active' : '') + '" data-set-theme="light">☀️ Light</button>' +
+              '<button type="button" class="theme-seg-btn' + (state.theme === 'dark' ? ' active' : '') + '" data-set-theme="dark">🌙 Dark</button>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="card" style="margin-bottom:12px;display:flex;flex-direction:column;gap:8px;">' +
+            '<div style="font-size:14px;font-weight:800;">Quick Staff Controls</div>' +
+            '<button type="button" id="staff-acc-sync-btn" class="btn btn-outline btn-block btn-sm">🔄 Sync Orders &amp; Catalog Now</button>' +
+            (state.staffRole === 'admin'
+              ? '<button type="button" id="staff-acc-open-photos-btn" class="btn btn-subtle btn-block btn-sm">📷 Review Pending Order Photos (' + pendingPhotosTotal + ')</button>'
+              : '') +
+          '</div>' +
+
+          '<div class="card">' +
+            '<button type="button" id="staff-logout-btn" class="btn btn-danger btn-block">🚪 Logout Role</button>' +
+          '</div>';
+      }
+
+      function closeStaffAccountView() {
+        staffAccountOpen = false;
+        var portalBody = document.getElementById('staff-portal-body');
+        var accPane = document.getElementById('staff-account-pane');
+        if (accPane) accPane.style.display = 'none';
+        if (portalBody) portalBody.style.display = 'block';
+      }
+
+      var accIconBtn = document.getElementById('staff-account-icon-btn');
+      if (accIconBtn) {
+        accIconBtn.addEventListener('click', function () {
+          if (staffAccountOpen) closeStaffAccountView();
+          else openStaffAccountView();
+        });
+      }
+
+      document.getElementById('screen-staff').addEventListener('click', function (e) {
+        if (e.target.closest('#staff-back-to-queue-btn')) {
+          closeStaffAccountView();
+          return;
+        }
+        if (e.target.closest('#staff-acc-sync-btn')) {
+          pullAllFromCloud(true);
+          return;
+        }
+        if (e.target.closest('#staff-acc-open-photos-btn')) {
+          state.adminTab = 'orders';
+          closeStaffAccountView();
+          renderAdminPortal();
+          return;
+        }
+        if (e.target.closest('#staff-logout-btn')) {
+          closeStaffAccountView();
+          state.staffRole = '';
+          localStorage.removeItem(KEYS.STAFF_ROLE);
+          if (getCurrentCustomer()) enterCustomerApp();
+          else { renderLoginScreen(); showScreen('screen-login'); }
+        }
       });
+
 
       document.querySelector('.bottom-nav').addEventListener('click', function (e) {
         var btn = e.target.closest('[data-tab]');
