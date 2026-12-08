@@ -57,9 +57,6 @@ jobs:
                 done
               fi
             done
-            echo "Copied $SRC_ICON to Android mipmap folders"
-          else
-            echo "No icon png found, keeping default icons"
           fi
 
       - name: Build Debug APK & Release AAB
