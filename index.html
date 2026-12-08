@@ -2041,7 +2041,8 @@
 
             <div class="card" style="display:flex;flex-direction:column;gap:8px;">
               <button type="button" id="view-terms-modal-btn" class="btn btn-subtle btn-block">📜 View Terms &amp; Conditions</button>
-              <button type="button" id="customer-logout-btn" class="btn btn-danger btn-block">🚪 Logout / Switch Phone Number</button>
+              <button type="button" id="customer-logout-btn" class="btn btn-outline btn-block">🔄 Switch / Logout Account</button>
+              <button type="button" id="customer-delete-account-btn" class="btn btn-danger btn-block">🗑️ Delete Account (Keep Orders &amp; Data)</button>
             </div>
           </div>
         </div>
@@ -3698,18 +3699,35 @@
             recordReferralSignup(refUsed, phoneDigits, name);
           }
         } else {
-          var myCode = generateReferralCode(phoneDigits);
-          var validRef = (refUsed && refUsed !== myCode) ? refUsed : '';
+          var archivedMap = readJSON(ARCHIVED_PROFILES_KEY, {});
+          var prevArch = archivedMap[phoneDigits] || null;
+          var myCode = (prevArch && prevArch.referralCode) ? prevArch.referralCode : generateReferralCode(phoneDigits);
+          var prevRefBy = (prevArch && prevArch.referredBy) ? prevArch.referredBy : '';
+          var validRef = (refUsed && refUsed !== myCode) ? refUsed : prevRefBy;
+          var mergedAddrs = [newAddrObj];
+          if (prevArch && Array.isArray(prevArch.addresses)) {
+            for (var aIdx = 0; aIdx < prevArch.addresses.length; aIdx++) {
+              var oldA = prevArch.addresses[aIdx];
+              if (oldA && oldA.text && oldA.text !== newAddrObj.text) {
+                mergedAddrs.push(oldA);
+              }
+            }
+          }
           state.customers[phoneDigits] = {
             name: name,
             phone: phoneDigits,
-            addresses: [newAddrObj],
+            addresses: mergedAddrs,
             activeAddressId: addrId,
             referralCode: myCode,
             referredBy: validRef,
-            createdAt: new Date().toISOString()
+            createdAt: new Date().toISOString(),
+            restoredFromPreviousData: !!prevArch
           };
-          if (validRef) recordReferralSignup(validRef, phoneDigits, name);
+          if (prevArch) {
+            delete archivedMap[phoneDigits];
+            writeJSON(ARCHIVED_PROFILES_KEY, archivedMap);
+          }
+          if (validRef && !prevRefBy) recordReferralSignup(validRef, phoneDigits, name);
         }
 
         writeJSON(KEYS.CUSTOMERS, state.customers);
@@ -5274,71 +5292,91 @@
 
       function handleMandatoryLocationRequest() {
         var stEl = document.getElementById('mandatory-loc-status');
-        var retryBtn = document.getElementById('mandatory-loc-retry-btn');
-        if (stEl) stEl.textContent = 'Requesting device GPS permission...';
+        if (stEl) stEl.textContent = 'Checking location...';
         acquireDeviceGpsOnce(
           function (fix) {
-            var modal = document.getElementById('modal-mandatory-location');
-            if (modal) modal.classList.remove('open');
+            dismissMandatoryLocationModal();
             if (document.getElementById('screen-login').classList.contains('active') && !state.loginPinCoords) {
               var inst = mapInstances['login-map-box'];
               if (inst && inst.setPin) inst.setPin(fix.lat, fix.lng, true);
               else updateLoginPinBanner(fix.lat, fix.lng);
             }
-            showToast('Location permission granted!');
+            showToast('Location ready!');
           },
-          function (err) {
-            if (retryBtn) retryBtn.style.display = 'block';
-            if (stEl) {
-              if (err && err.code === 1) {
-                stEl.textContent = '🚫 Permission Denied! Open Phone Settings -> Apps -> Sakura Dry Cleaners -> Permissions -> Location -> Allow, then tap Retry.';
-              } else {
-                stEl.textContent = '⚠️ Phone GPS / Location is turned OFF. Please turn ON Location (GPS) from notification bar, then tap Allow Location Now.';
-              }
-            }
+          function () {
+            dismissMandatoryLocationModal();
+            showToast('Continuing—tap pin on map or use Locate Me.');
           },
-          { allowNetworkFallback: false }
+          { allowNetworkFallback: true }
         );
       }
 
       document.getElementById('mandatory-loc-allow-btn').addEventListener('click', handleMandatoryLocationRequest);
       document.getElementById('mandatory-loc-retry-btn').addEventListener('click', handleMandatoryLocationRequest);
 
+      var MANDATORY_MODAL_SKIPPED_KEY = 'sakura_mandatory_modal_bypass_v1';
+
+      function dismissMandatoryLocationModal() {
+        var modal = document.getElementById('modal-mandatory-location');
+        if (modal) modal.classList.remove('open');
+        try { localStorage.setItem(MANDATORY_MODAL_SKIPPED_KEY, 'true'); } catch (e) {}
+      }
+
+      var ONE_TIME_LOC_DONE_KEY = 'sakura_one_time_loc_prompt_done_v1';
+
       function ensureMandatoryLocationPermission(roleContext, onGranted) {
         var modal = document.getElementById('modal-mandatory-location');
-        var stEl = document.getElementById('mandatory-loc-status');
-        var retryBtn = document.getElementById('mandatory-loc-retry-btn');
         if (!modal) { if (onGranted) onGranted(); return; }
 
         var alreadyGranted = false;
-        try { alreadyGranted = localStorage.getItem(LOC_PERM_GRANTED_KEY) === 'true'; } catch (e) {}
+        var alreadyPromptedOnce = false;
+        try {
+          alreadyGranted = localStorage.getItem(LOC_PERM_GRANTED_KEY) === 'true';
+          alreadyPromptedOnce = localStorage.getItem(ONE_TIME_LOC_DONE_KEY) === 'true';
+        } catch (e) {}
 
-        function verifyViaPermissionsApi(cb) {
-          if (navigator.permissions && navigator.permissions.query) {
-            navigator.permissions.query({ name: 'geolocation' }).then(function (res) {
-              cb(res.state); // 'granted' | 'prompt' | 'denied'
-            }).catch(function () {
-              cb(alreadyGranted ? 'granted' : 'prompt');
-            });
-          } else {
-            cb(alreadyGranted ? 'granted' : 'prompt');
-          }
+        if (alreadyGranted || alreadyPromptedOnce) {
+          modal.classList.remove('open');
+          if (onGranted) onGranted();
+          return;
         }
 
-        verifyViaPermissionsApi(function (permState) {
-          if (permState === 'granted') {
-            modal.classList.remove('open');
-            if (onGranted) onGranted();
-            return;
-          }
-          if (stEl) {
-            stEl.textContent = permState === 'denied'
-              ? '🚫 Location permission is currently blocked. Enable Location for Sakura in Phone Settings -> Apps -> Permissions, then tap Retry.'
-              : '⚠️ Mandatory for ' + (roleContext || 'all users') + ': Tap "Allow Location Now" to grant GPS permission.';
-          }
-          if (retryBtn) retryBtn.style.display = permState === 'denied' ? 'block' : 'none';
-          modal.classList.add('open');
-        });
+        try { localStorage.setItem(ONE_TIME_LOC_DONE_KEY, 'true'); } catch (e) {}
+
+        function triggerNativeSystemPromptOnce() {
+          acquireDeviceGpsOnce(
+            function (fix) {
+              modal.classList.remove('open');
+              if (document.getElementById('screen-login').classList.contains('active') && !state.loginPinCoords) {
+                var inst = mapInstances['login-map-box'];
+                if (inst && inst.setPin) inst.setPin(fix.lat, fix.lng, true);
+                else updateLoginPinBanner(fix.lat, fix.lng);
+              }
+              if (onGranted) onGranted();
+            },
+            function () {
+              dismissMandatoryLocationModal();
+              if (onGranted) onGranted();
+            },
+            { allowNetworkFallback: true }
+          );
+        }
+
+        if (navigator.permissions && navigator.permissions.query) {
+          navigator.permissions.query({ name: 'geolocation' }).then(function (res) {
+            if (res.state === 'granted') {
+              try { localStorage.setItem(LOC_PERM_GRANTED_KEY, 'true'); } catch (e) {}
+              modal.classList.remove('open');
+              if (onGranted) onGranted();
+            } else {
+              triggerNativeSystemPromptOnce();
+            }
+          }).catch(function () {
+            triggerNativeSystemPromptOnce();
+          });
+        } else {
+          triggerNativeSystemPromptOnce();
+        }
       }
 
       function publishRiderLiveCoords(lat, lng, extra) {
@@ -6383,12 +6421,43 @@
         openModal('modal-terms-view');
       });
 
+      var ARCHIVED_PROFILES_KEY = 'sakura_archived_profiles_v1';
+
       document.getElementById('customer-logout-btn').addEventListener('click', function () {
         state.activePhone = '';
         localStorage.removeItem(KEYS.ACTIVE_PHONE);
         renderLoginScreen();
         showScreen('screen-login');
-        showToast('Logged out. Switch or enter phone number.');
+        showToast('Account switched/logged out. Select another account or enter phone number.');
+      });
+
+      document.getElementById('customer-delete-account-btn').addEventListener('click', function () {
+        var cust = getCurrentCustomer();
+        if (!cust || !cust.phone) return;
+        var ph = String(cust.phone).replace(/\D/g, '');
+        var confirmed = window.confirm(
+          'Delete account for +91 ' + ph + '?\n\n' +
+          '• Account login profile will be removed from accounts list.\n' +
+          '• All your orders & data will stay safe and automatically transfer when you create a new account with +91 ' + ph + '.'
+        );
+        if (!confirmed) return;
+
+        var archived = readJSON(ARCHIVED_PROFILES_KEY, {});
+        archived[ph] = Object.assign({}, cust, {
+          deletedAt: new Date().toISOString(),
+          preservedOrdersCount: (state.orders || []).filter(function (o) { return o.customerPhone === ph; }).length
+        });
+        writeJSON(ARCHIVED_PROFILES_KEY, archived);
+
+        delete state.customers[ph];
+        writeJSON(KEYS.CUSTOMERS, state.customers);
+        fbRequest('DELETE', 'customers/' + encodeURIComponent(ph), null);
+
+        state.activePhone = '';
+        localStorage.removeItem(KEYS.ACTIVE_PHONE);
+        renderLoginScreen();
+        showScreen('screen-login');
+        showToast('Account deleted. Your orders & data are preserved for +' + ph + '.');
       });
 
       /* =========================================================
