@@ -649,33 +649,35 @@
 
     .sky-shooting-star {
       position: absolute;
-      top: 12px;
-      right: 16%;
-      width: 58px;
-      height: 2px;
+      top: 0;
+      left: 0;
+      width: 62px;
+      height: 2.2px;
       border-radius: 999px;
-      background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(224,242,254,0.85) 65%, #FFFFFF 100%);
-      box-shadow: 0 0 10px rgba(186, 230, 253, 0.95);
+      /* Right side = bright falling head, Left side = fading tail behind the head */
+      background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(186,230,253,0.38) 58%, rgba(224,242,254,0.92) 90%, #FFFFFF 100%);
+      box-shadow: 0 0 10px rgba(186, 230, 253, 0.92);
       opacity: 0;
-      transform: rotate(-28deg) translate3d(0, 0, 0);
-      animation: sakuraShootingStarLoop 5.5s linear infinite;
+      transform-origin: 100% 50%;
+      pointer-events: none;
     }
 
-    @keyframes sakuraShootingStarLoop {
-      0%, 76% {
+    @keyframes sakuraMeteorFlight {
+      0% {
         opacity: 0;
-        transform: rotate(-28deg) translate3d(0, 0, 0);
+        transform: translate3d(var(--sx, 220px), var(--sy, 6px), 0) rotate(var(--ang, 152deg)) scaleX(0.45);
       }
-      80% {
+      14% {
         opacity: 1;
+        transform: translate3d(calc(var(--sx, 220px) + var(--dx, -90px) * 0.14), calc(var(--sy, 6px) + var(--dy, 36px) * 0.14), 0) rotate(var(--ang, 152deg)) scaleX(1);
       }
-      94% {
-        opacity: 0;
-        transform: rotate(-28deg) translate3d(-145px, 68px, 0);
+      78% {
+        opacity: 0.95;
+        transform: translate3d(calc(var(--sx, 220px) + var(--dx, -90px) * 0.78), calc(var(--sy, 6px) + var(--dy, 36px) * 0.78), 0) rotate(var(--ang, 152deg)) scaleX(1);
       }
       100% {
         opacity: 0;
-        transform: rotate(-28deg) translate3d(-145px, 68px, 0);
+        transform: translate3d(calc(var(--sx, 220px) + var(--dx, -90px)), calc(var(--sy, 6px) + var(--dy, 36px)), 0) rotate(var(--ang, 152deg)) scaleX(0.35);
       }
     }
 
@@ -712,15 +714,154 @@
       pointer-events: none;
     }
 
+    /* Cold, dry, still air (e.g., calm winter / crisp dry cold):
+       Low kinetic wind energy -> no fast horizontal streaks; instead subtle buoyant cold-air thermal
+       convection & crisp crystalline ice-dust motes settling/drifting gently in dry stillness. */
+    .sky-cold-air-layer {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      pointer-events: none;
+      overflow: hidden;
+      transition: opacity 0.4s ease;
+    }
+
+    .app-topbar.wx-cold-dry .sky-cold-air-layer {
+      opacity: 1;
+      background:
+        radial-gradient(ellipse 52% 85% at 76% 52%, rgba(186, 230, 253, 0.14), transparent 72%),
+        linear-gradient(180deg, rgba(224, 242, 254, 0.04) 0%, rgba(125, 211, 252, 0.11) 100%);
+    }
+
+    .cold-still-mote {
+      position: absolute;
+      border-radius: 50%;
+      background: rgba(224, 242, 254, 0.85);
+      box-shadow: 0 0 5px rgba(186, 230, 253, 0.65);
+      opacity: 0;
+      animation: sakuraColdStillFloat var(--cm-dur, 6.2s) ease-in-out var(--cm-delay, 0s) infinite;
+    }
+
+    @keyframes sakuraColdStillFloat {
+      0% {
+        opacity: 0;
+        transform: translate3d(0px, 4px, 0) scale(0.75);
+      }
+      25% {
+        opacity: 0.72;
+        transform: translate3d(var(--cm-dx, 2px), -2px, 0) scale(1);
+      }
+      75% {
+        opacity: 0.65;
+        transform: translate3d(calc(var(--cm-dx, 2px) * -0.5), 2px, 0) scale(0.95);
+      }
+      100% {
+        opacity: 0;
+        transform: translate3d(0px, 6px, 0) scale(0.7);
+      }
+    }
+
+    /* Dense/moderate fog or mist: slow stratified ground-level haze bands */
+    .app-topbar.wx-fog .sky-precip-band {
+      opacity: 1;
+      background:
+        repeating-linear-gradient(
+          0deg,
+          rgba(226, 232, 240, 0.08) 0px,
+          rgba(226, 232, 240, 0.16) 7px,
+          rgba(148, 163, 184, 0.05) 14px,
+          transparent 22px
+        );
+      animation: sakuraFogStratifiedDrift 9s ease-in-out infinite alternate;
+    }
+
+    @keyframes sakuraFogStratifiedDrift {
+      0% { transform: translate3d(-8px, 0px, 0); }
+      100% { transform: translate3d(10px, 1px, 0); }
+    }
+
+    .sky-glass-drops {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      pointer-events: none;
+      overflow: hidden;
+      transition: opacity 0.35s ease;
+    }
+
+    .app-topbar.wx-rain .sky-glass-drops,
+    .app-topbar.wx-hailstorm .sky-glass-drops {
+      opacity: 1;
+      backdrop-filter: blur(0.45px);
+      -webkit-backdrop-filter: blur(0.45px);
+    }
+
+    .glass-drop-bead {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: var(--d-sz, 7px);
+      height: calc(var(--d-sz, 7px) * 1.25);
+      border-radius: 50% 50% 52% 52% / 42% 42% 58% 58%;
+      background:
+        radial-gradient(circle at 30% 26%, rgba(255, 255, 255, 0.92) 0%, rgba(224, 242, 254, 0.45) 45%, rgba(125, 211, 252, 0.16) 78%, rgba(255, 255, 255, 0.65) 100%);
+      box-shadow:
+        inset 0 1px 1.5px rgba(255, 255, 255, 0.85),
+        0 1.5px 3px rgba(2, 6, 23, 0.45);
+      opacity: 0;
+      transform: translate3d(var(--d-x, 120px), var(--d-y, 12px), 0) scale(0.8);
+      animation: sakuraGlassBeadCycle var(--d-dur, 4.8s) ease-in var(--d-delay, 0s) infinite;
+    }
+
+    .glass-drop-bead::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      bottom: 92%;
+      transform: translateX(-50%);
+      width: calc(var(--d-sz, 7px) * 0.34);
+      height: var(--d-trail, 0px);
+      border-radius: 999px;
+      background: linear-gradient(to bottom, rgba(224, 242, 254, 0), rgba(224, 242, 254, 0.42));
+      transition: height 0.25s ease;
+    }
+
+    .glass-drop-bead.is-sliding::after {
+      --d-trail: 24px;
+    }
+
+    @keyframes sakuraGlassBeadCycle {
+      0% {
+        opacity: 0;
+        transform: translate3d(var(--d-x, 120px), var(--d-y, 10px), 0) scale(0.55);
+      }
+      12% {
+        opacity: 0.92;
+        transform: translate3d(var(--d-x, 120px), var(--d-y, 10px), 0) scale(1);
+      }
+      55% {
+        opacity: 0.9;
+        transform: translate3d(var(--d-x, 120px), calc(var(--d-y, 10px) + var(--d-cling, 4px)), 0) scale(1.03);
+      }
+      88% {
+        opacity: 0.75;
+        transform: translate3d(calc(var(--d-x, 120px) + var(--d-drift, 2px)), calc(var(--d-y, 10px) + var(--d-cling, 4px) + var(--d-slide, 22px)), 0) scale(0.96);
+      }
+      100% {
+        opacity: 0;
+        transform: translate3d(calc(var(--d-x, 120px) + var(--d-drift, 2px)), calc(var(--d-y, 10px) + var(--d-cling, 4px) + var(--d-slide, 28px)), 0) scale(0.75);
+      }
+    }
+
     .app-topbar.wx-rain .sky-precip-band,
     .app-topbar.wx-hailstorm .sky-precip-band {
       opacity: 1;
       background-image: repeating-linear-gradient(
         104deg,
-        rgba(125, 211, 252, 0.30) 0px,
-        rgba(125, 211, 252, 0.30) 1.5px,
+        rgba(125, 211, 252, 0.28) 0px,
+        rgba(125, 211, 252, 0.28) 1.5px,
         transparent 1.5px,
-        transparent 13px
+        transparent 14px
       );
       animation: sakuraRainStream 0.9s linear infinite;
     }
@@ -1939,7 +2080,7 @@
             <div id="topbar-wx-art-box" class="topbar-wx-art-box" aria-hidden="true"></div>
           </div>
         </div>
-        <div id="topbar-weather-fx" class="topbar-fx-layer" aria-hidden="true"><div id="sky-stars-container" style="position:absolute;inset:0;"></div><div id="sky-shooting-star" class="sky-shooting-star"></div><div class="sky-cloud-band"></div><div class="sky-precip-band"></div></div>
+        <div id="topbar-weather-fx" class="topbar-fx-layer" aria-hidden="true"><div id="sky-stars-container" style="position:absolute;inset:0;"></div><div id="sky-shooters-container" style="position:absolute;inset:0;"></div><div class="sky-cloud-band"></div><div class="sky-precip-band"></div><div id="sky-cold-air-layer" class="sky-cold-air-layer"></div><div id="sky-glass-drops" class="sky-glass-drops"></div></div>
       </header>
 
       <main class="customer-content">
@@ -3879,7 +4020,7 @@
 
       var ALL_WX_CLASSES = [
         'wx-sunny', 'wx-cloudy', 'wx-fog', 'wx-rain',
-        'wx-snow', 'wx-hail', 'wx-hailstorm', 'wx-wind', 'wx-windstorm',
+        'wx-snow', 'wx-hail', 'wx-hailstorm', 'wx-wind', 'wx-windstorm', 'wx-cold-dry',
         'sky-night', 'sky-day'
       ];
 
@@ -3896,26 +4037,27 @@
          - Half moon or more: capped as a half moon with a clean side cut (no full/gibbous circle) */
       function getLunarPhaseInfo(dateObj) {
         var d = dateObj || new Date();
-        var refUtc = Date.UTC(2000, 0, 6, 18, 14, 0);
+        // Accurate reference New Moon: Dec 9, 2026 00:52 UTC (~06:22 IST)
+        var refUtc = Date.UTC(2026, 11, 9, 0, 52, 0);
         var nowUtc = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds());
         var synodicMonth = 29.530588853;
         var daysSince = (nowUtc - refUtc) / 86400000;
-        var cyclePos = daysSince % synodicMonth;
-        if (cyclePos < 0) cyclePos += synodicMonth;
-        var phaseFrac = cyclePos / synodicMonth; // 0..1
+        var phaseFrac = ((daysSince % synodicMonth) + synodicMonth) % synodicMonth / synodicMonth; // 0 = New Moon, 0.5 = Full Moon
         var illum = 0.5 * (1 - Math.cos(2 * Math.PI * phaseFrac)); // 0..1
         var isWaxing = phaseFrac < 0.5;
-        var showRatio = Math.min(0.5, Math.max(0.05, illum));
+        // If illumination is below half, display actual visible sliver/crescent (at least ~4% crescent for clear visual);
+        // if half or above, cap at half moon with a clean side cut.
         var isCappedHalf = illum >= 0.5;
+        var visibleFrac = isCappedHalf ? 0.5 : Math.max(0.06, illum);
         return {
           illum: illum,
-          showRatio: showRatio,
+          visibleFrac: visibleFrac,
           isCappedHalf: isCappedHalf,
           isWaxing: isWaxing
         };
       }
 
-      /* Renders side-cut half/crescent moon SVG without full moon or astrology clutter */
+      /* Renders visible crescent or side-cut half moon without full circle or covered-disc look */
       function buildMoonPhaseSvg(lunar) {
         var info = lunar || getLunarPhaseInfo(new Date());
         var cx = 23, cy = 23, r = 12.5;
@@ -3924,16 +4066,15 @@
         var pathD = '';
 
         if (info.isCappedHalf) {
-          // Clean half moon cut on the right or left side
           if (info.isWaxing) {
             pathD = 'M ' + cx + ' ' + topY + ' A ' + r + ' ' + r + ' 0 0 1 ' + cx + ' ' + botY + ' Z';
           } else {
             pathD = 'M ' + cx + ' ' + topY + ' A ' + r + ' ' + r + ' 0 0 0 ' + cx + ' ' + botY + ' Z';
           }
         } else {
-          // Less than half moon: show only the visible fraction
-          var ratio = Math.max(0.06, Math.min(0.49, info.showRatio));
-          var rx = Math.max(2.2, (1 - ratio * 2) * r);
+          // Crescent: outer arc + inner arc offset in X so a thin bright crescent sliver is clearly visible
+          var frac = Math.max(0.06, Math.min(0.49, info.visibleFrac));
+          var rx = Math.max(3.5, (1 - frac * 1.6) * r);
           if (info.isWaxing) {
             pathD =
               'M ' + cx + ' ' + topY +
@@ -3951,7 +4092,7 @@
           '<svg class="topbar-wx-svg" viewBox="0 0 46 46" xmlns="http://www.w3.org/2000/svg">' +
             '<defs>' +
               '<radialGradient id="sakuraMoonSoftGlow" cx="50%" cy="50%" r="55%">' +
-                '<stop offset="0%" stop-color="#E0F2FE" stop-opacity="0.32" />' +
+                '<stop offset="0%" stop-color="#E0F2FE" stop-opacity="0.34" />' +
                 '<stop offset="100%" stop-color="#38BDF8" stop-opacity="0" />' +
               '</radialGradient>' +
             '</defs>' +
@@ -3961,7 +4102,7 @@
         );
       }
 
-      /* Animated mini weather visuals (sun, moving clouds, rain/snow/wind GIF-like motion) */
+      /* Physics-aware animated weather visuals for every sky & air condition */
       function buildDayWeatherSvg(wxKey) {
         var rays = '';
         for (var deg = 0; deg < 360; deg += 30) {
@@ -3971,6 +4112,16 @@
           '<circle cx="23" cy="23" r="19" fill="url(#sakuraSunSoftGlow)" />' +
           '<g class="wx-anim-sun-rays">' + rays + '</g>' +
           '<circle cx="23" cy="23" r="10" fill="url(#sakuraSunGrad)" />';
+
+        // Crisp cold winter/dry sun: pale icy-gold disc + still frost crystals around it (no gale wind)
+        var coldDrySvg =
+          '<circle cx="23" cy="23" r="19" fill="url(#sakuraFrostGlow)" />' +
+          '<g class="wx-anim-sun-rays" opacity="0.72">' + rays + '</g>' +
+          '<circle cx="23" cy="23" r="9.5" fill="#BAE6FD" stroke="#E0F2FE" stroke-width="1.4" />' +
+          '<g fill="none" stroke="#E0F2FE" stroke-width="1.3" stroke-linecap="round">' +
+            '<path d="M9 11 L13 15 M13 11 L9 15" />' +
+            '<path d="M33 31 L37 35 M37 31 L33 35" />' +
+          '</g>';
 
         var cloudSvg =
           '<g class="wx-anim-cloud">' +
@@ -3991,6 +4142,13 @@
             '<circle cx="30" cy="37" r="1.7" />' +
           '</g>';
 
+        var hailOverlay =
+          '<g class="wx-anim-rain" fill="#E0F2FE" stroke="#0284C7" stroke-width="0.8">' +
+            '<polygon points="16,35 18.5,38 16,41 13.5,38" />' +
+            '<polygon points="24,36 26.5,39 24,42 21.5,39" />' +
+            '<polygon points="31,35 33.5,38 31,41 28.5,38" />' +
+          '</g>';
+
         var windOverlay =
           '<g class="wx-anim-cloud" fill="none" stroke="#E0F2FE" stroke-width="1.7" stroke-linecap="round">' +
             '<path d="M9 13 H33 A3.2 3.2 0 1 0 30.8 9.8" />' +
@@ -3998,10 +4156,14 @@
           '</g>';
 
         var inner = sunCore;
-        if (wxKey === 'cloudy' || wxKey === 'fog') {
+        if (wxKey === 'cold-dry') {
+          inner = coldDrySvg;
+        } else if (wxKey === 'cloudy' || wxKey === 'fog') {
           inner = '<circle cx="30" cy="14" r="6.5" fill="#FACC15" opacity="0.88" />' + cloudSvg;
-        } else if (wxKey === 'rain' || wxKey === 'hail' || wxKey === 'hailstorm') {
+        } else if (wxKey === 'rain') {
           inner = cloudSvg + rainOverlay;
+        } else if (wxKey === 'hail' || wxKey === 'hailstorm') {
+          inner = cloudSvg + hailOverlay;
         } else if (wxKey === 'snow') {
           inner = cloudSvg + snowOverlay;
         } else if (wxKey === 'wind' || wxKey === 'windstorm') {
@@ -4015,6 +4177,10 @@
                 '<stop offset="0%" stop-color="#FDE047" stop-opacity="0.38" />' +
                 '<stop offset="100%" stop-color="#F59E0B" stop-opacity="0" />' +
               '</radialGradient>' +
+              '<radialGradient id="sakuraFrostGlow" cx="50%" cy="50%" r="55%">' +
+                '<stop offset="0%" stop-color="#BAE6FD" stop-opacity="0.35" />' +
+                '<stop offset="100%" stop-color="#38BDF8" stop-opacity="0" />' +
+              '</radialGradient>' +
               '<linearGradient id="sakuraSunGrad" x1="0%" y1="0%" x2="100%" y2="100%">' +
                 '<stop offset="0%" stop-color="#FEF08A" />' +
                 '<stop offset="55%" stop-color="#FACC15" />' +
@@ -4026,28 +4192,130 @@
         );
       }
 
-      /* Populate twinkling stars in the topbar sky */
+      var shooterScheduleTimer = null;
+
+      function stopRandomShootingStars() {
+        if (shooterScheduleTimer) {
+          clearTimeout(shooterScheduleTimer);
+          shooterScheduleTimer = null;
+        }
+        var sc = document.getElementById('sky-shooters-container');
+        if (sc) sc.innerHTML = '';
+      }
+
+      /* Launch one physically consistent shooting star (bright head in front, tail trailing behind) */
+      function spawnSingleShootingStar() {
+        var sc = document.getElementById('sky-shooters-container');
+        var header = document.querySelector('#screen-customer .app-topbar');
+        if (!sc || !header) return;
+        var w = header.clientWidth || 360;
+        var h = header.clientHeight || 76;
+
+        // Start in upper-right/upper-mid sky and fall diagonally downward-left
+        var sx = Math.round(w * (0.48 + Math.random() * 0.44));
+        var sy = Math.round(4 + Math.random() * Math.max(8, h * 0.28));
+        var dx = -Math.round(70 + Math.random() * 68); // moves left
+        var dy = Math.round(28 + Math.random() * Math.max(12, h * 0.36)); // falls down
+        // Angle of vector (dx, dy) in screen coords: atan2(dy, dx)
+        var angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+        var durMs = Math.round(620 + Math.random() * 340);
+
+        var el = document.createElement('div');
+        el.className = 'sky-shooting-star';
+        el.style.setProperty('--sx', sx + 'px');
+        el.style.setProperty('--sy', sy + 'px');
+        el.style.setProperty('--dx', dx + 'px');
+        el.style.setProperty('--dy', dy + 'px');
+        el.style.setProperty('--ang', angleDeg.toFixed(1) + 'deg');
+        el.style.animation = 'sakuraMeteorFlight ' + durMs + 'ms cubic-bezier(0.2, 0.72, 0.35, 1) forwards';
+        sc.appendChild(el);
+
+        setTimeout(function () {
+          if (el && el.parentNode) el.parentNode.removeChild(el);
+        }, durMs + 80);
+      }
+
+      /* Random intervals & random burst count (1 to 3 max), staggered so they don't all pop identically */
+      function scheduleNextShootingWave() {
+        if (shooterScheduleTimer) clearTimeout(shooterScheduleTimer);
+        var delayMs = Math.round(1300 + Math.random() * 4400); // ~1.3s to 5.7s random gap
+        shooterScheduleTimer = setTimeout(function () {
+          var header = document.querySelector('#screen-customer .app-topbar');
+          if (header && header.classList.contains('sky-night')) {
+            var count = Math.floor(Math.random() * 3) + 1; // 1, 2, or 3 stars max
+            for (var i = 0; i < count; i++) {
+              var staggerMs = i === 0 ? 0 : Math.round(260 + Math.random() * 680) * i;
+              (function (wait) {
+                setTimeout(spawnSingleShootingStar, wait);
+              })(staggerMs);
+            }
+          }
+          scheduleNextShootingWave();
+        }, delayMs);
+      }
+
+      /* Populate twinkling stars + random shooting star waves at night */
       function renderNightStars(showStars) {
         var box = document.getElementById('sky-stars-container');
-        var shooter = document.getElementById('sky-shooting-star');
         if (!box) return;
         if (!showStars) {
           box.innerHTML = '';
-          if (shooter) shooter.style.display = 'none';
+          stopRandomShootingStars();
           return;
         }
-        if (shooter) shooter.style.display = 'block';
-        if (box.childElementCount > 0) return;
+        if (box.childElementCount === 0) {
+          var coords = [
+            [14, 18, 2.0, '2.2s', '0.1s'], [28, 52, 1.5, '3.1s', '0.6s'], [44, 24, 2.2, '2.5s', '1.1s'],
+            [56, 60, 1.6, '3.4s', '0.3s'], [68, 18, 2.0, '2.7s', '0.9s'], [76, 48, 1.7, '3.0s', '1.4s'],
+            [84, 22, 2.2, '2.4s', '0.2s'], [91, 64, 1.8, '3.2s', '0.8s'], [95, 30, 1.5, '2.9s', '1.2s'],
+            [38, 68, 1.4, '3.5s', '0.5s'], [62, 34, 1.5, '2.6s', '1.0s'], [72, 72, 1.4, '3.3s', '0.4s']
+          ];
+          box.innerHTML = coords.map(function (pt) {
+            return (
+              '<span class="sky-star-dot" style="left:' + pt[0] + '%;top:' + pt[1] + '%;width:' + pt[2] + 'px;height:' + pt[2] + 'px;--tw-dur:' + pt[3] + ';--tw-delay:' + pt[4] + ';"></span>'
+            );
+          }).join('');
+        }
+        if (!shooterScheduleTimer) {
+          scheduleNextShootingWave();
+        }
+      }
 
-        var coords = [
-          [14, 18, 2.0, '2.2s', '0.1s'], [28, 52, 1.5, '3.1s', '0.6s'], [44, 24, 2.2, '2.5s', '1.1s'],
-          [56, 60, 1.6, '3.4s', '0.3s'], [68, 18, 2.0, '2.7s', '0.9s'], [76, 48, 1.7, '3.0s', '1.4s'],
-          [84, 22, 2.2, '2.4s', '0.2s'], [91, 64, 1.8, '3.2s', '0.8s'], [95, 30, 1.5, '2.9s', '1.2s'],
-          [38, 68, 1.4, '3.5s', '0.5s'], [62, 34, 1.5, '2.6s', '1.0s'], [72, 72, 1.4, '3.3s', '0.4s']
+      /* Cafe glass window raindrops: droplets cling on glass, some slide down leaving thin wet trails */
+      function renderCafeGlassDrops(isRainy) {
+        var wrap = document.getElementById('sky-glass-drops');
+        if (!wrap) return;
+        if (!isRainy) {
+          wrap.innerHTML = '';
+          return;
+        }
+        if (wrap.childElementCount > 0) return;
+
+        var beads = [
+          [18, 10, 7, '3px', '18px', '4.6s', '0.2s', true],
+          [34, 26, 5, '2px', '0px',  '5.4s', '1.1s', false],
+          [52, 14, 8, '4px', '24px', '4.2s', '0.7s', true],
+          [66, 34, 6, '2px', '0px',  '6.0s', '1.9s', false],
+          [78, 12, 9, '5px', '28px', '4.5s', '0.4s', true],
+          [88, 28, 5, '2px', '0px',  '5.1s', '2.4s', false],
+          [94, 16, 7, '3px', '20px', '4.9s', '1.5s', true],
+          [42, 42, 6, '2px', '14px', '5.7s', '2.8s', true],
+          [72, 46, 5, '2px', '0px',  '4.8s', '0.9s', false],
+          [84, 52, 7, '3px', '18px', '5.3s', '1.7s', true]
         ];
-        box.innerHTML = coords.map(function (pt) {
+        wrap.innerHTML = beads.map(function (b) {
+          var cls = 'glass-drop-bead' + (b[7] ? ' is-sliding' : '');
           return (
-            '<span class="sky-star-dot" style="left:' + pt[0] + '%;top:' + pt[1] + '%;width:' + pt[2] + 'px;height:' + pt[2] + 'px;--tw-dur:' + pt[3] + ';--tw-delay:' + pt[4] + ';"></span>'
+            '<span class="' + cls + '" style="' +
+              '--d-x:' + b[0] + '%;' +
+              '--d-y:' + b[1] + 'px;' +
+              '--d-sz:' + b[2] + 'px;' +
+              '--d-cling:' + b[3] + ';' +
+              '--d-slide:' + b[4] + ';' +
+              '--d-dur:' + b[5] + ';' +
+              '--d-delay:' + b[6] + ';' +
+              '--d-drift:' + (b[7] ? '2px' : '0px') + ';' +
+            '"></span>'
           );
         }).join('');
       }
@@ -4059,10 +4327,35 @@
         return hr >= 6 && hr < 18;
       }
 
-      function classifyWeatherForecast(code, windKmh, isDay) {
+      function renderColdDryStillAir(isColdDry) {
+        var box = document.getElementById('sky-cold-air-layer');
+        if (!box) return;
+        if (!isColdDry) {
+          box.innerHTML = '';
+          return;
+        }
+        if (box.childElementCount > 0) return;
+        var motes = [
+          [16, 16, 2.2, '6.4s', '0.2s', '1.5px'],
+          [32, 44, 1.8, '7.2s', '1.1s', '-1.5px'],
+          [48, 22, 2.0, '5.8s', '2.0s', '1px'],
+          [62, 54, 1.7, '6.9s', '0.8s', '-1px'],
+          [74, 18, 2.2, '6.1s', '1.7s', '2px'],
+          [85, 42, 1.9, '7.5s', '0.5s', '-1.5px'],
+          [92, 26, 2.0, '6.6s', '2.4s', '1px']
+        ];
+        box.innerHTML = motes.map(function (m) {
+          return (
+            '<span class="cold-still-mote" style="left:' + m[0] + '%;top:' + m[1] + 'px;width:' + m[2] + 'px;height:' + m[2] + 'px;--cm-dur:' + m[3] + ';--cm-delay:' + m[4] + ';--cm-dx:' + m[5] + ';"></span>'
+          );
+        }).join('');
+      }
+
+      function classifyWeatherForecast(code, windKmh, isDay, tempC) {
         var c = Number(code);
         var w = Number(windKmh || 0);
         var day = !!isDay;
+        var t = (tempC != null && !isNaN(Number(tempC))) ? Number(tempC) : null;
 
         if (c === 96 || c === 99) {
           return { key: 'hailstorm', label: 'Hailstorm', scene: 'linear-gradient(125deg, #0B1020 0%, #172554 55%, #1E3A8A 100%)' };
@@ -4084,6 +4377,16 @@
         }
         if (c === 45 || c === 48) {
           return { key: 'fog', label: 'Foggy', scene: 'linear-gradient(125deg, #0F172A 0%, #1E293B 58%, #334155 100%)' };
+        }
+        // Calm, dry, cold air: clear sky + low temperature (<= 16°C) + calm/light air (< 14 km/h)
+        if ((c === 0 || c === 1) && t != null && t <= 16 && w < 14) {
+          return {
+            key: 'cold-dry',
+            label: day ? 'Cold & Dry' : 'Still Cold Night',
+            scene: day
+              ? 'linear-gradient(125deg, #0B172A 0%, #16325B 56%, #1E40AF 100%)'
+              : 'linear-gradient(125deg, #060B17 0%, #0F2342 56%, #1A365D 100%)'
+          };
         }
         if (c === 0 || c === 1) {
           if (day) {
@@ -4114,12 +4417,16 @@
 
         if (header) {
           for (var i = 0; i < ALL_WX_CLASSES.length; i++) header.classList.remove(ALL_WX_CLASSES[i]);
+          header.classList.remove('wx-cold-dry');
           header.style.removeProperty('--weather-scene');
         }
 
         var wxCode = (data && data.code != null) ? Number(data.code) : 0;
         var clearNight = !isDay && (wxCode === 0 || wxCode === 1);
         renderNightStars(clearNight);
+        var currentWxKey = (data && data.temp != null) ? classifyWeatherForecast(data.code, data.wind, isDay, data.temp).key : 'none';
+        renderColdDryStillAir(currentWxKey === 'cold-dry');
+        renderCafeGlassDrops(currentWxKey === 'rain' || currentWxKey === 'hailstorm');
 
         if (!data || data.temp == null) {
           mainEl.textContent = '--°';
@@ -4129,7 +4436,7 @@
           return;
         }
 
-        var wx = classifyWeatherForecast(data.code, data.wind, isDay);
+        var wx = classifyWeatherForecast(data.code, data.wind, isDay, data.temp);
         var tempRound = Math.round(Number(data.temp));
         mainEl.textContent = tempRound + '° ' + wx.label;
         metaEl.textContent = season.label;
