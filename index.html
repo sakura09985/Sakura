@@ -1833,7 +1833,7 @@
               </div>
 
               <button type="button" id="instant-pickup-btn" class="btn btn-royal btn-block" style="font-weight:800;font-size:14.5px;">
-                📲 Book Instant Pickup on WhatsApp
+                ⚡ Book Instant Pickup
               </button>
             </div>
 
@@ -1906,7 +1906,7 @@
               </div>
 
               <button type="button" id="submit-whatsapp-order-btn" class="btn btn-whatsapp btn-block" style="font-size:15px;padding:15px;">
-                📲 Send Order on WhatsApp (Free)
+                ✓ Place Pickup Order
               </button>
             </div>
           </div>
@@ -2950,20 +2950,19 @@
           writeJSON(KEYS.ORDERS, state.orders);
           rerenderActiveViews();
           var firstOrd = pendingOrders[0];
-          var waUrl = buildWhatsAppOrderUrl(firstOrd);
           var placedTxt = firstOrd.createdAt
             ? new Date(firstOrd.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
             : '';
           var reachedTxt = new Date(firstOrd.receivedAt || reachedIso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
           var sumEl = document.getElementById('order-sent-summary');
           var linkEl = document.getElementById('order-sent-wa-link');
-          if (sumEl && linkEl) {
+          if (sumEl) {
             sumEl.innerHTML =
               'Order <strong>' + esc(firstOrd.orderId) + '</strong> was placed <strong>Offline</strong> at <strong>' + esc(placedTxt) +
-              '</strong> and reached you at <strong>' + esc(reachedTxt) + '</strong>.';
-            linkEl.href = waUrl;
-            openModal('modal-order-sent');
+              '</strong> and synced to app database at <strong>' + esc(reachedTxt) + '</strong>.';
           }
+          if (linkEl) linkEl.style.display = 'none';
+          openModal('modal-order-sent');
           showToast('Online now! Offline order ' + firstOrd.orderId + ' synced & message ready.');
         }
       }
@@ -3809,7 +3808,7 @@
           instLine.textContent = '🚚 ' + delInfo.label;
           if (instBtn) {
             instBtn.disabled = false;
-            instBtn.textContent = '📲 Book Instant Pickup on WhatsApp';
+            instBtn.textContent = '⚡ Book Instant Pickup';
           }
         }
         document.getElementById('home-express-pct').textContent = state.settings.expressSurchargePct;
@@ -4131,7 +4130,7 @@
           cartDistEl.textContent = delInfo.label;
           if (cartSubmitBtn) {
             cartSubmitBtn.disabled = false;
-            cartSubmitBtn.textContent = '📲 Send Order on WhatsApp (Free)';
+            cartSubmitBtn.textContent = '✓ Place Pickup Order';
           }
         }
 
@@ -4349,13 +4348,16 @@
           renderCart();
         }
 
-        var waUrl = buildWhatsAppOrderUrl(orderObj);
-        document.getElementById('order-sent-summary').textContent =
-          'Order ' + orderId + ' (' + orderObj.deliveryType + ', Delivery: ' + (delInfo.fee === 0 ? 'Free' : '₹' + delInfo.fee) + ') logged.';
-        document.getElementById('order-sent-wa-link').href = waUrl;
+        var sumEl = document.getElementById('order-sent-summary');
+        var waBtnEl = document.getElementById('order-sent-wa-link');
+        if (sumEl) {
+          sumEl.textContent =
+            'Order ' + orderId + ' (' + orderObj.deliveryType + ', Delivery: ' + (delInfo.fee === 0 ? 'Free' : '₹' + delInfo.fee) + ') saved directly in app database.';
+        }
+        if (waBtnEl) {
+          waBtnEl.style.display = 'none';
+        }
         openModal('modal-order-sent');
-
-        try { window.open(waUrl, '_blank', 'noopener'); } catch (e) {}
       }
 
       function cancelOrderById(orderId, actorLabel) {
@@ -4489,7 +4491,7 @@
               approvedPhotosHtml +
               '<div style="display:flex;flex-direction:column;gap:6px;margin-top:10px;">' +
                 cancelBtnHtml +
-                '<a href="' + esc(waHref) + '" target="_blank" rel="noopener" class="btn btn-subtle btn-sm btn-block">📲 Re-send Order on WhatsApp</a>' +
+                
               '</div>' +
             '</div>'
           );
