@@ -3045,7 +3045,6 @@
         cloudConnected: false
       };
 
-      for (var _oi = 0; _oi < state.orders.length; _oi++) sanitizeOrderPendingPhotos(state.orders[_oi]);
       if (!readJSON(KEYS.CATALOG, null)) {
         writeJSON(KEYS.CATALOG, state.catalog);
       }
@@ -5759,7 +5758,6 @@
       function markPhotoIdResolved(photoId) {
         if (!photoId) return;
         resolvedPhotoIdsMap[photoId] = Date.now();
-        // Keep map bounded to latest 500 IDs
         var keys = Object.keys(resolvedPhotoIdsMap);
         if (keys.length > 500) {
           keys.sort(function (a, b) { return (resolvedPhotoIdsMap[a] || 0) - (resolvedPhotoIdsMap[b] || 0); });
@@ -5869,6 +5867,7 @@
         pushOrderToCloud(ord);
         sendDirectFirebase('PUT', 'orders/' + encodeURIComponent(ord.orderId), ord);
         return true;
+      }
       }
 
       function buildStaffPhotoUploaderHtml(ord, roleLabel) {
@@ -7509,7 +7508,6 @@
             '<button type="button" id="staff-logout-btn" class="btn btn-danger btn-block">🚪 Logout Role</button>' +
           '</div>';
       }
-
       function closeStaffAccountView() {
         staffAccountOpen = false;
         var portalBody = document.getElementById('staff-portal-body');
@@ -7583,7 +7581,6 @@
           var niceLabel = roleLabels[targetRole] || targetRole;
           if (!confirm('Sirf ' + niceLabel + ' ki saari history aur notifications delete karni hain? (Customers ka data safe rahega)')) return;
 
-          // 1. Delete notifications belonging specifically to the chosen role
           var remainingNotifs = [];
           for (var nIdx = 0; nIdx < state.notifications.length; nIdx++) {
             var nt = state.notifications[nIdx];
@@ -7597,7 +7594,6 @@
           state.notifications = remainingNotifs;
           writeJSON(NOTIF_LOG_KEY, state.notifications);
 
-          // 2. Clean role-specific operational history on orders without touching customer records
           if (targetRole === 'rider') {
             state.riderLive = {
               active: false,
@@ -7657,6 +7653,14 @@
           writeJSON(KEYS.ORDERS, state.orders);
           openStaffAccountView();
           showToast(niceLabel + ' history deleted! Customers data safe.');
+          return;
+        }
+            return o && !o.staffArchived;
+          });
+          writeJSON(KEYS.ORDERS, state.orders);
+
+          openStaffAccountView();
+          showToast('All Admin, Rider & Staff history erased! Customers data safe.');
           return;
         }
         if (e.target.closest('#staff-logout-btn')) {
