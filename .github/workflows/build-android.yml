@@ -39,25 +39,20 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Add Location Permissions to AndroidManifest.xml
+      - name: Add Location and Notification Permissions
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if [ -f "$MANIFEST" ]; then
-            python3 - << 'PY'
-from pathlib import Path
-p = Path("android/app/src/main/AndroidManifest.xml")
-txt = p.read_text(encoding="utf-8")
-perms = [
-    '    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />',
-    '    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />'
-]
-for line in perms:
-    perm_name = line.split('"')[1]
-    if perm_name not in txt:
-        txt = txt.replace("<application", line + "\n\n    <application", 1)
-p.write_text(txt, encoding="utf-8")
-PY
-            grep -E "ACCESS_(FINE|COARSE)_LOCATION" "$MANIFEST"
+            for perm in \
+              "android.permission.ACCESS_FINE_LOCATION" \
+              "android.permission.ACCESS_COARSE_LOCATION" \
+              "android.permission.POST_NOTIFICATIONS"
+            do
+              if ! grep -q "$perm" "$MANIFEST"; then
+                sed -i "s|<application|<uses-permission android:name=\"$perm\" />\n    <application|" "$MANIFEST"
+              fi
+            done
+            grep -E "ACCESS_(FINE|COARSE)_LOCATION|POST_NOTIFICATIONS" "$MANIFEST" || true
           fi
 
       - name: Update Android Launcher Icons
