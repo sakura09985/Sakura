@@ -7039,7 +7039,8 @@
       document.getElementById('topbar-address-trigger').addEventListener('click', openAddressBookModal);
 
       document.getElementById('cart-switch-addr-btn').addEventListener('click', openAddressBookModal);
-      document.getElementById('open-add-address-btn').addEventListener('click', openAddressBookModal);
+      var openAddAddrBtnEl = document.getElementById('open-add-address-btn');
+      if (openAddAddrBtnEl) openAddAddrBtnEl.addEventListener('click', openAddressBookModal);
 
       document.getElementById('modal-gps-btn').addEventListener('click', function () {
         var st = document.getElementById('modal-pin-status');
@@ -7109,7 +7110,8 @@
         showToast('New address pinned & selected.');
       });
 
-      document.getElementById('account-addresses-list').addEventListener('click', function (e) {
+      var accAddrListEl = document.getElementById('account-addresses-list');
+      if (accAddrListEl) accAddrListEl.addEventListener('click', function (e) {
         var cust = getCurrentCustomer();
         if (!cust) return;
         var useBtn = e.target.closest('[data-set-active-addr]');
@@ -7135,7 +7137,8 @@
         }
       });
 
-      document.getElementById('copy-ref-btn').addEventListener('click', function () {
+      var copyRefBtnEl = document.getElementById('copy-ref-btn');
+      if (copyRefBtnEl) copyRefBtnEl.addEventListener('click', function () {
         var cust = getCurrentCustomer();
         if (!cust) return;
         var code = cust.referralCode || generateReferralCode(cust.phone);
@@ -7264,7 +7267,8 @@
         }
       });
 
-      document.getElementById('share-ref-wa-btn').addEventListener('click', function () {
+      var shareRefWaBtnEl = document.getElementById('share-ref-wa-btn');
+      if (shareRefWaBtnEl) shareRefWaBtnEl.addEventListener('click', function () {
         var cust = getCurrentCustomer();
         if (!cust) return;
         var code = cust.referralCode || generateReferralCode(cust.phone);
@@ -8222,6 +8226,82 @@
             }
           });
         }
+
+        // Direct & delegated handlers for all 5 Account bottom actions
+        function handleViewTermsAction() {
+          var tSrc = document.getElementById('terms-scroll-area');
+          var tDst = document.getElementById('modal-terms-clone');
+          if (tDst) {
+            tDst.innerHTML = tSrc ? tSrc.innerHTML : '<div style="padding:12px;">Terms &amp; Conditions of Sakura Dry Cleaners.</div>';
+          }
+          openModal('modal-terms-view');
+        }
+
+        function handleSwitchLogoutAction() {
+          state.activePhone = '';
+          try { localStorage.removeItem(KEYS.ACTIVE_PHONE); } catch (e) {}
+          renderLoginScreen();
+          showScreen('screen-login');
+          showToast('Switched / logged out. Select an account or enter details.');
+        }
+
+        function handleDeleteAccountAction() {
+          var cust = getCurrentCustomer();
+          var ph = (cust && cust.phone) ? String(cust.phone).replace(/\D/g, '') : String(state.activePhone || '').replace(/\D/g, '');
+          if (!ph) {
+            showToast('No active account found.');
+            return;
+          }
+          var ok = window.confirm(
+            'Delete account for +91 ' + ph + '?\n\n' +
+            '• Account login profile will be removed from saved profiles.\n' +
+            '• Your orders & history stay safe if you sign in again later.'
+          );
+          if (!ok) return;
+
+          var archived = readJSON(ARCHIVED_PROFILES_KEY, {});
+          archived[ph] = Object.assign({}, cust || { phone: ph }, {
+            deletedAt: new Date().toISOString()
+          });
+          writeJSON(ARCHIVED_PROFILES_KEY, archived);
+
+          delete state.customers[ph];
+          writeJSON(KEYS.CUSTOMERS, state.customers);
+          fbRequest('DELETE', 'customers/' + encodeURIComponent(ph), null);
+
+          state.activePhone = '';
+          try { localStorage.removeItem(KEYS.ACTIVE_PHONE); } catch (e) {}
+          renderLoginScreen();
+          showScreen('screen-login');
+          showToast('Account deleted.');
+        }
+
+        var vTermsBtn = document.getElementById('view-terms-modal-btn');
+        if (vTermsBtn) vTermsBtn.addEventListener('click', function (e) { e.preventDefault(); handleViewTermsAction(); });
+
+        var swBtn = document.getElementById('customer-logout-btn');
+        if (swBtn) swBtn.addEventListener('click', function (e) { e.preventDefault(); handleSwitchLogoutAction(); });
+
+        var delBtn = document.getElementById('customer-delete-account-btn');
+        if (delBtn) delBtn.addEventListener('click', function (e) { e.preventDefault(); handleDeleteAccountAction(); });
+
+        document.addEventListener('click', function (e) {
+          if (e.target.closest('#view-terms-modal-btn')) {
+            e.preventDefault();
+            handleViewTermsAction();
+            return;
+          }
+          if (e.target.closest('#customer-logout-btn')) {
+            e.preventDefault();
+            handleSwitchLogoutAction();
+            return;
+          }
+          if (e.target.closest('#customer-delete-account-btn')) {
+            e.preventDefault();
+            handleDeleteAccountAction();
+            return;
+          }
+        });
       })();
 
   </script>
