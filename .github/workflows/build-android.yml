@@ -30,11 +30,21 @@ jobs:
           cp -f icon-*.png screenshot-*.png www/ 2>/dev/null || true
 
       - name: Install dependencies
-        run: npm install
+        run: |
+          if [ -f "package.json" ]; then
+            npm install
+          else
+            npm init -y
+          fi
+          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
 
       - name: Add & Sync Capacitor Android
         run: |
-          if [ ! -d "android" ]; then
+          if [ ! -f "capacitor.config.json" ] && [ ! -f "capacitor.config.ts" ]; then
+            npx cap init "Sakura Dry Cleaners" "com.sakura.drycleaners" --web-dir=www
+          fi
+          if [ ! -d "android" ] || [ ! -f "android/gradlew" ]; then
+            rm -rf android
             npx cap add android
           fi
           npx cap sync android
@@ -77,6 +87,10 @@ jobs:
       - name: Build Debug APK & Release AAB
         working-directory: android
         run: |
+          if [ ! -f "gradlew" ]; then
+            echo "gradlew still missing after cap add android"
+            exit 1
+          fi
           chmod +x gradlew
           ./gradlew assembleDebug
           ./gradlew bundleRelease
@@ -92,4 +106,3 @@ jobs:
         with:
           name: sakura-playstore-aab
           path: android/app/build/outputs/bundle/release/app-release.aab
-
