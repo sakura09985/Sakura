@@ -39,7 +39,7 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Configure Location Permissions & Geolocation in Android
+      - name: Configure location permissions and geolocation
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if [ -f "$MANIFEST" ]; then
@@ -53,34 +53,30 @@ jobs:
             done
           fi
 
-          MAIN_ACTIVITY=$(find android/app/src/main -name "MainActivity.java" | head -n 1)
-          if [ -n "$MAIN_ACTIVITY" ] && ! grep -q "onGeolocationPermissionsShowPrompt" "$MAIN_ACTIVITY"; then
-            python3 - << 'PY'
+          python3 - << 'PY'
 from pathlib import Path
 import re
 
-p = Path("android/app/src/main")
-matches = list(p.rglob("MainActivity.java"))
-if matches:
-    f = matches[0]
+base = Path("android/app/src/main")
+java_files = list(base.rglob("MainActivity.java"))
+kt_files = list(base.rglob("MainActivity.kt"))
+
+for f in java_files:
     txt = f.read_text(encoding="utf-8")
-
-    imports_to_add = [
-        "import android.Manifest;",
-        "import android.content.pm.PackageManager;",
-        "import android.webkit.GeolocationPermissions;",
-        "import android.webkit.WebChromeClient;",
-        "import android.webkit.WebSettings;",
-        "import android.webkit.WebView;",
-        "import androidx.core.app.ActivityCompat;",
-        "import androidx.core.content.ContextCompat;"
-    ]
-    pkg_match = re.search(r"(package\s+[^\n;]+;\s*)", txt)
-    insert_pos = pkg_match.end() if pkg_match else 0
-    missing_imp = "\n" + "\n".join([imp for imp in imports_to_add if imp not in txt]) + "\n"
-    txt = txt[:insert_pos] + missing_imp + txt[insert_pos:]
-
-    helper_code = """
+    if "onGeolocationPermissionsShowPrompt" not in txt:
+        imports = [
+            "import android.Manifest;",
+            "import android.content.pm.PackageManager;",
+            "import android.webkit.GeolocationPermissions;",
+            "import android.webkit.WebChromeClient;",
+            "import android.webkit.WebView;",
+            "import androidx.core.app.ActivityCompat;",
+            "import androidx.core.content.ContextCompat;"
+        ]
+        pkg_match = re.search(r"(package\s+[^\n;]+;\s*)", txt)
+        pos = pkg_match.end() if pkg_match else 0
+        txt = txt[:pos] + "\n" + "\n".join([x for x in imports if x not in txt]) + "\n" + txt[pos:]
+        snippet = """
   @Override
   public void onStart() {
     super.onStart();
@@ -93,12 +89,9 @@ if matches:
           }, 1001);
     }
     try {
-      if (this.bridge != null && this.bridge.getWebView() != null) {
-        WebView wv = this.bridge.getWebView();
-        WebSettings ws = wv.getSettings();
-        ws.setJavaScriptEnabled(true);
-        ws.setDomStorageEnabled(true);
-        ws.setGeolocationEnabled(true);
+      WebView wv = getBridge().getWebView();
+      if (wv != null) {
+        wv.getSettings().setGeolocationEnabled(true);
         wv.setWebChromeClient(new WebChromeClient() {
           @Override
           public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
@@ -106,15 +99,60 @@ if matches:
           }
         });
       }
-    } catch (Exception ignored) {}
+    } catch (Throwable ignored) {}
   }
 """
-    last_brace = txt.rfind("}")
-    if last_brace != -1:
-        txt = txt[:last_brace] + helper_code + "}\n"
-        f.write_text(txt, encoding="utf-8")
+        last_brace = txt.rfind("}")
+        if last_brace != -1:
+            txt = txt[:last_brace] + snippet + "}\n"
+            f.write_text(txt, encoding="utf-8")
+
+for f in kt_files:
+    txt = f.read_text(encoding="utf-8")
+    if "onGeolocationPermissionsShowPrompt" not in txt:
+        imports = [
+            "import android.Manifest",
+            "import android.content.pm.PackageManager",
+            "import android.webkit.GeolocationPermissions",
+            "import android.webkit.WebChromeClient",
+            "import androidx.core.app.ActivityCompat",
+            "import androidx.core.content.ContextCompat"
+        ]
+        pkg_match = re.search(r"(package\s+[^\n;]+\s*)", txt)
+        pos = pkg_match.end() if pkg_match else 0
+        txt = txt[:pos] + "\n" + "\n".join([x for x in imports if x not in txt]) + "\n" + txt[pos:]
+        snippet = """
+  override fun onStart() {
+    super.onStart()
+    if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+        != PackageManager.PERMISSION_GRANTED) {
+      ActivityCompat.requestPermissions(
+        this,
+        arrayOf(
+          Manifest.permission.ACCESS_FINE_LOCATION,
+          Manifest.permission.ACCESS_COARSE_LOCATION
+        ),
+        1001
+      )
+    }
+    try {
+      bridge?.webView?.settings?.setGeolocationEnabled(true)
+      bridge?.webView?.webChromeClient = object : WebChromeClient() {
+        override fun onGeolocationPermissionsShowPrompt(
+          origin: String?,
+          callback: GeolocationPermissions.Callback?
+        ) {
+          callback?.invoke(origin, true, false)
+        }
+      }
+    } catch (_: Throwable) {}
+  }
+"""
+        last_brace = txt.rfind("}")
+        if last_brace != -1:
+            txt = txt[:last_brace] + snippet + "}\n"
+            f.write_text(txt, encoding="utf-8")
 PY
-          fi
 
       - name: Update Android Launcher Icons
         run: |
