@@ -1899,13 +1899,27 @@
       display: flex;
     }
 
-    /* Plain blended header for non-Home customer tabs (no weather, no royal blue line) */
-    .app-topbar.topbar-plain {
-      min-height: 54px;
+    /* Keep topbar dark/black in both Light and Dark mode across tabs */
+    .app-topbar,
+    html[data-theme="light"] .app-topbar,
+    html[data-theme="dark"] .app-topbar {
+      background: linear-gradient(125deg, #090C14 0%, #111827 56%, #1E3A8A 100%) !important;
+      color: #FFFFFF !important;
+      border-bottom: 2px solid #1D4ED8 !important;
+    }
+    .app-topbar .topbar-title,
+    html[data-theme="light"] .app-topbar .topbar-title,
+    html[data-theme="dark"] .app-topbar .topbar-title {
+      color: #FFFFFF !important;
+    }
+    .app-topbar.topbar-plain,
+    html[data-theme="light"] .app-topbar.topbar-plain,
+    html[data-theme="dark"] .app-topbar.topbar-plain {
+      min-height: 56px;
       padding: calc(10px + var(--safe-top)) 16px 10px;
-      background: var(--pearl) !important;
-      color: var(--black) !important;
-      border-bottom: 1px solid var(--border) !important;
+      background: linear-gradient(125deg, #090C14 0%, #111827 56%, #1E3A8A 100%) !important;
+      color: #FFFFFF !important;
+      border-bottom: 2px solid #1D4ED8 !important;
       overflow: visible;
     }
     .app-topbar.topbar-plain::before,
@@ -1914,10 +1928,12 @@
     .app-topbar.topbar-plain .topbar-wx-right {
       display: none !important;
     }
-    .app-topbar.topbar-plain .topbar-title {
+    .app-topbar.topbar-plain .topbar-title,
+    html[data-theme="light"] .app-topbar.topbar-plain .topbar-title,
+    html[data-theme="dark"] .app-topbar.topbar-plain .topbar-title {
       font-size: 15px;
       font-weight: 700;
-      color: var(--black);
+      color: #FFFFFF !important;
     }
     .app-topbar.topbar-plain .topbar-sub {
       display: none !important;
