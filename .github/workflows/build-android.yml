@@ -39,6 +39,51 @@ jobs:
           fi
           npx cap sync android
 
+      - name: Update Android Launcher Icons from Cherry Blossom logo
+        run: |
+          SRC_ICON=""
+          if [ -f "icon-512.png" ]; then
+            SRC_ICON="icon-512.png"
+          elif [ -f "icon-192.png" ]; then
+            SRC_ICON="icon-192.png"
+          elif [ -f "www/icon-512.png" ]; then
+            SRC_ICON="www/icon-512.png"
+          elif [ -f "www/icon-192.png" ]; then
+            SRC_ICON="www/icon-192.png"
+          fi
+
+          if [ -n "$SRC_ICON" ] && command -v python3 >/dev/null 2>&1; then
+            python3 - <<'PY'
+          import os, shutil
+          from PIL import Image
+
+          src = os.environ.get("SRC_ICON") or ("icon-512.png" if os.path.exists("icon-512.png") else "icon-192.png")
+          if not os.path.exists(src):
+              for cand in ["www/icon-512.png", "www/icon-192.png"]:
+                  if os.path.exists(cand):
+                      src = cand
+                      break
+
+          if os.path.exists(src):
+              im = Image.open(src).convert("RGBA")
+              sizes = {
+                  "mipmap-mdpi": 48,
+                  "mipmap-hdpi": 72,
+                  "mipmap-xhdpi": 96,
+                  "mipmap-xxhdpi": 144,
+                  "mipmap-xxxhdpi": 192,
+              }
+              res_root = "android/app/src/main/res"
+              for folder, px in sizes.items():
+                  out_dir = os.path.join(res_root, folder)
+                  os.makedirs(out_dir, exist_ok=True)
+                  resized = im.resize((px, px), Image.Resampling.LANCZOS)
+                  for name in ["ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"]:
+                      resized.save(os.path.join(out_dir, name), format="PNG")
+              print("Updated Android mipmap icons from:", src)
+          PY
+          fi
+
       - name: Build Debug APK & Release AAB
         working-directory: android
         run: |
