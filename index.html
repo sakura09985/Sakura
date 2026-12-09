@@ -1488,30 +1488,7 @@
       100% { filter: brightness(1); box-shadow: 0 0 10px rgba(250, 204, 21, 0.75), 0 0 18px rgba(245, 158, 11, 0.45); }
     }
 
-    .sakura-notif-toast {
-      position: fixed;
-      top: calc(82px + var(--safe-top));
-      left: 50%;
-      transform: translateX(-50%) translateY(-16px);
-      width: min(94vw, 440px);
-      z-index: 950;
-      background: #0A0A0C;
-      color: #FFFFFF;
-      border: 1.5px solid #2563EB;
-      border-left: 5px solid #2563EB;
-      border-radius: 14px;
-      padding: 11px 14px;
-      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.22s ease, transform 0.22s ease;
-    }
 
-    .sakura-notif-toast.show {
-      opacity: 1;
-      transform: translateX(-50%) translateY(0);
-      pointer-events: auto;
-    }
 
     .floating-rider-bar {
       position: fixed;
@@ -1745,6 +1722,46 @@
       gap: 10px;
     }
 
+
+    /* Smooth PWA & Android APK WebView Optimization */
+    html, body {
+      overscroll-behavior-y: contain;
+      -webkit-overflow-scrolling: touch;
+      touch-action: manipulation;
+    }
+    button, a, input, select, textarea {
+      touch-action: manipulation;
+    }
+    .bottom-nav, .app-topbar, .staff-topbar, .floating-rider-bar {
+      will-change: transform;
+      transform: translateZ(0);
+    }
+    .shop-paused-banner {
+      background: var(--danger-soft);
+      border: 1.5px solid var(--danger-border);
+      color: var(--red);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      font-size: 13px;
+      font-weight: 800;
+      line-height: 1.4;
+    }
+    .rules-code-box {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      line-height: 1.45;
+      background: #0A0A0C;
+      color: #E2E8F0;
+      border: 1px solid #2563EB;
+      border-radius: 10px;
+      padding: 10px 12px;
+      overflow-x: auto;
+      white-space: pre;
+      max-height: 210px;
+      margin: 8px 0;
+    }
+
   </style>
 </head>
 <body>
@@ -1943,6 +1960,7 @@
         <div id="tab-home" class="tab-pane active">
           <div class="container">
 
+            <div id="shop-paused-banner" class="shop-paused-banner" style="display:none;"></div>
             <!-- Instant Pickup Card -->
             <div class="card-dark" style="margin-bottom:16px;">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
@@ -2473,6 +2491,8 @@
         LOGO: 'sakura_custom_logo',
         PENDING_REF: 'sakura_pending_ref_v1',
         FIREBASE_URL: 'sakura_firebase_db_url_v1',
+        FIREBASE_AUTH: 'sakura_firebase_auth_v1',
+        DELETED_ORDERS: 'sakura_deleted_orders_v1',
         SEASONAL_PRESET: 'sakura_seasonal_preset_v1',
         REFERRALS: 'sakura_referrals_v1',
         THEME: 'sakura_theme_mode_v1'
@@ -2495,7 +2515,9 @@
         maxDeliveryKm: 10,
         apkDownloadUrl: '',
         riderLang: 'hi',
-        employeeLang: 'hi'
+        employeeLang: 'hi',
+        bookingOpen: true,
+        bookingClosedMsg: 'Sakura Dry Cleaners is currently closed for pickups. You can browse rates and book once we reopen!'
       };
 
       var DEFAULT_PINS = {
@@ -2944,6 +2966,33 @@
         return DEFAULT_FIREBASE_URL;
       }
 
+      function getFirebaseAuthToken() {
+        try {
+          return String(localStorage.getItem(KEYS.FIREBASE_AUTH) || '').trim();
+        } catch (e) {
+          return '';
+        }
+      }
+
+      function setFirebaseAuthToken(raw) {
+        var clean = String(raw || '').trim();
+        try {
+          if (clean) localStorage.setItem(KEYS.FIREBASE_AUTH, clean);
+          else localStorage.removeItem(KEYS.FIREBASE_AUTH);
+        } catch (e) {}
+        startFirebaseLiveStream();
+        return clean;
+      }
+
+      function buildFirebaseJsonUrl(subPath) {
+        var base = getFirebaseBaseUrl();
+        if (!base) return '';
+        var url = base + '/sakura/' + subPath + '.json';
+        var tok = getFirebaseAuthToken();
+        if (tok) url += '?auth=' + encodeURIComponent(tok);
+        return url;
+      }
+
       function setFirebaseBaseUrl(raw) {
         var clean = normalizeFirebaseUrl(raw);
         try {
@@ -2977,6 +3026,21 @@
 
       var PENDING_QUEUE_KEY = 'sakura_sync_queue_v1';
       var syncQueue = readJSON(PENDING_QUEUE_KEY, []);
+      var deletedOrdersMap = readJSON(KEYS.DELETED_ORDERS, {});
+      var lastLocalConfigWriteAt = 0;
+      var lastCloudFingerprint = '';
+      var isPullingCloud = false;
+
+      function markOrderDeletedLocally(orderId) {
+        if (!orderId) return;
+        deletedOrdersMap[orderId] = Date.now();
+        var ks = Object.keys(deletedOrdersMap);
+        if (ks.length > 300) {
+          ks.sort(function (a, b) { return (deletedOrdersMap[a] || 0) - (deletedOrdersMap[b] || 0); });
+          for (var i = 0; i < ks.length - 300; i++) delete deletedOrdersMap[ks[i]];
+        }
+        writeJSON(KEYS.DELETED_ORDERS, deletedOrdersMap);
+      }
 
       function saveSyncQueue() {
         try {
@@ -2986,7 +3050,6 @@
 
       function enqueueCloudWrite(method, subPath, bodyObj) {
         if (!subPath) return;
-        // Deduplicate config/logo overwrites, but never drop distinct order IDs
         var isOrderWrite = subPath.indexOf('orders/') === 0;
         if (!isOrderWrite) {
           syncQueue = syncQueue.filter(function (entry) {
@@ -3037,12 +3100,11 @@
       }
 
       function sendDirectFirebase(method, subPath, bodyObj, onResult) {
-        var base = getFirebaseBaseUrl();
-        if (!base) {
+        var url = buildFirebaseJsonUrl(subPath);
+        if (!url) {
           if (onResult) onResult(null, false, 'No Firebase URL');
           return;
         }
-        var url = base + '/sakura/' + subPath + '.json';
         var opts = { method: method, cache: 'no-store' };
         if (bodyObj !== undefined && bodyObj !== null) {
           opts.headers = { 'Content-Type': 'application/json' };
@@ -3078,21 +3140,30 @@
 
       function pushConfigToCloud(onDone) {
         if (!getFirebaseBaseUrl()) { if (onDone) onDone(false); return; }
-        fbRequest('PUT', 'config', {
+        lastLocalConfigWriteAt = Date.now();
+        var payload = {
           catalog: state.catalog,
           settings: state.settings,
           pins: state.pins,
-          seasonalPreset: state.seasonalPreset || 'none',
+          deletedOrderIds: Object.keys(deletedOrdersMap || {}).slice(-150),
           updatedAt: new Date().toISOString()
-        }, function (_, ok) { if (onDone) onDone(ok); });
+        };
+        sendDirectFirebase('PUT', 'config', payload, function (_, ok) {
+          if (!ok) enqueueCloudWrite('PUT', 'config', payload);
+          if (onDone) onDone(ok);
+        });
       }
 
       function pushLogoToCloud(logoSrc, onDone) {
         if (!getFirebaseBaseUrl()) { if (onDone) onDone(false); return; }
-        fbRequest('PUT', 'logo', {
+        var payload = {
           src: logoSrc || '',
           updatedAt: new Date().toISOString()
-        }, function (_, ok) { if (onDone) onDone(ok); });
+        };
+        sendDirectFirebase('PUT', 'logo', payload, function (_, ok) {
+          if (!ok) enqueueCloudWrite('PUT', 'logo', payload);
+          if (onDone) onDone(ok);
+        });
       }
 
       function pushOrderToCloud(orderObj, onDone) {
@@ -3115,15 +3186,35 @@
         var isCustom = window.SAKURA_ACTIVE_LOGO && window.SAKURA_ACTIVE_LOGO !== window.SAKURA_DEFAULT_LOGO;
         pushConfigToCloud(function (okCfg) {
           pushLogoToCloud(isCustom ? window.SAKURA_ACTIVE_LOGO : '', function (okLogo) {
-            var recent = (state.orders || []).slice(0, 50);
+            var recent = (state.orders || []).slice(0, 80);
             var ordersMap = {};
             for (var i = 0; i < recent.length; i++) {
               if (recent[i] && recent[i].orderId) ordersMap[recent[i].orderId] = recent[i];
             }
             if (Object.keys(ordersMap).length) fbRequest('PATCH', 'orders', ordersMap);
+            if (state.customers && Object.keys(state.customers).length) {
+              fbRequest('PATCH', 'customers', state.customers);
+            }
             if (onDone) onDone(okCfg && okLogo);
           });
         });
+      }
+
+      function computeStateFingerprint() {
+        try {
+          return JSON.stringify({
+            s: state.settings,
+            cLen: (state.catalog || []).length,
+            o: (state.orders || []).map(function (x) {
+              return [x.orderId, x.status, x.hiddenForCustomer, x.riderAppointed, x.riderArrivedAtLocation, x.handoverConfirmed, (x.items || []).length, (x.photos || []).length, (x.pendingPhotos || []).length];
+            }),
+            rl: state.riderLive ? [state.riderLive.active, state.riderLive.lat, state.riderLive.lng, state.riderLive.updatedAt] : null,
+            rCnt: Object.keys(state.referrals || {}).length,
+            uCnt: Object.keys(state.customers || {}).length
+          });
+        } catch (e) {
+          return String(Date.now());
+        }
       }
 
       function pullAllFromCloud(showFeedback, onComplete) {
@@ -3132,51 +3223,66 @@
           if (onComplete) onComplete(false);
           return;
         }
-        var uiChanged = false;
+        if (isPullingCloud && !showFeedback) return;
+        isPullingCloud = true;
 
-        fbRequest('GET', 'config', null, function (cfg, ok) {
-          if (ok && cfg && typeof cfg === 'object') {
+        var beforeFp = lastCloudFingerprint || computeStateFingerprint();
+        var configProtected = (Date.now() - lastLocalConfigWriteAt) < 5500;
+
+        sendDirectFirebase('GET', 'config', null, function (cfg, ok) {
+          if (ok && cfg && typeof cfg === 'object' && !configProtected) {
             if (Array.isArray(cfg.catalog) && cfg.catalog.length > 0) {
               state.catalog = normalizeCatalog(cfg.catalog);
               writeJSON(KEYS.CATALOG, state.catalog);
-              uiChanged = true;
             }
             if (cfg.settings && typeof cfg.settings === 'object') {
               state.settings = Object.assign({}, DEFAULT_SETTINGS, cfg.settings);
               writeJSON(KEYS.SETTINGS, state.settings);
-              uiChanged = true;
             }
             if (cfg.pins && typeof cfg.pins === 'object') {
               state.pins = Object.assign({}, DEFAULT_PINS, cfg.pins);
               writeJSON(KEYS.PINS, state.pins);
             }
-            if (typeof cfg.seasonalPreset === 'string') {
-              state.seasonalPreset = cfg.seasonalPreset;
-              try { localStorage.setItem(KEYS.SEASONAL_PRESET, state.seasonalPreset); } catch (e) {}
+            if (Array.isArray(cfg.deletedOrderIds)) {
+              for (var dI = 0; dI < cfg.deletedOrderIds.length; dI++) {
+                if (cfg.deletedOrderIds[dI]) deletedOrdersMap[cfg.deletedOrderIds[dI]] = Date.now();
+              }
+              writeJSON(KEYS.DELETED_ORDERS, deletedOrdersMap);
             }
           }
 
-          fbRequest('GET', 'logo', null, function (logoDoc, okLogo) {
+          sendDirectFirebase('GET', 'logo', null, function (logoDoc, okLogo) {
             if (okLogo && logoDoc && typeof logoDoc.src === 'string') {
               var targetLogo = logoDoc.src.trim() ? logoDoc.src : window.SAKURA_DEFAULT_LOGO;
               if (targetLogo !== window.SAKURA_ACTIVE_LOGO) {
                 syncAllLogos(logoDoc.src, true);
-                uiChanged = true;
               }
             }
           });
 
-          fbRequest('GET', 'orders', null, function (ordersMap) {
-            if (ordersMap && typeof ordersMap === 'object') {
+          sendDirectFirebase('GET', 'riderLive', null, function (rlDoc, okRl) {
+            if (okRl && rlDoc && typeof rlDoc === 'object' && state.staffRole !== 'rider') {
+              state.riderLive = Object.assign({}, state.riderLive || {}, rlDoc);
+              writeJSON(RIDER_LIVE_KEY, state.riderLive);
+            }
+          });
+
+          sendDirectFirebase('GET', 'orders', null, function (ordersMap, okOrd) {
+            if (okOrd) {
               var mergedById = {};
-              var keys = Object.keys(ordersMap);
-              for (var i = 0; i < keys.length; i++) {
-                var o = ordersMap[keys[i]];
-                if (o && o.orderId) mergedById[o.orderId] = o;
+              if (ordersMap && typeof ordersMap === 'object') {
+                var keys = Object.keys(ordersMap);
+                for (var i = 0; i < keys.length; i++) {
+                  var o = ordersMap[keys[i]];
+                  if (o && o.orderId && !deletedOrdersMap[o.orderId]) {
+                    mergedById[o.orderId] = o;
+                  }
+                }
               }
+              // Keep ONLY unsynced offline local orders that aren't deleted
               for (var j = 0; j < state.orders.length; j++) {
                 var loc = state.orders[j];
-                if (loc && loc.orderId && !mergedById[loc.orderId]) {
+                if (loc && loc.orderId && loc.pendingOnlineAlert && !deletedOrdersMap[loc.orderId] && !mergedById[loc.orderId]) {
                   mergedById[loc.orderId] = loc;
                 }
               }
@@ -3193,17 +3299,31 @@
                 return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
               });
               writeJSON(KEYS.ORDERS, state.orders);
-              uiChanged = true;
             }
 
-            fbRequest('GET', 'referrals', null, function (refMap) {
-              if (refMap && typeof refMap === 'object') {
-                state.referrals = Object.assign({}, refMap, state.referrals);
-                writeJSON(KEYS.REFERRALS, state.referrals);
+            sendDirectFirebase('GET', 'customers', null, function (custMap, okCust) {
+              if (okCust && custMap && typeof custMap === 'object') {
+                state.customers = Object.assign({}, custMap, state.customers);
+                writeJSON(KEYS.CUSTOMERS, state.customers);
               }
-              if (uiChanged) rerenderActiveViews();
-              if (showFeedback) showToast('Synced latest data from Firebase!');
-              if (onComplete) onComplete(ok);
+
+              sendDirectFirebase('GET', 'referrals', null, function (refMap) {
+                isPullingCloud = false;
+                if (refMap && typeof refMap === 'object') {
+                  state.referrals = Object.assign({}, refMap, state.referrals);
+                  writeJSON(KEYS.REFERRALS, state.referrals);
+                }
+                var afterFp = computeStateFingerprint();
+                var actuallyChanged = (afterFp !== beforeFp);
+                lastCloudFingerprint = afterFp;
+                if (actuallyChanged || showFeedback) {
+                  rerenderActiveViews();
+                } else {
+                  updateFloatingRiderTrackerBar();
+                }
+                if (showFeedback) showToast(ok ? 'Synced latest data from Firebase!' : 'Could not reach Firebase—check URL/Auth/Rules.');
+                if (onComplete) onComplete(ok);
+              });
             });
           });
         });
@@ -3219,12 +3339,15 @@
         var base = getFirebaseBaseUrl();
         if (!base || typeof EventSource === 'undefined') return;
         try {
-          liveEventSource = new EventSource(base + '/sakura.json');
+          var sseUrl = base + '/sakura.json';
+          var tok = getFirebaseAuthToken();
+          if (tok) sseUrl += '?auth=' + encodeURIComponent(tok);
+          liveEventSource = new EventSource(sseUrl);
           var triggerRefresh = function () {
             clearTimeout(window.__fbStreamDebounce);
             window.__fbStreamDebounce = setTimeout(function () {
               pullAllFromCloud(false);
-            }, 350);
+            }, 600);
           };
           liveEventSource.addEventListener('put', triggerRefresh);
           liveEventSource.addEventListener('patch', triggerRefresh);
@@ -3234,7 +3357,7 @@
             clearTimeout(window.__fbReconnectTimer);
             window.__fbReconnectTimer = setTimeout(function () {
               if (document.visibilityState === 'visible') startFirebaseLiveStream();
-            }, 5000);
+            }, 6000);
           };
         } catch (e) {}
       }
@@ -3790,225 +3913,6 @@
   
 
       requestNotificationPermissionSilent();
-
-      // Rider bottom nav + Admin Language Switch + Guided Rider Flow handlers
-      document.addEventListener('click', function (e) {
-        var rNavBtn = e.target.closest('[data-rider-nav]');
-        if (rNavBtn && state.staffRole === 'rider') {
-          state.riderPage = rNavBtn.getAttribute('data-rider-nav') || 'queue';
-          closeStaffAccountView();
-          renderRiderPortal();
-          scrollAppToTop();
-          return;
-        }
-
-        var langBtn = e.target.closest('[data-set-portal-lang]');
-        if (langBtn) {
-          var parts = langBtn.getAttribute('data-set-portal-lang').split('::');
-          if (parts[0] === 'rider') state.settings.riderLang = parts[1];
-          if (parts[0] === 'employee') state.settings.employeeLang = parts[1];
-          writeJSON(KEYS.SETTINGS, state.settings);
-          pushConfigToCloud();
-          renderAdminPortal();
-          showToast('Language updated & synced!');
-          return;
-        }
-
-        var dutyBtn = e.target.closest('[data-rider-toggle-duty]');
-        if (dutyBtn) {
-          toggleRiderDutySwitch();
-          return;
-        }
-
-        var flowBtn = e.target.closest('[data-open-rider-flow]');
-        if (flowBtn) {
-          openRiderFlowModal(flowBtn.getAttribute('data-open-rider-flow'));
-          return;
-        }
-
-        var dmgModeBtn = e.target.closest('[data-rider-dmg-mode]');
-        if (dmgModeBtn) {
-          var oid = dmgModeBtn.getAttribute('data-order-id');
-          riderFlowDamageMode[oid] = dmgModeBtn.getAttribute('data-rider-dmg-mode') || 'none';
-          renderRiderFlowModalContent();
-          return;
-        }
-
-        var noDmgBtn = e.target.closest('[data-rider-confirm-nodmg]');
-        if (noDmgBtn) {
-          var oid = noDmgBtn.getAttribute('data-rider-confirm-nodmg');
-          var ord = state.orders.find(function (o) { return o.orderId === oid; });
-          if (ord) {
-            ord.riderDamageChecked = true;
-            ord.riderDamageNote = 'No Damage';
-            writeJSON(KEYS.ORDERS, state.orders);
-            pushOrderToCloud(ord);
-          }
-          renderRiderFlowModalContent();
-          return;
-        }
-
-        var upFlowPhoto = e.target.closest('[data-rider-flow-upload-photo]');
-        if (upFlowPhoto) {
-          var oid = upFlowPhoto.getAttribute('data-rider-flow-upload-photo');
-          var draft = pendingOrderPhotoDrafts[oid];
-          if (!draft || !draft.dataUrl) {
-            showToast('पहले नुकसान की फोटो चुनें / क्लिक करें।');
-            return;
-          }
-          var capEl = document.querySelector('[data-rider-flow-photo-cap="' + oid + '"]');
-          var capVal = capEl ? capEl.value.trim() : '';
-          addPhotoToOrder(oid, draft.dataUrl, capVal || 'Damage Photo', 'rider');
-          delete pendingOrderPhotoDrafts[oid];
-          var ord = state.orders.find(function (o) { return o.orderId === oid; });
-          if (ord) {
-            ord.riderDamageChecked = true;
-            writeJSON(KEYS.ORDERS, state.orders);
-            pushOrderToCloud(ord);
-          }
-          showToast('फोटो एडमिन को भेज दी गई!');
-          renderRiderFlowModalContent();
-          return;
-        }
-      });
-
-      document.addEventListener('change', function (e) {
-        var fInp = e.target.closest('[data-rider-flow-photo-file]');
-        if (!fInp) return;
-        var oid = fInp.getAttribute('data-rider-flow-photo-file');
-        var file = fInp.files && fInp.files[0];
-        if (!file || !oid) return;
-        compressOrderPhotoFile(file, function (dataUrl) {
-          if (!dataUrl) return;
-          pendingOrderPhotoDrafts[oid] = Object.assign({}, pendingOrderPhotoDrafts[oid] || {}, { dataUrl: dataUrl });
-          renderRiderFlowModalContent();
-        });
-      });
-
-      var riderFlowBodyEl = document.getElementById('rider-flow-body');
-      if (riderFlowBodyEl) {
-        riderFlowBodyEl.addEventListener('click', function (e) {
-          var appBtn = e.target.closest('[data-rider-appoint-order]');
-          if (appBtn) {
-            var oid = appBtn.getAttribute('data-rider-appoint-order');
-            var ord = state.orders.find(function (o) { return o.orderId === oid; });
-            if (ord) {
-              ord.riderAppointed = true;
-              ord.riderAppointedAt = new Date().toISOString();
-              writeJSON(KEYS.ORDERS, state.orders);
-              pushOrderToCloud(ord);
-            }
-            startContinuousRiderLiveLocation(oid, 'RDR-01');
-            showRoleNotification('customer', 'Rider on the way (' + oid + ')', 'Sakura rider is heading to your location for pickup.', { orderId: oid });
-            showRoleNotification('admin', 'Rider Dispatched (' + oid + ')', 'Rider started pickup for ' + oid + '.', { orderId: oid });
-            renderRiderFlowModalContent();
-            renderRiderPortal();
-            return;
-          }
-
-          var arrBtn = e.target.closest('[data-rider-arrived-ok]');
-          if (arrBtn) {
-            var oid = arrBtn.getAttribute('data-rider-arrived-ok');
-            var ord = state.orders.find(function (o) { return o.orderId === oid; });
-            if (ord) {
-              ord.riderArrivedAtLocation = true;
-              ord.riderArrivedAt = new Date().toISOString();
-              writeJSON(KEYS.ORDERS, state.orders);
-              pushOrderToCloud(ord);
-            }
-            showRoleNotification('customer', 'Rider Arrived (' + oid + ')', 'Sakura rider has reached your doorstep.', { orderId: oid });
-            showRoleNotification('admin', 'Rider Reached (' + oid + ')', 'Rider reached doorstep for ' + oid + '.', { orderId: oid });
-            renderRiderFlowModalContent();
-            renderRiderPortal();
-            return;
-          }
-
-          var stBtn = e.target.closest('[data-rider-status]');
-          if (stBtn) {
-            var oid = stBtn.getAttribute('data-order-id');
-            var st = stBtn.getAttribute('data-rider-status');
-            var ord = state.orders.find(function (o) { return o.orderId === oid; });
-            if (ord) {
-              ord.status = st;
-              if (st === 'Picked Up') ord.pickedUpAt = new Date().toISOString();
-              if (st === 'Delivered') ord.deliveredAt = new Date().toISOString();
-              writeJSON(KEYS.ORDERS, state.orders);
-              pushOrderToCloud(ord);
-            }
-            showRoleNotification('customer', 'Order ' + st + ' (' + oid + ')', 'Your order ' + oid + ' is now ' + st + '.', { orderId: oid });
-            showRoleNotification('admin', 'Order ' + st + ' (' + oid + ')', 'Rider marked ' + oid + ' as ' + st + '.', { orderId: oid });
-            renderRiderFlowModalContent();
-            renderRiderPortal();
-            showToast(oid + ' • ' + st);
-            return;
-          }
-
-          var pBtn = e.target.closest('[data-toggle-handover-piece]');
-          if (pBtn) {
-            var raw = pBtn.getAttribute('data-toggle-handover-piece').split('::');
-            var oid = raw[0];
-            var pKey = raw.slice(1).join('::');
-            var ord = state.orders.find(function (o) { return o.orderId === oid; });
-            if (ord) {
-              ord.handoverPiecesDone = Array.isArray(ord.handoverPiecesDone) ? ord.handoverPiecesDone : [];
-              var idx = ord.handoverPiecesDone.indexOf(pKey);
-              if (idx === -1) ord.handoverPiecesDone.push(pKey);
-              else ord.handoverPiecesDone.splice(idx, 1);
-              writeJSON(KEYS.ORDERS, state.orders);
-              pushOrderToCloud(ord);
-              renderRiderFlowModalContent();
-            }
-            return;
-          }
-
-          var hoBtn = e.target.closest('[data-confirm-employee-handover]');
-          if (hoBtn) {
-            var oid = hoBtn.getAttribute('data-confirm-employee-handover');
-            var empInp = riderFlowBodyEl.querySelector('[data-rider-emp-id="' + oid + '"]');
-            var empId = (empInp && empInp.value.trim()) ? empInp.value.trim().toUpperCase() : '';
-            if (!empId) {
-              showToast('पहले Employee ID डालें (e.g. EMP-01)।');
-              return;
-            }
-            var ord = state.orders.find(function (o) { return o.orderId === oid; });
-            var items = (ord && Array.isArray(ord.items)) ? ord.items : [];
-            var doneList = (ord && Array.isArray(ord.handoverPiecesDone)) ? ord.handoverPiecesDone : [];
-            if (items.length > 0 && doneList.length < items.length) {
-              showToast('पहले सभी ' + items.length + ' कपड़ों को चेक करें!');
-              return;
-            }
-            var checklistHtml = (items.length > 0)
-              ? items.map(function (it, idx) {
-                  return '<label style="display:flex;align-items:center;gap:8px;padding:6px 4px;font-size:13px;font-weight:700;"><input type="checkbox" data-hv-chk="1" style="width:18px;height:18px;accent-color:var(--royal);" /><span>' + (idx + 1) + '. ' + esc(it.name) + ' × ' + it.qty + '</span></label>';
-                }).join('') +
-                '<label style="display:flex;align-items:center;gap:8px;padding:8px 4px;font-size:13px;font-weight:800;"><input type="checkbox" data-hv-chk="1" style="width:18px;height:18px;accent-color:var(--royal);" /><span>सभी कपड़े गिनती करके ' + esc(empId) + ' को सौंप दिए।</span></label>'
-              : '<label style="display:flex;align-items:center;gap:8px;padding:6px 4px;font-size:13px;font-weight:800;"><input type="checkbox" data-hv-chk="1" style="width:18px;height:18px;accent-color:var(--royal);" /><span>बैग डबल चेक करके ' + esc(empId) + ' को सौंप दिया।</span></label>';
-
-            openRiderStepConfirmModal({
-              title: '🤝 डबल वेरिफिकेशन हैंडओवर',
-              desc: 'ऑर्डर <strong>' + esc(oid) + '</strong> को <strong>' + esc(empId) + '</strong> को सौंपने से पहले सभी बॉक्स टिक करें:',
-              checklistHtml: checklistHtml,
-              requireAllChecked: true,
-              okLabel: '✓ हाँ, हैंडओवर पक्का करें',
-              onConfirm: function () {
-                var targetOrd = state.orders.find(function (o) { return o.orderId === oid; });
-                if (targetOrd) {
-                  targetOrd.assignedEmployeeId = empId;
-                  targetOrd.handoverConfirmed = true;
-                  targetOrd.handoverAt = new Date().toISOString();
-                  writeJSON(KEYS.ORDERS, state.orders);
-                  pushOrderToCloud(targetOrd);
-                }
-                showRoleNotification('employee', 'Handover Confirmed (' + oid + ')', 'Rider handed over ' + oid + ' to ' + empId + '.', { orderId: oid });
-                showRoleNotification('admin', 'Handover Done (' + oid + ')', 'Rider handed over ' + oid + ' to ' + empId + '.', { orderId: oid });
-                renderRiderFlowModalContent();
-                renderRiderPortal();
-                showToast('हैंडओवर पूरा हो गया!');
-              }
-            });
-          }
-        });
-      }
 
       applyThemeMode(state.theme);
         updateApkInstallButtons();
@@ -4726,7 +4630,24 @@
         document.getElementById('instant-addr-preview').textContent = addrSummary;
         var instLine = document.getElementById('instant-delivery-fee-line');
         var instBtn = document.getElementById('instant-pickup-btn');
-        if (delInfo.outOfRange) {
+        var shopClosed = state.settings && state.settings.bookingOpen === false;
+        var pausedBanner = document.getElementById('shop-paused-banner');
+        if (pausedBanner) {
+          if (shopClosed) {
+            pausedBanner.style.display = 'block';
+            pausedBanner.textContent = '⏸️ ' + (state.settings.bookingClosedMsg || 'Pickups are temporarily paused. You can browse rates.');
+          } else {
+            pausedBanner.style.display = 'none';
+          }
+        }
+        if (shopClosed) {
+          instLine.style.color = '#FCA5A5';
+          instLine.textContent = '⏸️ Bookings temporarily paused by Sakura Dry Cleaners';
+          if (instBtn) {
+            instBtn.disabled = true;
+            instBtn.textContent = '⏸️ Bookings Paused';
+          }
+        } else if (delInfo.outOfRange) {
           instLine.style.color = '#FCA5A5';
           instLine.textContent = '🚫 ' + delInfo.label;
           if (instBtn) {
@@ -5228,6 +5149,10 @@
       }
 
       function createAndDispatchOrder(isInstantPickup, noteText) {
+        if (state.settings && state.settings.bookingOpen === false) {
+          showToast(state.settings.bookingClosedMsg || 'Bookings are temporarily paused.');
+          return;
+        }
         var cust = getCurrentCustomer();
         var addr = getActiveAddress(cust);
         if (!cust || !addr) {
@@ -5360,9 +5285,11 @@
         }
         if (idx === -1) return false;
         state.orders.splice(idx, 1);
+        markOrderDeletedLocally(orderId);
         writeJSON(KEYS.ORDERS, state.orders);
         fbRequest('DELETE', 'orders/' + encodeURIComponent(orderId), null);
         sendDirectFirebase('DELETE', 'orders/' + encodeURIComponent(orderId), null);
+        pushConfigToCloud();
         updateFloatingRiderTrackerBar();
         return true;
       }
@@ -7473,10 +7400,37 @@
         );
       }
 
+      var RECOMMENDED_FB_RULES = JSON.stringify({
+        rules: {
+          sakura: {
+            config: { ".read": true, ".write": "auth != null" },
+            logo: { ".read": true, ".write": "auth != null" },
+            orders: {
+              ".read": true,
+              "$orderId": {
+                ".write": true,
+                ".validate": "newData.hasChildren(['orderId', 'customerPhone', 'status'])"
+              }
+            },
+            customers: {
+              ".read": "auth != null",
+              "$phone": { ".write": true }
+            },
+            riderLive: { ".read": true, ".write": true },
+            referrals: { ".read": true, ".write": true },
+            notifications: { ".read": true, ".write": true }
+          }
+        }
+      }, null, 2);
+
       function buildAdminCloudHtml() {
         var fbUrl = getFirebaseBaseUrl();
+        var fbToken = getFirebaseAuthToken();
+        var bookingOpen = state.settings.bookingOpen !== false;
+        var custPhones = Object.keys(state.customers || {});
         var refCodes = Object.keys(state.referrals || {});
         var totalInvites = 0;
+
         var refRowsHtml = refCodes.map(function (code) {
           var entry = state.referrals[code] || {};
           var cnt = Number(entry.count || 0);
@@ -7490,23 +7444,101 @@
           '</div>';
         }).join('');
 
+        var customerRowsHtml = custPhones.map(function (ph) {
+          var c = state.customers[ph];
+          if (!c) return '';
+          var addr = getActiveAddress(c);
+          var ordCount = (state.orders || []).filter(function (o) { return o && o.customerPhone === ph; }).length;
+          var cleanPh = String(ph).replace(/\D/g, '');
+          var waPh = cleanPh.length === 10 ? ('91' + cleanPh) : cleanPh;
+          var mapHref = (addr && addr.lat != null) ? ('https://maps.google.com/?q=' + addr.lat + ',' + addr.lng) : '';
+          return (
+            '<div style="padding:10px;background:var(--pearl);border:1px solid var(--border);border-radius:10px;margin-top:7px;">' +
+              '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+                '<strong style="font-size:13px;">' + esc(c.name || 'Customer') + '</strong>' +
+                '<span class="royal-badge">' + ordCount + ' orders</span>' +
+              '</div>' +
+              '<div style="font-size:12px;color:var(--muted);margin-top:2px;">📞 +91 ' + esc(ph) + (addr ? (' • 📍 ' + esc(addr.text)) : '') + '</div>' +
+              '<div style="display:flex;gap:6px;margin-top:7px;">' +
+                '<a href="tel:+91' + esc(cleanPh) + '" class="btn btn-primary btn-sm" style="padding:4px 9px;font-size:11px;">📞 Call</a>' +
+                '<a href="https://wa.me/' + esc(waPh) + '" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm" style="padding:4px 9px;font-size:11px;">💬 WhatsApp</a>' +
+                (mapHref ? '<a href="' + esc(mapHref) + '" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="padding:4px 9px;font-size:11px;">🗺️ Pin</a>' : '') +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+
         return (
           '<div class="card card-royal" style="margin-bottom:14px;">' +
             '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
-              '<div style="font-size:15px;font-weight:800;">Firebase Realtime Database</div>' +
-              '<span class="royal-badge">' + (fbUrl ? 'Connected' : 'Not Connected') + '</span>' +
+              '<div style="font-size:15px;font-weight:800;">🛡️ Firebase Security &amp; Cloud Sync</div>' +
+              '<span class="royal-badge">' + (fbUrl ? (fbToken ? '🔒 Auth Active' : '☁️ Connected') : 'Local Only') + '</span>' +
             '</div>' +
-            '<div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Live SSE streaming + divided cloud nodes sync Admin changes to all phones automatically.</div>' +
+            '<div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Add your Firebase Database Secret / Auth Token to protect Admin config &amp; customer records.</div>' +
             '<form id="admin-firebase-form">' +
               '<div class="form-group">' +
                 '<label class="form-label">Firebase Database URL</label>' +
                 '<input id="fb-db-url-input" type="url" class="form-input" placeholder="https://your-project-default-rtdb.firebaseio.com" value="' + esc(fbUrl) + '" />' +
               '</div>' +
-              '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
+              '<div class="form-group">' +
+                '<label class="form-label">Database Secret / Auth Token (Recommended for Security)</label>' +
+                '<input id="fb-auth-token-input" type="password" class="form-input" placeholder="Optional Firebase Database Secret (kept on Admin device)" value="' + esc(fbToken) + '" />' +
+              '</div>' +
+              '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">' +
                 '<button type="submit" class="btn btn-royal btn-sm">☁️ Save &amp; Push All</button>' +
                 '<button type="button" id="fb-pull-now-btn" class="btn btn-outline btn-sm">🔄 Pull Cloud</button>' +
               '</div>' +
+              '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
+                '<button type="button" id="fb-test-conn-btn" class="btn btn-subtle btn-sm">🧪 Test Connection</button>' +
+                '<button type="button" id="fb-flush-queue-btn" class="btn btn-subtle btn-sm">⚡ Sync Queue (' + syncQueue.length + ')</button>' +
+              '</div>' +
+              '<div id="fb-diag-box" style="display:none;margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--pearl);border:1px solid var(--royal-border);font-size:12px;font-weight:700;"></div>' +
             '</form>' +
+          '</div>' +
+
+          '<div class="card card-royal" style="margin-bottom:14px;">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">' +
+              '<div>' +
+                '<div style="font-size:15px;font-weight:800;">🏪 Shop Booking Control (Live Remote)</div>' +
+                '<div style="font-size:11.5px;color:var(--muted);">Instantly pause or reopen customer pickup bookings across all phones.</div>' +
+              '</div>' +
+              '<button type="button" class="duty-switch-btn' + (bookingOpen ? ' on' : '') + '" id="admin-toggle-booking-btn" aria-label="Toggle Shop Bookings">' +
+                '<span class="duty-switch-knob">' + (bookingOpen ? '✓' : '⏸') + '</span>' +
+              '</button>' +
+            '</div>' +
+            '<div style="font-size:12px;font-weight:800;margin-bottom:6px;color:' + (bookingOpen ? 'var(--green)' : 'var(--red)') + ';">' +
+              (bookingOpen ? '🟢 Shop Bookings: OPEN (Accepting Pickups)' : '🔴 Shop Bookings: PAUSED (Browse Only Mode)') +
+            '</div>' +
+            '<div style="display:flex;gap:6px;">' +
+              '<input id="admin-closed-msg-input" class="form-input" style="padding:8px 10px;font-size:12px;" placeholder="Message shown when paused..." value="' + esc(state.settings.bookingClosedMsg || '') + '" />' +
+              '<button type="button" id="admin-save-closed-msg-btn" class="btn btn-primary btn-sm" style="white-space:nowrap;">Save Msg</button>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="card" style="margin-bottom:14px;">' +
+            '<div style="font-size:15px;font-weight:800;margin-bottom:4px;">💾 Full Business Backup &amp; Restore</div>' +
+            '<div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Download all Orders, Customers, Rate List &amp; Settings as a JSON backup or restore anytime.</div>' +
+            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">' +
+              '<button type="button" id="admin-export-backup-btn" class="btn btn-royal btn-sm">⬇️ Download Backup</button>' +
+              '<label class="btn btn-outline btn-sm" style="margin:0;cursor:pointer;">⬆️ Restore JSON<input type="file" id="admin-import-backup-input" accept="application/json,.json" style="display:none;" /></label>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="card" style="margin-bottom:14px;">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">' +
+              '<div style="font-size:14.5px;font-weight:800;">🔐 Recommended Firebase Rules</div>' +
+              '<button type="button" id="fb-copy-rules-btn" class="btn btn-outline btn-sm" style="padding:4px 9px;font-size:11px;">📋 Copy Rules</button>' +
+            '</div>' +
+            '<div style="font-size:11.5px;color:var(--muted);">Paste in Firebase Console -> Realtime Database -> Rules to lock Admin config writes.</div>' +
+            '<pre class="rules-code-box">' + esc(RECOMMENDED_FB_RULES) + '</pre>' +
+          '</div>' +
+
+          '<div class="card" style="margin-bottom:14px;">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">' +
+              '<div style="font-size:14.5px;font-weight:800;">👥 Synced Customer Directory (' + custPhones.length + ')</div>' +
+              '<button type="button" class="btn btn-subtle btn-sm" style="padding:4px 9px;font-size:11px;" data-staff-pull-cloud="1">🔄 Refresh</button>' +
+            '</div>' +
+            (customerRowsHtml || '<div style="font-size:12px;color:var(--muted);margin-top:4px;">No customers synced yet.</div>') +
           '</div>' +
 
           '<div class="card">' +
@@ -7631,9 +7663,18 @@
         updatePinModalUI();
       });
 
+      var pinFailedAttempts = 0;
+      var pinLockUntilTs = 0;
+
       document.getElementById('pin-keypad').addEventListener('click', function (e) {
         var key = e.target.closest('[data-digit]');
         if (!key) return;
+        var nowMs = Date.now();
+        if (pinLockUntilTs > nowMs) {
+          var remSec = Math.ceil((pinLockUntilTs - nowMs) / 1000);
+          document.getElementById('pin-error-msg').textContent = 'Too many wrong attempts. Try again in ' + remSec + 's.';
+          return;
+        }
         var d = key.getAttribute('data-digit');
         document.getElementById('pin-error-msg').textContent = '';
 
@@ -7645,10 +7686,19 @@
         if (state.pinBuffer.length === 6) {
           var expected = state.pins[state.pinRole];
           if (state.pinBuffer === expected) {
+            pinFailedAttempts = 0;
+            pinLockUntilTs = 0;
             state.pinBuffer = '';
             enterStaffRole(state.pinRole);
           } else {
-            document.getElementById('pin-error-msg').textContent = 'Incorrect 6-digit PIN for ' + state.pinRole.toUpperCase();
+            pinFailedAttempts++;
+            if (pinFailedAttempts >= 5) {
+              pinLockUntilTs = Date.now() + 30000;
+              pinFailedAttempts = 0;
+              document.getElementById('pin-error-msg').textContent = 'Locked for 30 seconds after 5 failed attempts.';
+            } else {
+              document.getElementById('pin-error-msg').textContent = 'Incorrect PIN (' + (5 - pinFailedAttempts) + ' tries left)';
+            }
             state.pinBuffer = '';
             setTimeout(updatePinModalUI, 250);
           }
@@ -7806,12 +7856,6 @@
           pullAllFromCloud(true);
           return;
         }
-        if (e.target.closest('#staff-acc-open-photos-btn')) {
-          state.adminPage = 'notifications';
-          closeStaffAccountView();
-          renderAdminPortal();
-          return;
-        }
         if (e.target.closest('#toggle-admin-power-btn')) {
           adminPowerPanelExpanded = !adminPowerPanelExpanded;
           var box = document.getElementById('admin-power-expand-box');
@@ -7829,80 +7873,76 @@
             admin: 'Admin'
           };
           var niceLabel = roleLabels[targetRole] || targetRole;
-          if (!confirm('Sirf ' + niceLabel + ' ki saari history aur notifications delete karni hain? (Customers ka data safe rahega)')) return;
-
-          var remainingNotifs = [];
-          for (var nIdx = 0; nIdx < state.notifications.length; nIdx++) {
-            var nt = state.notifications[nIdx];
-            if (!nt) continue;
-            if (nt.targetRole === targetRole) {
-              if (nt.id) fbRequest('DELETE', 'notifications/' + encodeURIComponent(nt.id), null);
-            } else {
-              remainingNotifs.push(nt);
-            }
-          }
-          state.notifications = remainingNotifs;
-          writeJSON(NOTIF_LOG_KEY, state.notifications);
-
-          if (targetRole === 'rider') {
-            state.riderLive = {
-              active: false,
-              lat: null,
-              lng: null,
-              speed: null,
-              heading: null,
-              accuracy: null,
-              riderId: 'RDR-01',
-              orderId: '',
-              arrivedOrderId: '',
-              updatedAt: ''
-            };
-            writeJSON(RIDER_LIVE_KEY, state.riderLive);
-            fbRequest('PUT', 'riderLive', state.riderLive);
-
-            for (var k = 0; k < state.orders.length; k++) {
-              var ord = state.orders[k];
-              if (!ord) continue;
-              delete ord.riderAppointed;
-              delete ord.riderAppointedAt;
-              delete ord.riderArrivedAtLocation;
-              delete ord.riderArrivedAt;
-              delete ord.riderLastLat;
-              delete ord.riderLastLng;
-              delete ord.handoverPiecesDone;
-              delete ord.handoverConfirmed;
-              delete ord.handoverAt;
-              pushOrderToCloud(ord);
-            }
-          } else if (targetRole === 'employee') {
-            for (var k = 0; k < state.orders.length; k++) {
-              var ord = state.orders[k];
-              if (!ord) continue;
-              delete ord.assignedEmployeeId;
-              delete ord.handoverPiecesDone;
-              delete ord.handoverConfirmed;
-              delete ord.handoverAt;
-              ord.pendingPhotos = (ord.pendingPhotos || []).filter(function (p) {
-                return String(p.uploadedByRole || '').toLowerCase() !== 'employee';
-              });
-              pushOrderToCloud(ord);
-            }
-          } else if (targetRole === 'admin') {
-            state.adminUnlockedOrders = {};
-            for (var k = 0; k < state.orders.length; k++) {
-              var ord = state.orders[k];
-              if (!ord) continue;
-              ord.pendingPhotos = [];
-              if (ord.status === 'Delivered' || ord.status === 'Cancelled') {
-                ord.adminArchived = true;
+          openRiderStepConfirmModal({
+            title: '🗑️ Clear ' + niceLabel + ' History?',
+            desc: 'Sirf <strong>' + esc(niceLabel) + '</strong> ki history aur logs delete honge. Customers ka data safe rahega.',
+            okLabel: '✓ Yes, Clear Now',
+            onConfirm: function () {
+              var remainingNotifs = [];
+              for (var nIdx = 0; nIdx < state.notifications.length; nIdx++) {
+                var nt = state.notifications[nIdx];
+                if (!nt) continue;
+                if (nt.targetRole === targetRole) {
+                  if (nt.id) fbRequest('DELETE', 'notifications/' + encodeURIComponent(nt.id), null);
+                } else {
+                  remainingNotifs.push(nt);
+                }
               }
-              pushOrderToCloud(ord);
-            }
-          }
+              state.notifications = remainingNotifs;
+              writeJSON(NOTIF_LOG_KEY, state.notifications);
 
-          writeJSON(KEYS.ORDERS, state.orders);
-          openStaffAccountView();
-          showToast(niceLabel + ' history deleted! Customers data safe.');
+              if (targetRole === 'rider') {
+                state.riderLive = {
+                  active: false, lat: null, lng: null, speed: null, heading: null, accuracy: null,
+                  riderId: 'RDR-01', orderId: '', arrivedOrderId: '', updatedAt: ''
+                };
+                writeJSON(RIDER_LIVE_KEY, state.riderLive);
+                fbRequest('PUT', 'riderLive', state.riderLive);
+
+                for (var k = 0; k < state.orders.length; k++) {
+                  var ord = state.orders[k];
+                  if (!ord) continue;
+                  delete ord.riderAppointed;
+                  delete ord.riderAppointedAt;
+                  delete ord.riderArrivedAtLocation;
+                  delete ord.riderArrivedAt;
+                  delete ord.riderLastLat;
+                  delete ord.riderLastLng;
+                  delete ord.handoverPiecesDone;
+                  delete ord.handoverConfirmed;
+                  delete ord.handoverAt;
+                  pushOrderToCloud(ord);
+                }
+              } else if (targetRole === 'employee') {
+                for (var k = 0; k < state.orders.length; k++) {
+                  var ord = state.orders[k];
+                  if (!ord) continue;
+                  delete ord.assignedEmployeeId;
+                  delete ord.handoverPiecesDone;
+                  delete ord.handoverConfirmed;
+                  delete ord.handoverAt;
+                  ord.pendingPhotos = (ord.pendingPhotos || []).filter(function (p) {
+                    return String(p.uploadedByRole || '').toLowerCase() !== 'employee';
+                  });
+                  pushOrderToCloud(ord);
+                }
+              } else if (targetRole === 'admin') {
+                state.adminUnlockedOrders = {};
+                for (var k = 0; k < state.orders.length; k++) {
+                  var ord = state.orders[k];
+                  if (!ord) continue;
+                  ord.pendingPhotos = [];
+                  if (ord.status === 'Delivered' || ord.status === 'Cancelled') {
+                    ord.adminArchived = true;
+                  }
+                  pushOrderToCloud(ord);
+                }
+              }
+              writeJSON(KEYS.ORDERS, state.orders);
+              openStaffAccountView();
+              showToast(niceLabel + ' history cleared!');
+            }
+          });
           return;
         }
         if (e.target.closest('#staff-logout-btn')) {
@@ -8250,22 +8290,7 @@
         window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener');
       });
 
-      document.getElementById('view-terms-modal-btn').addEventListener('click', function () {
-        var src = document.getElementById('terms-scroll-area');
-        var dst = document.getElementById('modal-terms-clone');
-        dst.innerHTML = src ? src.innerHTML : '';
-        openModal('modal-terms-view');
-      });
-
       var ARCHIVED_PROFILES_KEY = 'sakura_archived_profiles_v1';
-
-      document.getElementById('customer-logout-btn').addEventListener('click', function () {
-        state.activePhone = '';
-        localStorage.removeItem(KEYS.ACTIVE_PHONE);
-        renderLoginScreen();
-        showScreen('screen-login');
-        showToast('Account switched/logged out. Select another account or enter phone number.');
-      });
 
 
 
@@ -8285,8 +8310,10 @@
         var season = getCurrentSeasonInfo(now);
         var isDay = resolveIsDaytime(cached && cached.isDay, now);
         if (cached && cached.temp != null) {
-          var wx = classifyWeatherForecast(cached.code, cached.wind, isDay);
-          showToast(wx.icon + ' ' + Math.round(Number(cached.temp)) + '°C • ' + wx.label + ' • ' + (isDay ? 'Day' : 'Night') + ' • ' + season.label);
+          var wx = classifyWeatherForecast(cached.code, cached.wind, isDay, cached.temp);
+          var wxIconMap = { sunny: '☀️', cloudy: isDay ? '⛅' : '🌙', fog: '🌫️', rain: '🌧️', snow: '❄️', hail: '🌨️', hailstorm: '⛈️', wind: '💨', windstorm: '🌪️', 'cold-dry': '❄️' };
+          var wxIc = wxIconMap[wx.key] || (isDay ? '☀️' : '🌙');
+          showToast(wxIc + ' ' + Math.round(Number(cached.temp)) + '°C • ' + wx.label + ' • ' + (isDay ? 'Day' : 'Night') + ' • ' + season.label);
         } else {
           showToast('Updating weather for saved pin...');
         }
@@ -8666,6 +8693,49 @@
           writeJSON(KEYS.ORDERS, state.orders);
           if (updatedOrd) pushOrderToCloud(updatedOrd);
           showToast('Order ' + orderId + ' updated to ' + statusSel.value);
+          return;
+        }
+
+        if (e.target.id === 'admin-import-backup-input') {
+          var bFile = e.target.files && e.target.files[0];
+          if (!bFile) return;
+          var rdr = new FileReader();
+          rdr.onload = function (ev) {
+            try {
+              var parsed = JSON.parse(String(ev.target.result || '{}'));
+              if (parsed.settings && typeof parsed.settings === 'object') {
+                state.settings = Object.assign({}, DEFAULT_SETTINGS, parsed.settings);
+                writeJSON(KEYS.SETTINGS, state.settings);
+              }
+              if (Array.isArray(parsed.catalog) && parsed.catalog.length) {
+                state.catalog = normalizeCatalog(parsed.catalog);
+                writeJSON(KEYS.CATALOG, state.catalog);
+              }
+              if (Array.isArray(parsed.orders)) {
+                state.orders = parsed.orders;
+                writeJSON(KEYS.ORDERS, state.orders);
+              }
+              if (parsed.customers && typeof parsed.customers === 'object') {
+                state.customers = Object.assign({}, state.customers, parsed.customers);
+                writeJSON(KEYS.CUSTOMERS, state.customers);
+              }
+              if (parsed.referrals && typeof parsed.referrals === 'object') {
+                state.referrals = Object.assign({}, state.referrals, parsed.referrals);
+                writeJSON(KEYS.REFERRALS, state.referrals);
+              }
+              if (parsed.pins && typeof parsed.pins === 'object') {
+                state.pins = Object.assign({}, DEFAULT_PINS, parsed.pins);
+                writeJSON(KEYS.PINS, state.pins);
+              }
+              pushAllToCloud(function () {
+                renderAdminPortal();
+                showToast('Backup restored & pushed to Firebase!');
+              });
+            } catch (err) {
+              showToast('Invalid backup JSON file.');
+            }
+          };
+          rdr.readAsText(bFile);
           return;
         }
 
@@ -9068,25 +9138,97 @@
           return;
         }
 
-        var seasonBtn = e.target.closest('[data-season-preset]');
-        if (seasonBtn) {
-          var preset = seasonBtn.getAttribute('data-season-preset');
-          state.seasonalPreset = preset;
-          try { localStorage.setItem(KEYS.SEASONAL_PRESET, preset); } catch (err) {}
-          if (preset === 'none') {
-            syncAllLogos('', false);
-            pushLogoToCloud('');
-            pushConfigToCloud();
+        if (e.target.id === 'fb-pull-now-btn') {
+          pullAllFromCloud(true);
+          return;
+        }
+
+        if (e.target.id === 'fb-test-conn-btn') {
+          var diag = document.getElementById('fb-diag-box');
+          if (diag) { diag.style.display = 'block'; diag.textContent = 'Testing Firebase connection...'; }
+          var t0 = Date.now();
+          sendDirectFirebase('GET', 'config', null, function (data, ok, errMsg) {
+            var ms = Date.now() - t0;
+            if (diag) {
+              diag.style.display = 'block';
+              diag.style.color = ok ? 'var(--green)' : 'var(--red)';
+              diag.textContent = ok
+                ? ('✅ Connected in ' + ms + 'ms • Orders: ' + state.orders.length + ' • Customers: ' + Object.keys(state.customers || {}).length + ' • Queue: ' + syncQueue.length)
+                : ('❌ Failed (' + ms + 'ms): ' + (errMsg || 'Check URL / Auth Token / Rules'));
+            }
+          });
+          return;
+        }
+
+        if (e.target.id === 'fb-flush-queue-btn') {
+          if (!syncQueue.length) {
+            showToast('Sync queue is already empty!');
+            return;
+          }
+          flushSyncQueue(function (ok) {
             renderAdminPortal();
-            showToast('Restored standard Cherry Blossom logo.');
+            showToast(ok ? 'All queued changes synced!' : 'Some items still pending—check connection.');
+          });
+          return;
+        }
+
+        if (e.target.id === 'fb-copy-rules-btn') {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(RECOMMENDED_FB_RULES).then(function () {
+              showToast('Recommended Firebase Rules copied!');
+            }).catch(function () {
+              showToast('Select & copy rules from the box below.');
+            });
           } else {
-            generatePresetSeasonLogo(preset);
+            showToast('Select & copy rules from the box below.');
           }
           return;
         }
 
-        if (e.target.id === 'fb-pull-now-btn') {
-          pullAllFromCloud(true);
+        if (e.target.closest('#admin-toggle-booking-btn')) {
+          state.settings.bookingOpen = (state.settings.bookingOpen === false) ? true : false;
+          writeJSON(KEYS.SETTINGS, state.settings);
+          pushConfigToCloud();
+          renderAdminPortal();
+          showToast(state.settings.bookingOpen ? 'Shop bookings OPENED!' : 'Shop bookings PAUSED!');
+          return;
+        }
+
+        if (e.target.id === 'admin-save-closed-msg-btn') {
+          var mInp = document.getElementById('admin-closed-msg-input');
+          if (mInp) state.settings.bookingClosedMsg = mInp.value.trim();
+          writeJSON(KEYS.SETTINGS, state.settings);
+          pushConfigToCloud();
+          showToast('Paused message saved & synced!');
+          return;
+        }
+
+        if (e.target.id === 'admin-export-backup-btn') {
+          try {
+            var backup = {
+              app: 'Sakura Dry Cleaners',
+              exportedAt: new Date().toISOString(),
+              settings: state.settings,
+              catalog: state.catalog,
+              orders: state.orders,
+              customers: state.customers,
+              referrals: state.referrals,
+              pins: state.pins
+            };
+            var blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = 'Sakura-Backup-' + new Date().toISOString().slice(0, 10) + '.json';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(function () { try { URL.revokeObjectURL(url); } catch (er) {} }, 2000);
+            showToast('Backup JSON downloaded!');
+          } catch (err) {
+            showToast('Backup export failed.');
+          }
+          return;
         }
       });
 
@@ -9113,6 +9255,8 @@
         if (e.target.id === 'admin-firebase-form') {
           e.preventDefault();
           var rawUrl = document.getElementById('fb-db-url-input').value.trim();
+          var authInp = document.getElementById('fb-auth-token-input');
+          if (authInp) setFirebaseAuthToken(authInp.value.trim());
           var savedUrl = setFirebaseBaseUrl(rawUrl);
           if (!savedUrl) {
             showToast('Firebase URL cleared (local mode).');
@@ -9158,6 +9302,230 @@
           showToast('All 3 role PINs updated.');
         }
       });
+
+      // Top-Level Staff Portal Language Switch, Rider Bottom Nav, Duty Switch & Guided Rider Flow
+      document.addEventListener('click', function (e) {
+        var rNavBtn = e.target.closest('[data-rider-nav]');
+        if (rNavBtn && state.staffRole === 'rider') {
+          state.riderPage = rNavBtn.getAttribute('data-rider-nav') || 'queue';
+          closeStaffAccountView();
+          renderRiderPortal();
+          scrollAppToTop();
+          return;
+        }
+
+        var langBtn = e.target.closest('[data-set-portal-lang]');
+        if (langBtn) {
+          var parts = langBtn.getAttribute('data-set-portal-lang').split('::');
+          var targetP = parts[0];
+          var chosenL = parts[1] === 'en' ? 'en' : 'hi';
+          if (targetP === 'rider') state.settings.riderLang = chosenL;
+          if (targetP === 'employee') state.settings.employeeLang = chosenL;
+          writeJSON(KEYS.SETTINGS, state.settings);
+          pushConfigToCloud();
+          renderAdminPortal();
+          showToast((targetP === 'rider' ? 'Rider' : 'Employee') + ' language set to ' + (chosenL === 'en' ? 'English' : 'हिन्दी') + '!');
+          return;
+        }
+
+        var dutyBtn = e.target.closest('[data-rider-toggle-duty]');
+        if (dutyBtn) {
+          toggleRiderDutySwitch();
+          return;
+        }
+
+        var flowBtn = e.target.closest('[data-open-rider-flow]');
+        if (flowBtn) {
+          openRiderFlowModal(flowBtn.getAttribute('data-open-rider-flow'));
+          return;
+        }
+
+        var dmgModeBtn = e.target.closest('[data-rider-dmg-mode]');
+        if (dmgModeBtn) {
+          var oid = dmgModeBtn.getAttribute('data-order-id');
+          riderFlowDamageMode[oid] = dmgModeBtn.getAttribute('data-rider-dmg-mode') || 'none';
+          renderRiderFlowModalContent();
+          return;
+        }
+
+        var noDmgBtn = e.target.closest('[data-rider-confirm-nodmg]');
+        if (noDmgBtn) {
+          var oid = noDmgBtn.getAttribute('data-rider-confirm-nodmg');
+          var ord = state.orders.find(function (o) { return o.orderId === oid; });
+          if (ord) {
+            ord.riderDamageChecked = true;
+            ord.riderDamageNote = 'No Damage';
+            writeJSON(KEYS.ORDERS, state.orders);
+            pushOrderToCloud(ord);
+          }
+          renderRiderFlowModalContent();
+          return;
+        }
+
+        var upFlowPhoto = e.target.closest('[data-rider-flow-upload-photo]');
+        if (upFlowPhoto) {
+          var oid = upFlowPhoto.getAttribute('data-rider-flow-upload-photo');
+          var draft = pendingOrderPhotoDrafts[oid];
+          if (!draft || !draft.dataUrl) {
+            showToast(state.settings.riderLang === 'en' ? 'Please capture or select a photo first.' : 'पहले नुकसान की फोटो चुनें / क्लिक करें।');
+            return;
+          }
+          var capEl = document.querySelector('[data-rider-flow-photo-cap="' + oid + '"]');
+          var capVal = capEl ? capEl.value.trim() : '';
+          addPhotoToOrder(oid, draft.dataUrl, capVal || 'Damage Photo', 'rider');
+          delete pendingOrderPhotoDrafts[oid];
+          var ord = state.orders.find(function (o) { return o.orderId === oid; });
+          if (ord) {
+            ord.riderDamageChecked = true;
+            writeJSON(KEYS.ORDERS, state.orders);
+            pushOrderToCloud(ord);
+          }
+          showToast(state.settings.riderLang === 'en' ? 'Photo sent to Admin!' : 'फोटो एडमिन को भेज दी गई!');
+          renderRiderFlowModalContent();
+          return;
+        }
+      });
+
+      document.addEventListener('change', function (e) {
+        var fInp = e.target.closest('[data-rider-flow-photo-file]');
+        if (!fInp) return;
+        var oid = fInp.getAttribute('data-rider-flow-photo-file');
+        var file = fInp.files && fInp.files[0];
+        if (!file || !oid) return;
+        compressOrderPhotoFile(file, function (dataUrl) {
+          if (!dataUrl) return;
+          pendingOrderPhotoDrafts[oid] = Object.assign({}, pendingOrderPhotoDrafts[oid] || {}, { dataUrl: dataUrl });
+          renderRiderFlowModalContent();
+        });
+      });
+
+      var riderFlowBodyEl = document.getElementById('rider-flow-body');
+      if (riderFlowBodyEl) {
+        riderFlowBodyEl.addEventListener('click', function (e) {
+          var appBtn = e.target.closest('[data-rider-appoint-order]');
+          if (appBtn) {
+            var oid = appBtn.getAttribute('data-rider-appoint-order');
+            var ord = state.orders.find(function (o) { return o.orderId === oid; });
+            if (ord) {
+              ord.riderAppointed = true;
+              ord.riderAppointedAt = new Date().toISOString();
+              writeJSON(KEYS.ORDERS, state.orders);
+              pushOrderToCloud(ord);
+            }
+            startContinuousRiderLiveLocation(oid, 'RDR-01');
+            showRoleNotification('customer', 'Rider on the way (' + oid + ')', 'Sakura rider is heading to your location for pickup.', { orderId: oid });
+            showRoleNotification('admin', 'Rider Dispatched (' + oid + ')', 'Rider started pickup for ' + oid + '.', { orderId: oid });
+            renderRiderFlowModalContent();
+            renderRiderPortal();
+            return;
+          }
+
+          var arrBtn = e.target.closest('[data-rider-arrived-ok]');
+          if (arrBtn) {
+            var oid = arrBtn.getAttribute('data-rider-arrived-ok');
+            var ord = state.orders.find(function (o) { return o.orderId === oid; });
+            if (ord) {
+              ord.riderArrivedAtLocation = true;
+              ord.riderArrivedAt = new Date().toISOString();
+              writeJSON(KEYS.ORDERS, state.orders);
+              pushOrderToCloud(ord);
+            }
+            showRoleNotification('customer', 'Rider Arrived (' + oid + ')', 'Sakura rider has reached your doorstep.', { orderId: oid });
+            showRoleNotification('admin', 'Rider Reached (' + oid + ')', 'Rider reached doorstep for ' + oid + '.', { orderId: oid });
+            renderRiderFlowModalContent();
+            renderRiderPortal();
+            return;
+          }
+
+          var stBtn = e.target.closest('[data-rider-status]');
+          if (stBtn) {
+            var oid = stBtn.getAttribute('data-order-id');
+            var st = stBtn.getAttribute('data-rider-status');
+            var ord = state.orders.find(function (o) { return o.orderId === oid; });
+            if (ord) {
+              ord.status = st;
+              if (st === 'Picked Up') ord.pickedUpAt = new Date().toISOString();
+              if (st === 'Delivered') ord.deliveredAt = new Date().toISOString();
+              writeJSON(KEYS.ORDERS, state.orders);
+              pushOrderToCloud(ord);
+            }
+            showRoleNotification('customer', 'Order ' + st + ' (' + oid + ')', 'Your order ' + oid + ' is now ' + st + '.', { orderId: oid });
+            showRoleNotification('admin', 'Order ' + st + ' (' + oid + ')', 'Rider marked ' + oid + ' as ' + st + '.', { orderId: oid });
+            renderRiderFlowModalContent();
+            renderRiderPortal();
+            showToast(oid + ' • ' + st);
+            return;
+          }
+
+          var pBtn = e.target.closest('[data-toggle-handover-piece]');
+          if (pBtn) {
+            var raw = pBtn.getAttribute('data-toggle-handover-piece').split('::');
+            var oid = raw[0];
+            var pKey = raw.slice(1).join('::');
+            var ord = state.orders.find(function (o) { return o.orderId === oid; });
+            if (ord) {
+              ord.handoverPiecesDone = Array.isArray(ord.handoverPiecesDone) ? ord.handoverPiecesDone : [];
+              var idx = ord.handoverPiecesDone.indexOf(pKey);
+              if (idx === -1) ord.handoverPiecesDone.push(pKey);
+              else ord.handoverPiecesDone.splice(idx, 1);
+              writeJSON(KEYS.ORDERS, state.orders);
+              pushOrderToCloud(ord);
+              renderRiderFlowModalContent();
+            }
+            return;
+          }
+
+          var hoBtn = e.target.closest('[data-confirm-employee-handover]');
+          if (hoBtn) {
+            var oid = hoBtn.getAttribute('data-confirm-employee-handover');
+            var empInp = riderFlowBodyEl.querySelector('[data-rider-emp-id="' + oid + '"]');
+            var empId = (empInp && empInp.value.trim()) ? empInp.value.trim().toUpperCase() : '';
+            var isEn = state.settings && state.settings.riderLang === 'en';
+            if (!empId) {
+              showToast(isEn ? 'Enter Employee ID first (e.g. EMP-01).' : 'पहले Employee ID डालें (e.g. EMP-01)।');
+              return;
+            }
+            var ord = state.orders.find(function (o) { return o.orderId === oid; });
+            var items = (ord && Array.isArray(ord.items)) ? ord.items : [];
+            var doneList = (ord && Array.isArray(ord.handoverPiecesDone)) ? ord.handoverPiecesDone : [];
+            if (items.length > 0 && doneList.length < items.length) {
+              showToast(isEn ? ('Please check all ' + items.length + ' garments first!') : ('पहले सभी ' + items.length + ' कपड़ों को चेक करें!'));
+              return;
+            }
+            var checklistHtml = (items.length > 0)
+              ? items.map(function (it, idx) {
+                  return '<label style="display:flex;align-items:center;gap:8px;padding:6px 4px;font-size:13px;font-weight:700;"><input type="checkbox" data-hv-chk="1" style="width:18px;height:18px;accent-color:var(--royal);" /><span>' + (idx + 1) + '. ' + esc(it.name) + ' × ' + it.qty + '</span></label>';
+                }).join('') +
+                '<label style="display:flex;align-items:center;gap:8px;padding:8px 4px;font-size:13px;font-weight:800;"><input type="checkbox" data-hv-chk="1" style="width:18px;height:18px;accent-color:var(--royal);" /><span>' + (isEn ? ('Counted & handed all garments to ' + esc(empId) + '.') : ('सभी कपड़े गिनती करके ' + esc(empId) + ' को सौंप दिए।')) + '</span></label>'
+              : '<label style="display:flex;align-items:center;gap:8px;padding:6px 4px;font-size:13px;font-weight:800;"><input type="checkbox" data-hv-chk="1" style="width:18px;height:18px;accent-color:var(--royal);" /><span>' + (isEn ? ('Double-checked & handed bag to ' + esc(empId) + '.') : ('बैग डबल चेक करके ' + esc(empId) + ' को सौंप दिया।')) + '</span></label>';
+
+            openRiderStepConfirmModal({
+              title: isEn ? '🤝 Double-Verification Handover' : '🤝 डबल वेरिफिकेशन हैंडओवर',
+              desc: isEn
+                ? ('Tick all boxes to confirm handover of <strong>' + esc(oid) + '</strong> to <strong>' + esc(empId) + '</strong>:')
+                : ('ऑर्डर <strong>' + esc(oid) + '</strong> को <strong>' + esc(empId) + '</strong> को सौंपने से पहले सभी बॉक्स टिक करें:'),
+              checklistHtml: checklistHtml,
+              requireAllChecked: true,
+              okLabel: isEn ? '✓ Confirm Handover' : '✓ हाँ, हैंडओवर पक्का करें',
+              onConfirm: function () {
+                var targetOrd = state.orders.find(function (o) { return o.orderId === oid; });
+                if (targetOrd) {
+                  targetOrd.assignedEmployeeId = empId;
+                  targetOrd.handoverConfirmed = true;
+                  targetOrd.handoverAt = new Date().toISOString();
+                  writeJSON(KEYS.ORDERS, state.orders);
+                  pushOrderToCloud(targetOrd);
+                }
+                showRoleNotification('employee', 'Handover Confirmed (' + oid + ')', 'Rider handed over ' + oid + ' to ' + empId + '.', { orderId: oid });
+                showRoleNotification('admin', 'Handover Done (' + oid + ')', 'Rider handed over ' + oid + ' to ' + empId + '.', { orderId: oid });
+                renderRiderFlowModalContent();
+                renderRiderPortal();
+                showToast(isEn ? 'Handover confirmed!' : 'हैंडओवर पूरा हो गया!');
+              }
+            });
+          }
+        });
+      }
 
       applyThemeMode(state.theme);
       syncAllLogos(window.SAKURA_ACTIVE_LOGO, true);
@@ -9396,11 +9764,7 @@
           showToast('Switched / logged out. Select an account or enter details.');
         }
 
-        var vTermsBtn = document.getElementById('view-terms-modal-btn');
-        if (vTermsBtn) vTermsBtn.addEventListener('click', function (e) { e.preventDefault(); handleViewTermsAction(); });
 
-        var swBtn = document.getElementById('customer-logout-btn');
-        if (swBtn) swBtn.addEventListener('click', function (e) { e.preventDefault(); handleSwitchLogoutAction(); });
 
         document.addEventListener('click', function (e) {
           if (e.target.closest('#view-terms-modal-btn')) {

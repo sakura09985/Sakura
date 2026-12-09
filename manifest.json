@@ -2,8 +2,8 @@
   "id": "./",
   "name": "Sakura Dry Cleaners",
   "short_name": "Sakura",
-  "description": "Dry Cleaning, Steam Ironing, Laundry, Charak, Upholstery & Footwear Care — Virat Nagar Phase 2, Panipat",
-  "start_url": "./?v=12",
+  "description": "Dry Cleaning, Steam Ironing, Laundry, Charak, Upholstery & Footwear Care \u2014 Virat Nagar Phase 2, Panipat",
+  "start_url": "./?v=13",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
@@ -23,5 +23,10 @@
       "purpose": "any maskable"
     }
   ],
-  "categories": ["lifestyle", "shopping", "utilities"]
+  "categories": [
+    "lifestyle",
+    "shopping",
+    "utilities"
+  ],
+  "prefer_related_applications": false
 }
