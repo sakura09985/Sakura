@@ -1417,434 +1417,6 @@
       92% { filter: brightness(1); }
     }
 
-    .topbar-inner {
-      position: relative;
-      z-index: 4;
-      width: 100%;
-    }
-
-    .topbar-brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-width: 0;
-      flex: 1;
-    }
-
-    .topbar-title {
-      font-size: 17px;
-      font-weight: 800;
-      letter-spacing: -0.01em;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .topbar-sub {
-      font-size: 12px;
-      color: #E4E4E7;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      cursor: pointer;
-    }
-
-    .topbar-wx-right {
-      position: relative;
-      z-index: 5;
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-      justify-content: center;
-      gap: 2px;
-      flex-shrink: 0;
-      cursor: pointer;
-      text-align: right;
-    }
-
-    .topbar-wx-main {
-      font-size: 15.5px;
-      font-weight: 900;
-      line-height: 1.15;
-      color: #FFFFFF;
-      letter-spacing: -0.02em;
-      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
-    }
-
-    .topbar-wx-meta {
-      font-size: 11px;
-      font-weight: 700;
-      line-height: 1.15;
-      color: #E0F2FE;
-      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
-    }
-
-    .customer-content { padding-bottom: calc(86px + var(--safe-bottom)); }
-    .tab-pane { display: none; }
-    .tab-pane.active { display: block; animation: tabFadeIn 0.16s ease-out; }
-
-    @keyframes tabFadeIn {
-      from { opacity: 0; transform: translateY(4px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    .bottom-nav {
-      position: fixed;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      z-index: 120;
-      background: #0A0A0A;
-      border-top: 2px solid #1D4ED8;
-      padding: 6px 8px calc(6px + var(--safe-bottom));
-    }
-
-    .bottom-nav-inner {
-      max-width: 720px;
-      margin: 0 auto;
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 4px;
-    }
-
-    .nav-btn {
-      position: relative;
-      background: transparent;
-      border: none;
-      color: #A1A1AA;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 3px;
-      padding: 6px 4px;
-      font-size: 11px;
-      font-weight: 700;
-      border-radius: 10px;
-      cursor: pointer;
-    }
-
-    .nav-btn.active { color: #FFFFFF; background: #1D4ED8; }
-
-    .nav-badge {
-      position: absolute;
-      top: 2px;
-      right: 22%;
-      background: #1D4ED8;
-      color: #FFFFFF;
-      border: 1px solid #FFFFFF;
-      font-size: 10px;
-      font-weight: 800;
-      min-width: 17px;
-      height: 17px;
-      border-radius: 999px;
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 0 4px;
-    }
-
-    .nav-badge.visible { display: inline-flex; }
-
-    .delivery-toggle {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      background: #18181B;
-      border: 1px solid rgba(59, 130, 246, 0.45);
-      border-radius: var(--radius-md);
-      padding: 4px;
-      gap: 4px;
-    }
-
-    .delivery-opt {
-      border: none;
-      background: transparent;
-      color: #D4D4D8;
-      padding: 9px 8px;
-      border-radius: 9px;
-      font-size: 12.5px;
-      font-weight: 700;
-      cursor: pointer;
-      text-align: center;
-    }
-
-    .delivery-opt.active { background: #1D4ED8; color: #FFFFFF; }
-
-    .quick-cat-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      margin-top: 10px;
-    }
-
-    @media (min-width: 520px) {
-      .quick-cat-grid { grid-template-columns: repeat(4, 1fr); }
-    }
-
-    .quick-cat-btn {
-      background: var(--white);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      padding: 10px 8px;
-      text-align: center;
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 4px;
-    }
-
-    .quick-cat-btn.active { border-color: var(--royal); background: var(--royal-soft); }
-
-    .cat-icon-pill {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 34px;
-      height: 34px;
-      border-radius: 10px;
-      background: var(--royal-soft);
-      border: 1px solid var(--royal-border);
-      font-size: 18px;
-      line-height: 1;
-      margin-bottom: 2px;
-    }
-
-    .quick-cat-btn.active .cat-icon-pill { background: var(--royal); border-color: var(--royal-deep); }
-
-    .filter-chips-bar {
-      display: flex;
-      gap: 8px;
-      overflow-x: auto;
-      padding: 4px 0 8px;
-      scrollbar-width: none;
-    }
-
-    .filter-chips-bar::-webkit-scrollbar { display: none; }
-
-    .chip {
-      flex-shrink: 0;
-      padding: 7px 14px;
-      border-radius: 999px;
-      font-size: 12.5px;
-      font-weight: 700;
-      border: 1.5px solid var(--border);
-      background: var(--white);
-      color: var(--black);
-      cursor: pointer;
-    }
-
-    .chip.active { background: var(--royal); color: #FFFFFF; border-color: var(--royal); }
-
-    .category-block {
-      margin-top: 16px;
-      background: var(--white);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      overflow: hidden;
-    }
-
-    .category-header {
-      background: #0A0A0A;
-      color: #FFFFFF;
-      padding: 11px 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      border-bottom: 2px solid #1D4ED8;
-    }
-
-    .category-header h3 { font-size: 13.5px; font-weight: 800; letter-spacing: 0.03em; }
-
-    .item-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 12px 14px;
-      border-bottom: 1px solid var(--border);
-    }
-
-    .item-row:last-child { border-bottom: none; }
-    .item-info { min-width: 0; flex: 1; }
-    .item-name { font-size: 14px; font-weight: 700; color: var(--black); }
-    .item-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 3px; }
-    .item-price { font-size: 14px; font-weight: 800; color: var(--black); }
-
-    .range-note {
-      font-size: 11px;
-      font-weight: 600;
-      color: var(--royal-deep);
-      background: var(--royal-soft);
-      border: 1px solid var(--royal-border);
-      padding: 1px 6px;
-      border-radius: 5px;
-    }
-
-    .qty-stepper {
-      display: inline-flex;
-      align-items: center;
-      background: #0A0A0A;
-      color: #FFFFFF;
-      border: 1.5px solid #2563EB;
-      border-radius: 10px;
-      overflow: hidden;
-      flex-shrink: 0;
-    }
-
-    .qty-stepper button {
-      background: transparent;
-      border: none;
-      color: #FFFFFF;
-      font-size: 17px;
-      font-weight: 800;
-      width: 32px;
-      height: 32px;
-      cursor: pointer;
-    }
-
-    .qty-stepper span {
-      min-width: 24px;
-      text-align: center;
-      font-size: 13px;
-      font-weight: 800;
-      color: #FFFFFF;
-      background: #1D4ED8;
-      height: 32px;
-      line-height: 32px;
-      padding: 0 4px;
-    }
-
-    .add-btn {
-      background: var(--white);
-      color: var(--royal-deep);
-      border: 1.5px solid var(--royal);
-      border-radius: 10px;
-      padding: 6px 14px;
-      font-size: 12.5px;
-      font-weight: 800;
-      cursor: pointer;
-      flex-shrink: 0;
-    }
-
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 500;
-      background: rgba(5, 6, 10, 0.78);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-    }
-
-    .modal-backdrop.open { display: flex; }
-
-    .modal-card {
-      width: 100%;
-      max-width: 440px;
-      max-height: 90vh;
-      overflow-y: auto;
-      background: var(--white);
-      border: 1.5px solid var(--royal);
-      border-radius: var(--radius-lg);
-      padding: 18px;
-      box-shadow: var(--shadow-md);
-    }
-
-    .pin-dots { display: flex; justify-content: center; gap: 12px; margin: 16px 0; }
-    .pin-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--black); background: var(--white); }
-    .pin-dot.filled { background: var(--royal); border-color: var(--royal); }
-    .pin-keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-
-    .pin-key {
-      padding: 14px;
-      font-size: 18px;
-      font-weight: 800;
-      background: var(--pearl);
-      color: var(--black);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      cursor: pointer;
-    }
-
-    .staff-topbar {
-      background: #0A0A0A;
-      color: #FFFFFF;
-      padding: calc(12px + var(--safe-top)) 16px;
-      border-bottom: 2px solid #1D4ED8;
-      position: sticky;
-      top: 0;
-      z-index: 100;
-    }
-
-    .staff-tabs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 14px; scrollbar-width: none; }
-    .staff-tabs::-webkit-scrollbar { display: none; }
-
-    .status-pill {
-      display: inline-block;
-      padding: 3px 9px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 800;
-      background: var(--royal);
-      color: #FFFFFF;
-    }
-
-    .status-pill.cancelled {
-      background: var(--danger-soft);
-      color: var(--red);
-      border: 1px solid var(--danger-border);
-    }
-
-    .stat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 14px; }
-    .stat-box { background: var(--white); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px; }
-    .stat-num { font-size: 18px; font-weight: 900; color: var(--royal-deep); }
-    .stat-lbl { font-size: 11.5px; color: var(--muted); font-weight: 700; }
-
-    .toast {
-      position: fixed;
-      bottom: calc(82px + var(--safe-bottom));
-      left: 50%;
-      transform: translateX(-50%) translateY(20px);
-      background: #0A0A0A;
-      color: #FFFFFF;
-      border: 1.5px solid #2563EB;
-      padding: 10px 16px;
-      border-radius: 999px;
-      font-size: 13px;
-      font-weight: 700;
-      z-index: 900;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.2s ease, transform 0.2s ease;
-      max-width: 92vw;
-      text-align: center;
-    }
-
-    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-
-    .express-gold-alert {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      background: #FFFFFF !important;
-      color: #D97706 !important;
-      background-image: linear-gradient(110deg, #B45309 0%, #F59E0B 25%, #FDE047 50%, #F59E0B 75%, #92400E 100%);
-      -webkit-background-clip: text;
-      background-clip: text;
-      -webkit-text-fill-color: transparent;
-      border: 2px solid #FACC15 !important;
-      box-shadow: 0 0 12px rgba(250, 204, 21, 0.85), 0 0 22px rgba(245, 158, 11, 0.55), inset 0 0 6px rgba(250, 204, 21, 0.35);
-      font-size: 11px;
-      font-weight: 900;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      padding: 3px 10px;
-      border-radius: 999px;
-      animation: sakuraGoldShine 2.2s linear infinite;
-    }
-
     .express-clock-pill {
       display: inline-flex;
       align-items: center;
@@ -2262,20 +1834,7 @@
             </div>
             <div id="quick-category-grid" class="quick-cat-grid"></div>
 
-            <!-- Search & Service Filter Chips -->
-            <div style="margin-top:16px;">
-              <input id="catalog-search-input" class="form-input" type="search" style="background:var(--white);" placeholder="🔍 Search 94 items (e.g. Shirt, Lehenga, Saree, Shoe, Carpet...)" />
-              <div id="service-filter-chips" class="filter-chips-bar" style="margin-top:8px;">
-                <button type="button" class="chip active" data-service="All">All</button>
-                <button type="button" class="chip" data-service="Dry Clean">Dry Clean</button>
-                <button type="button" class="chip" data-service="Steam Iron">Steam Iron</button>
-                <button type="button" class="chip" data-service="Laundry">Laundry</button>
-                <button type="button" class="chip" data-service="Charak">Charak</button>
-                <button type="button" class="chip" data-service="Upholstery">Upholstery</button>
-                <button type="button" class="chip" data-service="Footwear">Footwear</button>
-                <button type="button" class="chip" data-service="Other">Other</button>
-              </div>
-            </div>
+
 
             <div id="catalog-container"></div>
           </div>
@@ -3028,7 +2587,6 @@
         activePhone: localStorage.getItem(KEYS.ACTIVE_PHONE) || '',
         cart: readJSON(KEYS.CART, {}),
         orders: readJSON(KEYS.ORDERS, []),
-        cart: {},
         staffRole: localStorage.getItem(KEYS.STAFF_ROLE) || '',
         deliveryType: 'Standard',
         selectedCategoryId: 'ALL',
@@ -4842,8 +4400,6 @@
 
       function renderCatalog() {
         var container = document.getElementById('catalog-container');
-        var q = state.searchQuery.trim().toLowerCase();
-        var srv = state.selectedService;
         var catFilter = state.selectedCategoryId;
 
         var htmlParts = [];
@@ -4856,11 +4412,6 @@
           for (var i = 0; i < cat.items.length; i++) {
             var it = cat.items[i];
             if (it.visible === false) continue;
-            if (srv !== 'All' && it.service !== srv) continue;
-            if (q) {
-              var hay = (it.name + ' ' + cat.name + ' ' + it.service).toLowerCase();
-              if (hay.indexOf(q) === -1) continue;
-            }
             matchedItems.push(it);
           }
 
@@ -5349,12 +4900,17 @@
       function cancelOrderById(orderId, actorLabel) {
         var updatedOrd = null;
         for (var i = 0; i < state.orders.length; i++) {
-          if (state.orders[i].orderId === orderId) {
-            if (actorLabel === 'Customer' && state.orders[i].status !== 'Pickup Requested') {
+          if (state.orders[i] && state.orders[i].orderId === orderId) {
+            var curSt = String(state.orders[i].status || 'Pickup Requested');
+            if (curSt === 'Cancelled') {
+              showToast('Order is already cancelled.');
+              return false;
+            }
+            if (actorLabel === 'Customer' && curSt !== 'Pickup Requested') {
               showToast('Order can only be cancelled before pickup.');
               return false;
             }
-            if (state.orders[i].status === 'Delivered') {
+            if (curSt === 'Delivered') {
               showToast('Delivered order cannot be cancelled.');
               return false;
             }
@@ -5368,6 +4924,25 @@
         if (!updatedOrd) return false;
         writeJSON(KEYS.ORDERS, state.orders);
         pushOrderToCloud(updatedOrd);
+        sendDirectFirebase('PUT', 'orders/' + encodeURIComponent(updatedOrd.orderId), updatedOrd);
+        updateFloatingRiderTrackerBar();
+        return true;
+      }
+
+      function deleteOrderEverywhereById(orderId) {
+        var idx = -1;
+        for (var i = 0; i < state.orders.length; i++) {
+          if (state.orders[i] && state.orders[i].orderId === orderId) {
+            idx = i;
+            break;
+          }
+        }
+        if (idx === -1) return false;
+        state.orders.splice(idx, 1);
+        writeJSON(KEYS.ORDERS, state.orders);
+        fbRequest('DELETE', 'orders/' + encodeURIComponent(orderId), null);
+        sendDirectFirebase('DELETE', 'orders/' + encodeURIComponent(orderId), null);
+        updateFloatingRiderTrackerBar();
         return true;
       }
 
@@ -6086,6 +5661,12 @@
                   '</div>' +
                 '</div>' +
                 hiddenPhotoAccordion +
+                '<div style="display:grid;grid-template-columns:' + (ord.status !== 'Cancelled' && ord.status !== 'Delivered' ? '1fr 1fr' : '1fr') + ';gap:6px;margin-top:8px;">' +
+                  (ord.status !== 'Cancelled' && ord.status !== 'Delivered'
+                    ? '<button type="button" class="btn btn-danger btn-sm" data-staff-cancel-order="' + esc(ord.orderId) + '">✕ Cancel</button>'
+                    : '') +
+                  '<button type="button" class="btn btn-subtle btn-sm" style="color:var(--red);border-color:var(--danger-border);" data-staff-delete-order="' + esc(ord.orderId) + '">🗑️ Delete</button>' +
+                '</div>' +
               '</div>'
             );
           }).join('') +
@@ -6712,6 +6293,12 @@
                 '</div>' +
 
                 buildStaffPhotoUploaderHtml(ord, 'rider') +
+                '<div style="display:grid;grid-template-columns:' + (ord.status !== 'Cancelled' && ord.status !== 'Delivered' ? '1fr 1fr' : '1fr') + ';gap:6px;margin-top:8px;">' +
+                  (ord.status !== 'Cancelled' && ord.status !== 'Delivered'
+                    ? '<button type="button" class="btn btn-danger btn-sm" data-staff-cancel-order="' + esc(ord.orderId) + '">✕ Cancel Order</button>'
+                    : '') +
+                  '<button type="button" class="btn btn-subtle btn-sm" style="color:var(--red);border-color:var(--danger-border);" data-staff-delete-order="' + esc(ord.orderId) + '">🗑️ Delete Order</button>' +
+                '</div>' +
               '</div>'
             );
           }).join('') +
@@ -6997,7 +6584,18 @@
           }).join('');
         }).join('');
 
+        var adminOldCount = state.orders.filter(function (o) {
+          return o && (o.status === 'Cancelled' || o.status === 'Delivered');
+        }).length;
+        var adminBulkBar = adminOldCount > 0
+          ? '<div class="card" style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+              '<span style="font-size:12px;font-weight:700;color:var(--muted);">Completed / Cancelled: ' + adminOldCount + '</span>' +
+              '<button type="button" class="btn btn-danger btn-sm" style="padding:5px 10px;font-size:11.5px;" data-admin-delete-old-orders="1">🗑️ Delete Old / Cancelled (' + adminOldCount + ')</button>' +
+            '</div>'
+          : '';
+
         return '<div style="display:flex;flex-direction:column;gap:14px;">' +
+          adminBulkBar +
           state.orders.map(function (ord) {
             var isUnlocked = !!(state.adminUnlockedOrders && state.adminUnlockedOrders[ord.orderId]);
             var opts = statuses.map(function (st) {
@@ -7059,9 +6657,13 @@
               ? (tot.hasRange ? (formatINR(tot.totalMin) + ' – ' + formatINR(tot.totalMax) + ' (Range unconfirmed)') : formatINR(tot.totalMin))
               : ('Delivery: ' + (delFee === 0 ? 'Free' : '₹' + delFee));
 
-            var adminCancelBtn = ord.status !== 'Cancelled'
-              ? '<button type="button" class="btn btn-danger btn-sm btn-block" style="margin-top:8px;" data-admin-cancel-order="' + esc(ord.orderId) + '">Cancel Pickup</button>'
-              : '<div style="margin-top:8px;font-size:12px;font-weight:700;color:var(--red);">Status: Cancelled</div>';
+            var adminCancelBtn =
+              '<div style="display:grid;grid-template-columns:' + (ord.status !== 'Cancelled' && ord.status !== 'Delivered' ? '1fr 1fr' : '1fr') + ';gap:6px;margin-top:8px;">' +
+                (ord.status !== 'Cancelled' && ord.status !== 'Delivered'
+                  ? '<button type="button" class="btn btn-danger btn-sm" data-admin-cancel-order="' + esc(ord.orderId) + '">✕ Cancel Order</button>'
+                  : '') +
+                '<button type="button" class="btn btn-subtle btn-sm" style="color:var(--red);border-color:var(--danger-border);" data-admin-delete-order="' + esc(ord.orderId) + '">🗑️ Delete Order</button>' +
+              '</div>';
 
             return (
               '<div class="card">' +
@@ -7322,6 +6924,7 @@
             if (o && o.orderId === oid && o.customerPhone === cust.phone && (o.status === 'Delivered' || o.status === 'Cancelled')) {
               o.hiddenForCustomer = true;
               pushOrderToCloud(o);
+              sendDirectFirebase('PUT', 'orders/' + encodeURIComponent(o.orderId), o);
               break;
             }
           }
@@ -7336,10 +6939,6 @@
           var mode = custClearHistBtn.getAttribute('data-cust-clear-history');
           var cust = getCurrentCustomer();
           if (!cust) return;
-          var msg = mode === 'cancelled'
-            ? 'Saare cancelled orders apni history se delete karne hain?'
-            : 'Saare purane (Delivered & Cancelled) orders apni history se delete karne hain?';
-          if (!confirm(msg)) return;
           var removedCount = 0;
           for (var i = 0; i < state.orders.length; i++) {
             var o = state.orders[i];
@@ -7351,6 +6950,7 @@
               o.hiddenForCustomer = true;
               removedCount++;
               pushOrderToCloud(o);
+              sendDirectFirebase('PUT', 'orders/' + encodeURIComponent(o.orderId), o);
             }
           }
           writeJSON(KEYS.ORDERS, state.orders);
@@ -7698,31 +7298,13 @@
         state.selectedCategoryId = (state.selectedCategoryId === id) ? 'ALL' : id;
         renderQuickCategoryGrid();
         renderCatalog();
-        document.getElementById('catalog-search-input').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        var catBox = document.getElementById('catalog-container');
+        if (catBox) catBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
 
       document.getElementById('reset-cat-filter-btn').addEventListener('click', function () {
         state.selectedCategoryId = 'ALL';
-        state.selectedService = 'All';
-        state.searchQuery = '';
-        document.getElementById('catalog-search-input').value = '';
-        var chips = document.querySelectorAll('#service-filter-chips .chip');
-        for (var i = 0; i < chips.length; i++) chips[i].classList.toggle('active', chips[i].getAttribute('data-service') === 'All');
         renderQuickCategoryGrid();
-        renderCatalog();
-      });
-
-      document.getElementById('catalog-search-input').addEventListener('input', function (e) {
-        state.searchQuery = e.target.value;
-        renderCatalog();
-      });
-
-      document.getElementById('service-filter-chips').addEventListener('click', function (e) {
-        var chip = e.target.closest('[data-service]');
-        if (!chip) return;
-        state.selectedService = chip.getAttribute('data-service');
-        var chips = document.querySelectorAll('#service-filter-chips .chip');
-        for (var i = 0; i < chips.length; i++) chips[i].classList.toggle('active', chips[i] === chip);
         renderCatalog();
       });
 
@@ -8429,6 +8011,22 @@
         }
       });
       staffBody.addEventListener('change', function (e) {
+        var photoInput = e.target.closest('[data-order-photo-file]');
+        if (photoInput) {
+          var oid = photoInput.getAttribute('data-order-photo-file');
+          var f = photoInput.files && photoInput.files[0];
+          if (!f || !oid) return;
+          compressOrderPhotoFile(f, function (dataUrl) {
+            if (!dataUrl) { showToast('Could not read photo.'); return; }
+            pendingOrderPhotoDrafts[oid] = Object.assign({}, pendingOrderPhotoDrafts[oid] || {}, { dataUrl: dataUrl });
+            if (state.staffRole === 'employee') renderEmployeePortal();
+            else if (state.staffRole === 'rider') renderRiderPortal();
+            else if (state.staffRole === 'admin') renderAdminPortal();
+            showToast('Photo ready! Click Send / Add Photo.');
+          });
+          return;
+        }
+
         var statusSel = e.target.closest('[data-staff-status]');
         if (statusSel) {
           var orderId = statusSel.getAttribute('data-staff-status');
@@ -8504,7 +8102,54 @@
           var oid = adminCancelBtn.getAttribute('data-admin-cancel-order');
           if (cancelOrderById(oid, 'Admin')) {
             renderAdminPortal();
-            showToast('Pickup ' + oid + ' cancelled.');
+            showToast('Order ' + oid + ' cancelled.');
+          }
+          return;
+        }
+
+        var adminDelBtn = e.target.closest('[data-admin-delete-order]');
+        if (adminDelBtn) {
+          var oid = adminDelBtn.getAttribute('data-admin-delete-order');
+          if (deleteOrderEverywhereById(oid)) {
+            renderAdminPortal();
+            showToast('Order ' + oid + ' deleted.');
+          }
+          return;
+        }
+
+        if (e.target.closest('[data-admin-delete-old-orders]')) {
+          var toDelete = state.orders.filter(function (o) {
+            return o && (o.status === 'Cancelled' || o.status === 'Delivered');
+          });
+          for (var dIdx = 0; dIdx < toDelete.length; dIdx++) {
+            deleteOrderEverywhereById(toDelete[dIdx].orderId);
+          }
+          renderAdminPortal();
+          showToast(toDelete.length + ' old/cancelled order(s) deleted.');
+          return;
+        }
+
+        var staffCancelBtn = e.target.closest('[data-staff-cancel-order]');
+        if (staffCancelBtn) {
+          var oid = staffCancelBtn.getAttribute('data-staff-cancel-order');
+          var actor = state.staffRole === 'rider' ? 'Rider' : (state.staffRole === 'employee' ? 'Employee' : 'Admin');
+          if (cancelOrderById(oid, actor)) {
+            if (state.staffRole === 'rider') renderRiderPortal();
+            else if (state.staffRole === 'employee') renderEmployeePortal();
+            else renderAdminPortal();
+            showToast('Order ' + oid + ' cancelled.');
+          }
+          return;
+        }
+
+        var staffDelBtn = e.target.closest('[data-staff-delete-order]');
+        if (staffDelBtn) {
+          var oid = staffDelBtn.getAttribute('data-staff-delete-order');
+          if (deleteOrderEverywhereById(oid)) {
+            if (state.staffRole === 'rider') renderRiderPortal();
+            else if (state.staffRole === 'employee') renderEmployeePortal();
+            else renderAdminPortal();
+            showToast('Order ' + oid + ' deleted.');
           }
           return;
         }
