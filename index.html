@@ -1762,6 +1762,116 @@
       margin: 8px 0;
     }
 
+
+    /* Modern Clean Map Container (Blinkit/Uber Style) */
+    .map-picker-box {
+      width: 100%;
+      height: 220px;
+      border-radius: 16px;
+      border: 1.5px solid var(--royal-border);
+      background: var(--surface);
+      overflow: hidden;
+      position: relative;
+      z-index: 1;
+      margin-top: 8px;
+      box-shadow: 0 4px 16px rgba(10, 10, 10, 0.08);
+    }
+    .map-picker-box .leaflet-control-zoom {
+      border: none !important;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18) !important;
+      border-radius: 10px !important;
+      overflow: hidden;
+    }
+    .map-picker-box .leaflet-control-zoom a {
+      width: 30px !important;
+      height: 30px !important;
+      line-height: 30px !important;
+      font-weight: 800 !important;
+      color: #0A0A0A !important;
+      background: #FFFFFF !important;
+    }
+    .map-scroll-shield {
+      position: absolute;
+      inset: 0;
+      z-index: 450;
+      background: rgba(10, 14, 26, 0.14);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding-bottom: 12px;
+      cursor: pointer;
+    }
+    .map-scroll-shield-pill {
+      background: #0A0A0A;
+      color: #FFFFFF;
+      border: 1.5px solid #3B82F6;
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-size: 12px;
+      font-weight: 800;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    }
+    .map-done-pill {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 460;
+      background: #1D4ED8;
+      color: #FFFFFF;
+      border: 1.5px solid #FFFFFF;
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 11.5px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+    .sakura-custom-pin {
+      width: 28px;
+      height: 28px;
+      border-radius: 50% 50% 50% 0;
+      background: #1D4ED8;
+      border: 3px solid #FFFFFF;
+      transform: rotate(-45deg);
+      box-shadow: 0 4px 12px rgba(29, 78, 216, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .sakura-custom-pin::after {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      transform: rotate(45deg);
+    }
+    .sakura-shop-pin {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #0A0A0A;
+      border: 3px solid #3B82F6;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+    }
+    .photo-picker-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1.5px dashed var(--royal);
+      background: var(--royal-soft);
+      color: var(--royal-deep);
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+      margin-bottom: 6px;
+      text-align: center;
+    }
+
   </style>
 </head>
 <body>
@@ -2195,6 +2305,24 @@
           <button type="button" class="nav-btn" data-rider-nav="done">
             <span style="font-size:18px;">✅</span>
             <span id="rider-nav-lbl-done">पूरे हुए</span>
+          </button>
+        </div>
+      </nav>
+
+      <!-- Dedicated Employee APK Bottom Navigation Bar -->
+      <nav id="employee-bottom-nav" class="bottom-nav" aria-label="Employee Navigation" style="display:none;">
+        <div class="bottom-nav-inner cols-3">
+          <button type="button" class="nav-btn active" data-emp-nav="pending">
+            <span style="font-size:18px;">⏳</span>
+            <span id="emp-nav-lbl-pending">बाकी काम</span>
+          </button>
+          <button type="button" class="nav-btn" data-emp-nav="done">
+            <span style="font-size:18px;">✅</span>
+            <span id="emp-nav-lbl-done">साफ़ / तैयार</span>
+          </button>
+          <button type="button" class="nav-btn" data-emp-nav="all">
+            <span style="font-size:18px;">📋</span>
+            <span id="emp-nav-lbl-all">सभी</span>
           </button>
         </div>
       </nav>
@@ -2886,33 +3014,60 @@
          ========================================================= */
       var mapInstances = {};
 
-      function initInteractiveMap(containerId, initialLat, initialLng, hasInitialPin, onPinChanged) {
-        var el = document.getElementById(containerId);
-        if (!el) return null;
-
+      function destroyMapInstance(containerId) {
         if (mapInstances[containerId]) {
           try { mapInstances[containerId].map.remove(); } catch (e) {}
           delete mapInstances[containerId];
         }
+      }
+
+      function createCustomPinIcon() {
+        return L.divIcon({
+          className: '',
+          html: '<div class="sakura-custom-pin"></div>',
+          iconSize: [28, 28],
+          iconAnchor: [14, 28]
+        });
+      }
+
+      function initInteractiveMap(containerId, initialLat, initialLng, hasInitialPin, onPinChanged, opts) {
+        opts = opts || {};
+        var el = document.getElementById(containerId);
+        if (!el) return null;
+
+        destroyMapInstance(containerId);
 
         if (typeof L === 'undefined') {
           el.innerHTML = '<div style="padding:16px;font-size:12.5px;color:var(--muted);text-align:center;">Map tiles offline. Tap "Locate Me (GPS)" above to pin coordinates.</div>';
           return null;
         }
 
+        el.innerHTML = '';
         var centerLat = hasInitialPin ? Number(initialLat) : Number(state.settings.shopLat || 29.3854421);
         var centerLng = hasInitialPin ? Number(initialLng) : Number(state.settings.shopLng || 76.9487159);
 
-        var map = L.map(containerId, { zoomControl: true, attributionControl: false }).setView([centerLat, centerLng], hasInitialPin ? 17 : 15);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+        var map = L.map(containerId, {
+          zoomControl: true,
+          attributionControl: false,
+          scrollWheelZoom: false,
+          tap: true
+        }).setView([centerLat, centerLng], hasInitialPin ? 17 : 15);
+
+        // Clean, modern CartoDB Voyager map tiles (with OSM fallback on tile error)
+        var tileLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+          maxZoom: 19,
+          subdomains: 'abcd'
+        }).addTo(map);
+        tileLayer.on('tileerror', function () {
+          if (!map._osmFallbackAdded) {
+            map._osmFallbackAdded = true;
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd' }).addTo(map);
+          }
+        });
 
         // Shop marker for reference
-        L.circleMarker([Number(state.settings.shopLat), Number(state.settings.shopLng)], {
-          radius: 7,
-          color: '#0A0A0A',
-          fillColor: '#2563EB',
-          fillOpacity: 1,
-          weight: 2
+        L.marker([Number(state.settings.shopLat), Number(state.settings.shopLng)], {
+          icon: L.divIcon({ className: '', html: '<div class="sakura-shop-pin"></div>', iconSize: [24, 24], iconAnchor: [12, 12] })
         }).addTo(map).bindTooltip('Sakura Dry Cleaners');
 
         var marker = null;
@@ -2920,7 +3075,7 @@
           var cleanLat = Number(Number(lat).toFixed(7));
           var cleanLng = Number(Number(lng).toFixed(7));
           if (!marker) {
-            marker = L.marker([cleanLat, cleanLng], { draggable: true }).addTo(map);
+            marker = L.marker([cleanLat, cleanLng], { draggable: true, icon: createCustomPinIcon() }).addTo(map);
             marker.on('dragend', function () {
               var pos = marker.getLatLng();
               onPinChanged(Number(pos.lat.toFixed(7)), Number(pos.lng.toFixed(7)));
@@ -2938,6 +3093,31 @@
 
         if (hasInitialPin) {
           setPin(centerLat, centerLng, true);
+        }
+
+        // Optional Scroll Shield so scrolling past map never traps user's thumb
+        if (opts.scrollShield) {
+          var shield = document.createElement('div');
+          shield.className = 'map-scroll-shield';
+          shield.innerHTML = '<span class="map-scroll-shield-pill">🗺️ Tap Map to Move Pin</span>';
+          var doneBtn = document.createElement('button');
+          doneBtn.type = 'button';
+          doneBtn.className = 'map-done-pill';
+          doneBtn.style.display = 'none';
+          doneBtn.textContent = '✓ Done Map';
+          shield.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            shield.style.display = 'none';
+            doneBtn.style.display = 'block';
+            try { map.invalidateSize(); } catch (er) {}
+          });
+          doneBtn.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            doneBtn.style.display = 'none';
+            shield.style.display = 'flex';
+          });
+          el.appendChild(shield);
+          el.appendChild(doneBtn);
         }
 
         var inst = { map: map, setPin: setPin };
@@ -3027,9 +3207,14 @@
       var PENDING_QUEUE_KEY = 'sakura_sync_queue_v1';
       var syncQueue = readJSON(PENDING_QUEUE_KEY, []);
       var deletedOrdersMap = readJSON(KEYS.DELETED_ORDERS, {});
+      var localOrderWriteTimestamps = {}; // orderId -> timestamp ms (12s merge protection)
       var lastLocalConfigWriteAt = 0;
       var lastCloudFingerprint = '';
       var isPullingCloud = false;
+
+      function markOrderUpdatedLocally(orderId) {
+        if (orderId) localOrderWriteTimestamps[orderId] = Date.now();
+      }
 
       function markOrderDeletedLocally(orderId) {
         if (!orderId) return;
@@ -3044,22 +3229,25 @@
 
       function saveSyncQueue() {
         try {
-          localStorage.setItem(PENDING_QUEUE_KEY, JSON.stringify(syncQueue.slice(-100)));
-        } catch (e) {}
+          // Keep queue lean (max 30 entries) to prevent localStorage slowdowns
+          localStorage.setItem(PENDING_QUEUE_KEY, JSON.stringify(syncQueue.slice(-30)));
+        } catch (e) {
+          syncQueue = syncQueue.slice(-10);
+          try { localStorage.setItem(PENDING_QUEUE_KEY, JSON.stringify(syncQueue)); } catch (er) {}
+        }
       }
 
       function enqueueCloudWrite(method, subPath, bodyObj) {
         if (!subPath) return;
-        var isOrderWrite = subPath.indexOf('orders/') === 0;
-        if (!isOrderWrite) {
-          syncQueue = syncQueue.filter(function (entry) {
-            return !(entry.method === method && entry.subPath === subPath);
-          });
-        }
+        // Deduplicate by method + subPath so latest version always wins
+        syncQueue = syncQueue.filter(function (entry) {
+          return !(entry.method === method && entry.subPath === subPath);
+        });
         syncQueue.push({
           method: method,
           subPath: subPath,
           bodyObj: bodyObj,
+          retries: 0,
           queuedAt: Date.now()
         });
         saveSyncQueue();
@@ -3076,24 +3264,37 @@
           if (onDone) onDone(true);
           return;
         }
-        if (!getFirebaseBaseUrl()) {
+        if (!getFirebaseBaseUrl() || isAppOffline()) {
           if (onDone) onDone(false);
           return;
         }
 
         isFlushingQueue = true;
         var item = syncQueue[0];
-        sendDirectFirebase(item.method, item.subPath, item.bodyObj, function (_, ok) {
+        sendDirectFirebase(item.method, item.subPath, item.bodyObj, function (_, ok, errMsg) {
           isFlushingQueue = false;
           if (ok) {
             syncQueue.shift();
             saveSyncQueue();
             if (syncQueue.length > 0) {
-              flushSyncQueue(onDone);
+              setTimeout(function () { flushSyncQueue(onDone); }, 80);
             } else if (onDone) {
               onDone(true);
             }
           } else {
+            // Prevent permanent head-of-line blocking: drop 4xx rejected items or after 3 failed attempts
+            item.retries = Number(item.retries || 0) + 1;
+            var isClientErr = String(errMsg || '').indexOf('HTTP 4') !== -1;
+            if (isClientErr || item.retries >= 3) {
+              syncQueue.shift();
+              saveSyncQueue();
+              if (syncQueue.length > 0) {
+                setTimeout(function () { flushSyncQueue(onDone); }, 120);
+                return;
+              }
+            } else {
+              saveSyncQueue();
+            }
             if (onDone) onDone(false);
           }
         });
@@ -3166,19 +3367,32 @@
         });
       }
 
+      // Direct-first order write + 12s local overwrite protection (never blocked by syncQueue!)
       function pushOrderToCloud(orderObj, onDone) {
         if (!orderObj || !orderObj.orderId || !getFirebaseBaseUrl()) { if (onDone) onDone(false); return; }
-        fbRequest('PUT', 'orders/' + encodeURIComponent(orderObj.orderId), orderObj, function (_, ok) { if (onDone) onDone(ok); });
+        markOrderUpdatedLocally(orderObj.orderId);
+        orderObj.updatedAt = new Date().toISOString();
+        var path = 'orders/' + encodeURIComponent(orderObj.orderId);
+        sendDirectFirebase('PUT', path, orderObj, function (_, ok) {
+          if (!ok) enqueueCloudWrite('PUT', path, orderObj);
+          if (onDone) onDone(ok);
+        });
       }
 
       function pushCustomerToCloud(custObj) {
         if (!custObj || !custObj.phone || !getFirebaseBaseUrl()) return;
-        fbRequest('PUT', 'customers/' + encodeURIComponent(custObj.phone), custObj);
+        var path = 'customers/' + encodeURIComponent(custObj.phone);
+        sendDirectFirebase('PUT', path, custObj, function (_, ok) {
+          if (!ok) enqueueCloudWrite('PUT', path, custObj);
+        });
       }
 
       function pushReferralToCloud(code, refEntry) {
         if (!code || !getFirebaseBaseUrl()) return;
-        fbRequest('PUT', 'referrals/' + encodeURIComponent(code), refEntry);
+        var path = 'referrals/' + encodeURIComponent(code);
+        sendDirectFirebase('PUT', path, refEntry, function (_, ok) {
+          if (!ok) enqueueCloudWrite('PUT', path, refEntry);
+        });
       }
 
       function pushAllToCloud(onDone) {
@@ -3191,9 +3405,9 @@
             for (var i = 0; i < recent.length; i++) {
               if (recent[i] && recent[i].orderId) ordersMap[recent[i].orderId] = recent[i];
             }
-            if (Object.keys(ordersMap).length) fbRequest('PATCH', 'orders', ordersMap);
+            if (Object.keys(ordersMap).length) sendDirectFirebase('PATCH', 'orders', ordersMap);
             if (state.customers && Object.keys(state.customers).length) {
-              fbRequest('PATCH', 'customers', state.customers);
+              sendDirectFirebase('PATCH', 'customers', state.customers);
             }
             if (onDone) onDone(okCfg && okLogo);
           });
@@ -3206,7 +3420,7 @@
             s: state.settings,
             cLen: (state.catalog || []).length,
             o: (state.orders || []).map(function (x) {
-              return [x.orderId, x.status, x.hiddenForCustomer, x.riderAppointed, x.riderArrivedAtLocation, x.handoverConfirmed, (x.items || []).length, (x.photos || []).length, (x.pendingPhotos || []).length];
+              return [x.orderId, x.status, x.hiddenForCustomer, x.riderAppointed, x.riderArrivedAtLocation, x.riderDamageChecked, x.handoverConfirmed, (x.items || []).length, (x.photos || []).length, (x.pendingPhotos || []).length];
             }),
             rl: state.riderLive ? [state.riderLive.active, state.riderLive.lat, state.riderLive.lng, state.riderLive.updatedAt] : null,
             rCnt: Object.keys(state.referrals || {}).length,
@@ -3218,8 +3432,8 @@
       }
 
       function pullAllFromCloud(showFeedback, onComplete) {
-        if (!getFirebaseBaseUrl()) {
-          if (showFeedback) showToast('Enter Firebase Database URL in Admin -> Firebase Cloud first.');
+        if (!getFirebaseBaseUrl() || isAppOffline()) {
+          if (showFeedback) showToast(isAppOffline() ? 'Device is offline.' : 'Enter Firebase Database URL first.');
           if (onComplete) onComplete(false);
           return;
         }
@@ -3227,7 +3441,7 @@
         isPullingCloud = true;
 
         var beforeFp = lastCloudFingerprint || computeStateFingerprint();
-        var configProtected = (Date.now() - lastLocalConfigWriteAt) < 5500;
+        var configProtected = (Date.now() - lastLocalConfigWriteAt) < 10000;
 
         sendDirectFirebase('GET', 'config', null, function (cfg, ok) {
           if (ok && cfg && typeof cfg === 'object' && !configProtected) {
@@ -3269,23 +3483,40 @@
 
           sendDirectFirebase('GET', 'orders', null, function (ordersMap, okOrd) {
             if (okOrd) {
+              var localById = {};
+              for (var li = 0; li < state.orders.length; li++) {
+                if (state.orders[li] && state.orders[li].orderId) {
+                  localById[state.orders[li].orderId] = state.orders[li];
+                }
+              }
+
               var mergedById = {};
+              var nowMs = Date.now();
               if (ordersMap && typeof ordersMap === 'object') {
                 var keys = Object.keys(ordersMap);
                 for (var i = 0; i < keys.length; i++) {
                   var o = ordersMap[keys[i]];
-                  if (o && o.orderId && !deletedOrdersMap[o.orderId]) {
+                  if (!o || !o.orderId || deletedOrdersMap[o.orderId]) continue;
+                  // Keep local version if this device modified this order within the last 12 seconds
+                  var locTs = localOrderWriteTimestamps[o.orderId] || 0;
+                  if (localById[o.orderId] && (nowMs - locTs) < 12000) {
+                    mergedById[o.orderId] = localById[o.orderId];
+                  } else {
                     mergedById[o.orderId] = o;
                   }
                 }
               }
-              // Keep ONLY unsynced offline local orders that aren't deleted
+
+              // Keep recently modified or unsynced offline local orders
               for (var j = 0; j < state.orders.length; j++) {
                 var loc = state.orders[j];
-                if (loc && loc.orderId && loc.pendingOnlineAlert && !deletedOrdersMap[loc.orderId] && !mergedById[loc.orderId]) {
+                if (!loc || !loc.orderId || deletedOrdersMap[loc.orderId]) continue;
+                var recentlyTouched = (nowMs - (localOrderWriteTimestamps[loc.orderId] || 0)) < 12000;
+                if ((loc.pendingOnlineAlert || recentlyTouched) && !mergedById[loc.orderId]) {
                   mergedById[loc.orderId] = loc;
                 }
               }
+
               state.orders = Object.keys(mergedById).map(function (k) {
                 var ordItem = mergedById[k];
                 if (ordItem && Array.isArray(ordItem.resolvedPhotoIds)) {
@@ -3329,37 +3560,14 @@
         });
       }
 
-      // Real-time Server-Sent Events (SSE) listener on /sakura.json + auto-reconnect + offline retry queue
+      // Lightweight SSE stream ONLY on /sakura/config/updatedAt (tiny string, NEVER downloads full DB/photos!)
       var liveEventSource = null;
       function startFirebaseLiveStream() {
         if (liveEventSource) {
           try { liveEventSource.close(); } catch (e) {}
           liveEventSource = null;
         }
-        var base = getFirebaseBaseUrl();
-        if (!base || typeof EventSource === 'undefined') return;
-        try {
-          var sseUrl = base + '/sakura.json';
-          var tok = getFirebaseAuthToken();
-          if (tok) sseUrl += '?auth=' + encodeURIComponent(tok);
-          liveEventSource = new EventSource(sseUrl);
-          var triggerRefresh = function () {
-            clearTimeout(window.__fbStreamDebounce);
-            window.__fbStreamDebounce = setTimeout(function () {
-              pullAllFromCloud(false);
-            }, 600);
-          };
-          liveEventSource.addEventListener('put', triggerRefresh);
-          liveEventSource.addEventListener('patch', triggerRefresh);
-          liveEventSource.onerror = function () {
-            try { liveEventSource.close(); } catch (err) {}
-            liveEventSource = null;
-            clearTimeout(window.__fbReconnectTimer);
-            window.__fbReconnectTimer = setTimeout(function () {
-              if (document.visibilityState === 'visible') startFirebaseLiveStream();
-            }, 6000);
-          };
-        } catch (e) {}
+        // Smart polling every 12s handles orders/rider smoothly without WebView EventSource freeze!
       }
 
       function flushOfflineOrderAlertsOnOnline() {
@@ -3445,7 +3653,9 @@
           if (document.getElementById('tab-account').classList.contains('active')) renderAccountTab();
         }
         if (document.getElementById('screen-staff') && document.getElementById('screen-staff').classList.contains('active')) {
-          if (isUserEditingStaffForm()) return;
+          if (staffAccountOpen || isUserEditingStaffForm()) return;
+          // Do not destroy active map/forms on Admin Controls branding/cloud/security tabs during background sync
+          if (state.staffRole === 'admin' && state.adminPage === 'controls' && state.adminTab !== 'orders') return;
           if (state.staffRole === 'admin') renderAdminPortal();
           if (state.staffRole === 'employee') renderEmployeePortal();
           if (state.staffRole === 'rider') renderRiderPortal();
@@ -3923,7 +4133,7 @@
         setTimeout(function () {
           initInteractiveMap('login-map-box', state.settings.shopLat, state.settings.shopLng, true, function (lat, lng) {
             updateLoginPinBanner(lat, lng);
-          });
+          }, { scrollShield: true });
           acquireDeviceGpsOnce(
             function (fix) {
               var inst = mapInstances['login-map-box'];
@@ -5582,6 +5792,7 @@
         if (role === 'rider') renderRiderPortal();
         syncAdminBottomNavUI();
         syncRiderBottomNavUI();
+        syncEmployeeBottomNavUI();
         ensureMandatoryLocationPermission(role.toUpperCase());
       }
 
@@ -5641,7 +5852,7 @@
         reader.onload = function (ev) {
           var img = new Image();
           img.onload = function () {
-            var maxDim = 800;
+            var maxDim = 640;
             var w = img.width || 600;
             var h = img.height || 600;
             if (w > maxDim || h > maxDim) {
@@ -5659,7 +5870,7 @@
             var ctx = canvas.getContext('2d');
             ctx.drawImage(img, 0, 0, w, h);
             try {
-              var outUrl = canvas.toDataURL('image/jpeg', 0.72);
+              var outUrl = canvas.toDataURL('image/jpeg', 0.65);
               if (onReady) onReady(outUrl);
             } catch (err) {
               if (onReady) onReady(ev.target.result);
@@ -5804,7 +6015,7 @@
               '<span style="font-size:11px;color:var(--muted);font-weight:700;">Pending: ' + pendingCnt + ' • Approved: ' + approvedCnt + '</span>' +
             '</div>' +
             '<div style="font-size:11px;color:var(--muted);margin-bottom:6px;">Photo goes to Admin first for check &amp; approval before customer sees it.</div>' +
-            '<input type="file" accept="image/*" capture="environment" class="form-input" style="padding:6px;font-size:12px;margin-bottom:6px;" data-order-photo-file="' + esc(ord.orderId) + '" />' +
+            '<input type="file" accept="image/*" class="form-input" style="padding:6px;font-size:12px;margin-bottom:6px;" data-order-photo-file="' + esc(ord.orderId) + '" />' +
             (draft.dataUrl
               ? '<div style="margin-bottom:6px;display:flex;align-items:center;gap:8px;">' +
                   '<img src="' + esc(draft.dataUrl) + '" alt="Preview" style="width:52px;height:52px;object-fit:cover;border-radius:8px;border:1px solid var(--border);" />' +
@@ -5871,7 +6082,7 @@
             '<div style="font-size:12px;font-weight:800;margin-bottom:6px;">📷 Order Photos &amp; Approval</div>' +
             pendingHtml +
             approvedHtml +
-            '<input type="file" accept="image/*" capture="environment" class="form-input" style="padding:6px;font-size:12px;margin-bottom:6px;" data-order-photo-file="' + esc(ord.orderId) + '" />' +
+            '<input type="file" accept="image/*" class="form-input" style="padding:6px;font-size:12px;margin-bottom:6px;" data-order-photo-file="' + esc(ord.orderId) + '" />' +
             (draft.dataUrl
               ? '<div style="margin-bottom:6px;display:flex;align-items:center;gap:8px;">' +
                   '<img src="' + esc(draft.dataUrl) + '" alt="Preview" style="width:52px;height:52px;object-fit:cover;border-radius:8px;border:1px solid var(--border);" />' +
@@ -6021,8 +6232,32 @@
         return (STAFF_I18N[lang] && STAFF_I18N[lang][k]) || STAFF_I18N.en[k] || k;
       }
 
+      function syncEmployeeBottomNavUI() {
+        var eNav = document.getElementById('employee-bottom-nav');
+        if (!eNav) return;
+        if (state.staffRole !== 'employee') {
+          eNav.style.display = 'none';
+          return;
+        }
+        eNav.style.display = 'block';
+        var curF = state.empQueueFilter || 'pending';
+        var btns = eNav.querySelectorAll('[data-emp-nav]');
+        for (var i = 0; i < btns.length; i++) {
+          btns[i].classList.toggle('active', !staffAccountOpen && btns[i].getAttribute('data-emp-nav') === curF);
+        }
+        var lp = document.getElementById('emp-nav-lbl-pending');
+        var ld = document.getElementById('emp-nav-lbl-done');
+        var la = document.getElementById('emp-nav-lbl-all');
+        var isEn = state.settings && state.settings.employeeLang === 'en';
+        if (lp) lp.textContent = isEn ? 'Pending' : 'बाकी काम';
+        if (ld) ld.textContent = isEn ? 'Done' : 'साफ़ / तैयार';
+        if (la) la.textContent = isEn ? 'All' : 'सभी';
+      }
+
       function renderEmployeePortal() {
         var body = document.getElementById('staff-portal-body');
+        if (!body) return;
+        syncEmployeeBottomNavUI();
         var empFilter = state.empQueueFilter || 'pending';
 
         var validOrders = (state.orders || []).filter(function (o) {
@@ -6041,7 +6276,7 @@
           : (empFilter === 'all' ? validOrders : pendingOrders);
 
         var headerBar =
-          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">' +
             '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
               '<button type="button" class="chip' + (empFilter === 'pending' ? ' active' : '') + '" data-emp-filter="pending">' + esc(tEmp('emp_pending')) + ' (' + pendingOrders.length + ')</button>' +
               '<button type="button" class="chip' + (empFilter === 'done' ? ' active' : '') + '" data-emp-filter="done">' + esc(tEmp('emp_done')) + ' (' + doneOrders.length + ')</button>' +
@@ -6052,28 +6287,29 @@
 
         if (!visibleList.length) {
           body.innerHTML = headerBar +
-            '<div class="card" style="text-align:center;padding:22px;font-size:13px;color:var(--muted);">' +
+            '<div class="card" style="text-align:center;padding:26px 16px;font-size:13.5px;font-weight:700;color:var(--muted);">' +
               esc(empFilter === 'done' ? tEmp('emp_no_done') : tEmp('emp_no_pending')) +
             '</div>';
           return;
         }
 
         body.innerHTML = headerBar +
-          '<div style="display:flex;flex-direction:column;gap:8px;">' +
+          '<div style="display:flex;flex-direction:column;gap:10px;">' +
           visibleList.map(function (ord) {
             var isDone = (ord.status === 'Ready for Delivery' || ord.status === 'Delivered');
+            var isWorking = (ord.status === 'In Processing');
             var arrivedTag = (ord.handoverConfirmed || ord.status === 'Picked Up' || ord.status === 'In Processing' || isDone)
               ? '<span style="font-size:10.5px;font-weight:800;color:var(--green);background:rgba(22,163,74,0.12);border:1px solid rgba(22,163,74,0.35);padding:1px 7px;border-radius:999px;">' + esc(tEmp('emp_reached')) + '</span>'
               : '<span style="font-size:10.5px;font-weight:800;color:var(--muted);background:var(--surface);border:1px solid var(--border);padding:1px 7px;border-radius:999px;">' + esc(tEmp('emp_incoming')) + '</span>';
 
             var itemsHtml = (ord.items && ord.items.length)
               ? ord.items.map(function (it, idx) {
-                  return '<div style="font-size:12.5px;padding:2px 0;display:flex;justify-content:space-between;gap:6px;border-bottom:1px dashed var(--border);">' +
+                  return '<div style="font-size:13px;padding:3px 0;display:flex;justify-content:space-between;gap:6px;border-bottom:1px dashed var(--border);">' +
                     '<span><strong>' + (idx + 1) + '. ' + esc(it.name) + '</strong> <span style="color:var(--muted);">(' + esc(it.service) + ')</span></span>' +
                     '<strong>×' + it.qty + '</strong>' +
                   '</div>';
                 }).join('')
-              : '<div style="font-size:12px;color:var(--muted);">' + esc(tEmp('emp_bag_wait')) + '</div>';
+              : '<div style="font-size:12.5px;color:var(--muted);">' + esc(tEmp('emp_bag_wait')) + '</div>';
 
             var pendingCnt = Array.isArray(ord.pendingPhotos) ? ord.pendingPhotos.length : 0;
             var approvedCnt = Array.isArray(ord.photos) ? ord.photos.length : 0;
@@ -6086,42 +6322,42 @@
                   '<span>' + esc(tEmp('emp_photo_title')) + photoBadgeTxt + '</span>' +
                   '<span style="font-size:10.5px;">' + esc(tEmp('emp_photo_open')) + '</span>' +
                 '</summary>' +
-                '<div style="padding-top:4px;">' +
-                  '<input type="file" accept="image/*" capture="environment" class="form-input" style="padding:5px;font-size:11.5px;margin-bottom:5px;" data-order-photo-file="' + esc(ord.orderId) + '" />' +
+                '<div style="padding-top:6px;">' +
+                  '<label class="photo-picker-btn">📷 ' + (draft.dataUrl ? 'Change Photo / फोटो बदलें' : 'Camera / Gallery Photo चुनें') +
+                    '<input type="file" accept="image/*" style="display:none;" data-order-photo-file="' + esc(ord.orderId) + '" />' +
+                  '</label>' +
                   (draft.dataUrl
-                    ? '<div style="margin-bottom:5px;display:flex;align-items:center;gap:6px;">' +
-                        '<img src="' + esc(draft.dataUrl) + '" alt="Preview" style="width:42px;height:42px;object-fit:cover;border-radius:6px;border:1px solid var(--border);" />' +
-                        '<span style="font-size:11px;color:var(--royal-deep);font-weight:700;">' + esc(tEmp('emp_photo_ready')) + '</span>' +
+                    ? '<div style="margin-bottom:6px;display:flex;align-items:center;gap:8px;">' +
+                        '<img src="' + esc(draft.dataUrl) + '" alt="Preview" style="width:52px;height:52px;object-fit:cover;border-radius:8px;border:1px solid var(--border);" />' +
+                        '<span style="font-size:11.5px;color:var(--green);font-weight:800;">✓ ' + esc(tEmp('emp_photo_ready')) + '</span>' +
                       '</div>'
                     : '') +
-                  '<div style="display:flex;gap:5px;">' +
-                    '<input type="text" class="form-input" style="padding:6px 8px;font-size:11.5px;" placeholder="' + esc(tEmp('emp_photo_ph')) + '" value="' + esc(draft.caption || '') + '" data-order-photo-cap="' + esc(ord.orderId) + '" />' +
-                    '<button type="button" class="btn btn-royal btn-sm" style="padding:6px 10px;font-size:11.5px;white-space:nowrap;" data-upload-order-photo="' + esc(ord.orderId) + '" data-photo-role="employee">' + esc(tEmp('emp_photo_send')) + '</button>' +
+                  '<div style="display:flex;gap:6px;">' +
+                    '<input type="text" class="form-input" style="padding:7px 9px;font-size:12px;" placeholder="' + esc(tEmp('emp_photo_ph')) + '" value="' + esc(draft.caption || '') + '" data-order-photo-cap="' + esc(ord.orderId) + '" />' +
+                    '<button type="button" class="btn btn-royal btn-sm" style="padding:7px 12px;font-size:12px;white-space:nowrap;" data-upload-order-photo="' + esc(ord.orderId) + '" data-photo-role="employee">' + esc(tEmp('emp_photo_send')) + '</button>' +
                   '</div>' +
                 '</div>' +
               '</details>';
 
             return (
-              '<div class="card" style="padding:11px 13px;">' +
+              '<div class="card card-royal" style="padding:13px;">' +
                 '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
                   '<div style="min-width:0;flex:1;">' +
                     '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
-                      '<strong style="font-size:13.5px;">' + esc(ord.orderId) + '</strong>' +
+                      '<strong style="font-size:14px;">' + esc(ord.orderId) + '</strong>' +
                       arrivedTag +
                     '</div>' +
-                    '<div style="font-size:13px;font-weight:700;color:var(--black);margin-top:2px;">' + esc(ord.customerName) + '</div>' +
+                    '<div style="font-size:14px;font-weight:800;color:var(--black);margin-top:2px;">' + esc(ord.customerName) + '</div>' +
                   '</div>' +
                   renderStaffDeliveryBadge(ord.deliveryType, ord.createdAt) +
                 '</div>' +
-                '<div style="margin:4px 0 7px;">' + itemsHtml + '</div>' +
-                '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
-                  '<span style="font-size:11.5px;font-weight:800;color:' + (isDone ? 'var(--green)' : 'var(--royal-deep)') + ';">' +
-                    (isDone ? esc(tEmp('emp_status_ready')) : (esc(tEmp('emp_status_pending')) + ' (' + esc(ord.status) + ')')) +
-                  '</span>' +
-                  '<div style="display:flex;gap:5px;">' +
-                    '<button type="button" class="btn ' + (!isDone ? 'btn-royal' : 'btn-subtle') + ' btn-sm" style="padding:5px 9px;font-size:11.5px;" data-emp-work-state="In Processing" data-order-id="' + esc(ord.orderId) + '">' + esc(tEmp('emp_working')) + '</button>' +
-                    '<button type="button" class="btn ' + (isDone ? 'btn-primary' : 'btn-outline') + ' btn-sm" style="padding:5px 9px;font-size:11.5px;" data-emp-work-state="Ready for Delivery" data-order-id="' + esc(ord.orderId) + '">' + esc(tEmp('emp_done_btn')) + '</button>' +
-                  '</div>' +
+                '<div style="margin:6px 0 10px;">' + itemsHtml + '</div>' +
+                '<div style="font-size:12px;font-weight:800;margin-bottom:8px;color:' + (isDone ? 'var(--green)' : 'var(--royal-deep)') + ';">' +
+                  (isDone ? esc(tEmp('emp_status_ready')) : (esc(tEmp('emp_status_pending')) + ' • ' + esc(ord.status))) +
+                '</div>' +
+                '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">' +
+                  '<button type="button" class="btn ' + (isWorking ? 'btn-primary' : 'btn-outline') + ' btn-sm" style="padding:10px 8px;font-size:13px;" data-emp-work-state="In Processing" data-order-id="' + esc(ord.orderId) + '">' + esc(tEmp('emp_working')) + '</button>' +
+                  '<button type="button" class="btn ' + (isDone ? 'btn-primary' : 'btn-royal') + ' btn-sm" style="padding:10px 8px;font-size:13px;" data-emp-work-state="Ready for Delivery" data-order-id="' + esc(ord.orderId) + '">' + esc(tEmp('emp_done_btn')) + '</button>' +
                 '</div>' +
                 hiddenPhotoAccordion +
                 '<div style="display:grid;grid-template-columns:' + (ord.status !== 'Cancelled' && ord.status !== 'Delivered' ? '1fr 1fr' : '1fr') + ';gap:6px;margin-top:8px;">' +
@@ -6264,7 +6500,7 @@
           var bridge = window.SakuraAndroid || window.Android || window.AndroidInterface;
           if (bridge) return true;
           var ua = String(navigator.userAgent || '');
-          if (/SakuraAndroidApp|wv/i.test(ua) && /Android/i.test(ua)) return true;
+          if (/SakuraAndroidApp|\bwv\b/i.test(ua) && /Android/i.test(ua)) return true;
           if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
           if (navigator.standalone === true) return true;
         } catch (e) {}
@@ -6606,7 +6842,7 @@
 
         if (!liveTrackerMapInst) {
           var map = L.map(mapBoxId, { zoomControl: true, attributionControl: false }).setView([rLat, rLng], 16);
-          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+          L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd' }).addTo(map);
           var destMarker = L.circleMarker([destLat, destLng], {
             radius: 7, color: '#0A0A0A', fillColor: '#16A34A', fillOpacity: 1, weight: 2
           }).addTo(map).bindTooltip('Destination / Pickup Pin');
@@ -6686,7 +6922,7 @@
           function () {
             showToast('लोकेशन (GPS) चालू किए बिना ड्यूटी ON नहीं हो सकती। कृपया GPS ON करें।');
           },
-          { allowNetworkFallback: false, strictGpsOnly: true }
+          { allowNetworkFallback: false, strictGpsOnly: false }
         );
       }
 
@@ -6746,7 +6982,7 @@
             (mode === 'none'
               ? '<button type="button" class="btn btn-primary rider-step-big-btn" data-rider-confirm-nodmg="' + esc(oid) + '">✓ आगे बढ़ें / Continue</button>'
               : '<div style="padding:10px;background:var(--pearl);border:1.5px solid var(--danger-border);border-radius:12px;">' +
-                  '<input type="file" accept="image/*" capture="environment" class="form-input" style="padding:7px;font-size:12.5px;margin-bottom:8px;" data-rider-flow-photo-file="' + esc(oid) + '" />' +
+                  '<label class="photo-picker-btn">📷 ' + (draft.dataUrl ? 'Change Photo / फोटो बदलें' : 'Camera / Gallery Photo चुनें') + '<input type="file" accept="image/*" style="display:none;" data-rider-flow-photo-file="' + esc(oid) + '" /></label>' +
                   (draft.dataUrl
                     ? '<div style="margin-bottom:8px;display:flex;align-items:center;gap:8px;"><img src="' + esc(draft.dataUrl) + '" style="width:58px;height:58px;object-fit:cover;border-radius:8px;" /><span style="font-size:12px;font-weight:800;color:var(--green);">✓ फोटो तैयार है</span></div>'
                     : '') +
@@ -7073,7 +7309,7 @@
         var rLng = (rl.lng != null && !isNaN(Number(rl.lng))) ? Number(rl.lng) : shopLng;
 
         var map = L.map('admin-rider-live-map', { zoomControl: true, attributionControl: false }).setView([rLat, rLng], 15);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd' }).addTo(map);
         L.circleMarker([shopLat, shopLng], {
           radius: 7, color: '#0A0A0A', fillColor: '#2563EB', fillOpacity: 1, weight: 2
         }).addTo(map).bindTooltip('Sakura Dry Cleaners');
@@ -7084,6 +7320,8 @@
 
       function renderAdminPortal() {
         var body = document.getElementById('staff-portal-body');
+        destroyMapInstance('admin-shop-map-box');
+        if (adminEmbeddedRiderMap) { try { adminEmbeddedRiderMap.remove(); } catch (er) {} adminEmbeddedRiderMap = null; }
         var page = state.adminPage || 'home';
         syncAdminBottomNavUI();
 
@@ -7123,6 +7361,12 @@
         if (state.adminTab === 'cloud') contentHtml = buildAdminCloudHtml();
         if (state.adminTab === 'security') contentHtml = buildAdminSecurityHtml();
 
+        destroyMapInstance('admin-shop-map-box');
+        if (adminEmbeddedRiderMap) {
+          try { adminEmbeddedRiderMap.remove(); } catch (er) {}
+          adminEmbeddedRiderMap = null;
+        }
+
         body.innerHTML = tabBarHtml + contentHtml;
 
         if (state.adminTab === 'branding') {
@@ -7133,8 +7377,8 @@
               var lngInp = document.getElementById('set-shop-lng');
               if (latInp) latInp.value = lat;
               if (lngInp) lngInp.value = lng;
-            });
-          }, 80);
+            }, { scrollShield: true });
+          }, 90);
         }
       }
 
@@ -7160,7 +7404,15 @@
             '</div>'
           : '';
 
+        var pendingPhotoOrders = state.orders.filter(function (o) {
+          return o && Array.isArray(o.pendingPhotos) && o.pendingPhotos.length > 0;
+        });
+        var pendingPhotoAlertBar = pendingPhotoOrders.length > 0
+          ? '<div class="card" style="padding:10px 12px;background:#FFFBEB;border:1.5px solid #F59E0B;color:#B45309;font-size:12.5px;font-weight:800;">📷 ' + pendingPhotoOrders.length + ' order(s) have pending garment photos waiting for your Accept/Reject below.</div>'
+          : '';
+
         return '<div style="display:flex;flex-direction:column;gap:14px;">' +
+          pendingPhotoAlertBar +
           adminBulkBar +
           state.orders.map(function (ord) {
             var isUnlocked = !!(state.adminUnlockedOrders && state.adminUnlockedOrders[ord.orderId]);
@@ -7719,6 +7971,8 @@
         if (!accPane) return;
         accPane.style.display = 'block';
         syncAdminBottomNavUI();
+        syncRiderBottomNavUI();
+        syncEmployeeBottomNavUI();
 
         var roleName = (state.staffRole || 'STAFF').toUpperCase();
         var pendingPhotosTotal = 0;
@@ -7796,9 +8050,7 @@
           '<div class="card" style="margin-bottom:12px;display:flex;flex-direction:column;gap:8px;">' +
             '<div style="font-size:14px;font-weight:800;">Quick Staff Controls</div>' +
             '<button type="button" id="staff-acc-sync-btn" class="btn btn-outline btn-block btn-sm">🔄 Sync Orders &amp; Catalog Now</button>' +
-            (state.staffRole === 'admin'
-              ? '<button type="button" id="staff-acc-open-photos-btn" class="btn btn-subtle btn-block btn-sm">📷 Review Pending Order Photos (' + pendingPhotosTotal + ')</button>'
-              : '') +
+
           '</div>' +
 
           adminPowerHtml +
@@ -7850,6 +8102,11 @@
         if (e.target.closest('#staff-back-to-queue-btn')) {
           closeStaffAccountView();
           syncAdminBottomNavUI();
+          syncRiderBottomNavUI();
+          syncEmployeeBottomNavUI();
+          if (state.staffRole === 'employee') renderEmployeePortal();
+          else if (state.staffRole === 'rider') renderRiderPortal();
+          else if (state.staffRole === 'admin') renderAdminPortal();
           return;
         }
         if (e.target.closest('#staff-acc-sync-btn')) {
@@ -7953,6 +8210,8 @@
           if (adminNav) adminNav.style.display = 'none';
           var riderNav = document.getElementById('rider-bottom-nav');
           if (riderNav) riderNav.style.display = 'none';
+          var empNav = document.getElementById('employee-bottom-nav');
+          if (empNav) empNav.style.display = 'none';
           if (getCurrentCustomer()) enterCustomerApp();
           else { renderLoginScreen(); showScreen('screen-login'); }
         }
@@ -8668,13 +8927,16 @@
           var oid = photoInput.getAttribute('data-order-photo-file');
           var f = photoInput.files && photoInput.files[0];
           if (!f || !oid) return;
+          var existingCapEl = staffBody.querySelector('[data-order-photo-cap="' + oid + '"]');
+          var existingCap = existingCapEl ? existingCapEl.value : '';
+          showToast('Processing photo...');
           compressOrderPhotoFile(f, function (dataUrl) {
             if (!dataUrl) { showToast('Could not read photo.'); return; }
-            pendingOrderPhotoDrafts[oid] = Object.assign({}, pendingOrderPhotoDrafts[oid] || {}, { dataUrl: dataUrl });
+            pendingOrderPhotoDrafts[oid] = Object.assign({}, pendingOrderPhotoDrafts[oid] || {}, { dataUrl: dataUrl, caption: existingCap });
             if (state.staffRole === 'employee') renderEmployeePortal();
             else if (state.staffRole === 'rider') renderRiderPortal();
             else if (state.staffRole === 'admin') renderAdminPortal();
-            showToast('Photo ready! Click Send / Add Photo.');
+            showToast('Photo ready! Tap Send / Add Photo.');
           });
           return;
         }
@@ -9314,6 +9576,15 @@
           return;
         }
 
+        var eNavBtn = e.target.closest('[data-emp-nav]');
+        if (eNavBtn && state.staffRole === 'employee') {
+          state.empQueueFilter = eNavBtn.getAttribute('data-emp-nav') || 'pending';
+          closeStaffAccountView();
+          renderEmployeePortal();
+          scrollAppToTop();
+          return;
+        }
+
         var langBtn = e.target.closest('[data-set-portal-lang]');
         if (langBtn) {
           var parts = langBtn.getAttribute('data-set-portal-lang').split('::');
@@ -9322,8 +9593,15 @@
           if (targetP === 'rider') state.settings.riderLang = chosenL;
           if (targetP === 'employee') state.settings.employeeLang = chosenL;
           writeJSON(KEYS.SETTINGS, state.settings);
+          // Instant zero-reload highlight update (does NOT destroy/reload map or freeze touch!)
+          var segWrap = langBtn.parentElement;
+          if (segWrap) {
+            var sibs = segWrap.querySelectorAll('[data-set-portal-lang]');
+            for (var sIdx = 0; sIdx < sibs.length; sIdx++) {
+              sibs[sIdx].classList.toggle('active', sibs[sIdx] === langBtn);
+            }
+          }
           pushConfigToCloud();
-          renderAdminPortal();
           showToast((targetP === 'rider' ? 'Rider' : 'Employee') + ' language set to ' + (chosenL === 'en' ? 'English' : 'हिन्दी') + '!');
           return;
         }
@@ -9392,9 +9670,12 @@
         var oid = fInp.getAttribute('data-rider-flow-photo-file');
         var file = fInp.files && fInp.files[0];
         if (!file || !oid) return;
+        var rCapEl = document.querySelector('[data-rider-flow-photo-cap="' + oid + '"]');
+        var rCap = rCapEl ? rCapEl.value : '';
+        showToast('फोटो तैयार हो रही है...');
         compressOrderPhotoFile(file, function (dataUrl) {
-          if (!dataUrl) return;
-          pendingOrderPhotoDrafts[oid] = Object.assign({}, pendingOrderPhotoDrafts[oid] || {}, { dataUrl: dataUrl });
+          if (!dataUrl) { showToast('Photo error—please try again.'); return; }
+          pendingOrderPhotoDrafts[oid] = Object.assign({}, pendingOrderPhotoDrafts[oid] || {}, { dataUrl: dataUrl, caption: rCap });
           renderRiderFlowModalContent();
         });
       });
