@@ -1,10 +1,14 @@
-const CACHE_NAME = 'sakura-dry-cleaners-v14';
+const CACHE_NAME = 'sakura-dry-cleaners-v16';
 const ASSETS = [
   './',
   './index.html',
+  './styles.css?v=16',
   './manifest.json',
-  './icon-192.png?v=9',
-  './icon-512.png?v=9'
+  './icon-192.png?v=16',
+  './icon-512.png?v=16',
+  './js/core.js?v=16',
+  './js/customer.js?v=16',
+  './js/app.js?v=16'
 ];
 
 self.addEventListener('install', (event) => {
@@ -27,7 +31,6 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = event.request.url || '';
 
-  // Never intercept live Firebase RTDB, weather API, IP lookup, or SSE streams
   if (
     url.includes('firebasedatabase.app') ||
     url.includes('firebaseio.com') ||
@@ -38,8 +41,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-first for static CDN assets (Leaflet CSS/JS) & map tiles
-  if (url.includes('unpkg.com/leaflet') || url.includes('tile.openstreetmap.org')) {
+  if (
+    url.includes('unpkg.com/leaflet') ||
+    url.includes('tile.openstreetmap.org') ||
+    url.includes('basemaps.cartocdn.com')
+  ) {
     event.respondWith(
       caches.match(event.request).then((cached) => {
         if (cached) return cached;
@@ -55,7 +61,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first with instant cache fallback for app shell
   event.respondWith(
     fetch(event.request)
       .then((res) => {
