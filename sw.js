@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sakura-dry-cleaners-v16';
+const CACHE_NAME = 'sakura-dry-cleaners-v16-1';
 const ASSETS = [
   './',
   './index.html',
@@ -30,7 +30,6 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = event.request.url || '';
-
   if (
     url.includes('firebasedatabase.app') ||
     url.includes('firebaseio.com') ||
@@ -40,12 +39,7 @@ self.addEventListener('fetch', (event) => {
   ) {
     return;
   }
-
-  if (
-    url.includes('unpkg.com/leaflet') ||
-    url.includes('tile.openstreetmap.org') ||
-    url.includes('basemaps.cartocdn.com')
-  ) {
+  if (url.includes('unpkg.com/leaflet') || url.includes('tile.openstreetmap.org') || url.includes('basemaps.cartocdn.com')) {
     event.respondWith(
       caches.match(event.request).then((cached) => {
         if (cached) return cached;
@@ -60,7 +54,6 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
-
   event.respondWith(
     fetch(event.request)
       .then((res) => {

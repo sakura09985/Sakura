@@ -811,5 +811,35 @@
   <script src="./js/core.js?v=16"></script>
   <script src="./js/customer.js?v=16"></script>
   <script src="./js/app.js?v=16"></script>
+  <script>
+    (function () {
+      function forceHideSplashFallback() {
+        try {
+          if (window.__sakuraSplashDone) return;
+          var sp = document.getElementById('splash-screen');
+          var sh = document.getElementById('app-shell');
+          if (sh) sh.style.display = 'block';
+          if (sp) {
+            sp.classList.add('splash-fade-out');
+            setTimeout(function () { if (sp && sp.parentNode) sp.style.display = 'none'; }, 260);
+          }
+          var screens = document.querySelectorAll('.screen');
+          var anyActive = false;
+          for (var i = 0; i < screens.length; i++) {
+            if (screens[i].classList.contains('active')) { anyActive = true; break; }
+          }
+          if (!anyActive) {
+            var termsAccepted = false;
+            try { termsAccepted = localStorage.getItem('sakura_terms_accepted') === 'true'; } catch (e) {}
+            var targetScr = document.getElementById(termsAccepted ? 'screen-login' : 'screen-terms');
+            if (targetScr) targetScr.classList.add('active');
+          }
+        } catch (err) {}
+      }
+      setTimeout(forceHideSplashFallback, 2200);
+      setTimeout(forceHideSplashFallback, 4200);
+    })();
+  </script>
+
 </body>
 </html>
