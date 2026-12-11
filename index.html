@@ -4992,8 +4992,22 @@ function isAndroidDeviceUser() {
   return false;
 }
 
+function normalizeDirectApkUrl(rawUrl) {
+  var apkUrl = String(rawUrl || '').trim();
+  if (!apkUrl) return '';
+  if (apkUrl.indexOf('http://') !== 0 && apkUrl.indexOf('https://') !== 0) {
+    apkUrl = 'https://' + apkUrl;
+  }
+  // Auto-convert GitHub file viewer /blob/ links to direct downloadable raw links (avoids HTML/404 issues)
+  var ghBlob = apkUrl.match(/^https?:\/\/github\.com\/([^\/]+)\/([^\/]+)\/blob\/(.+)$/i);
+  if (ghBlob) {
+    apkUrl = 'https://raw.githubusercontent.com/' + ghBlob[1] + '/' + ghBlob[2] + '/' + ghBlob[3];
+  }
+  return apkUrl;
+}
+
 function getDirectApkUrlValidated() {
-  var apkUrl = String((state.settings && state.settings.apkDownloadUrl) || '').trim();
+  var apkUrl = normalizeDirectApkUrl(state.settings && state.settings.apkDownloadUrl);
   if (!apkUrl) return '';
   var lower = apkUrl.split('?')[0].toLowerCase();
   if (lower.slice(-4) === '.zip') return '';
@@ -5059,6 +5073,7 @@ function triggerDirectApkDownload() {
       };
       tryAuto();
       setTimeout(tryAuto, 1600);
+      setTimeout(tryAuto, 3800);
     }
   } catch (e) {}
 })();
@@ -5074,8 +5089,9 @@ if (shareRefWaBtnEl) shareRefWaBtnEl.addEventListener('click', function () {
   var cust = getCurrentCustomer();
   if (!cust) return;
   var code = cust.referralCode || generateReferralCode(cust.phone);
-  var url = getReferralShareUrl(code);
-  var msg = 'Try Sakura Dry Cleaners in Panipat for Dry Cleaning, Steam Iron, Laundry, Charak, Upholstery & Footwear Care! Use my referral code *' + code + '* when signing up: ' + url;
+  var apkUrl = getDirectApkUrlValidated();
+  var shareUrl = apkUrl || getReferralShareUrl(code);
+  var msg = 'Sakura Dry Cleaners (Panipat) — Download App:\n' + shareUrl + '\n\nReferral Code: ' + code;
   window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener');
 });
 
@@ -6605,6 +6621,8 @@ function getReferralShareUrl(code) {
     : ((state.settings && state.settings.publicAppUrl && state.settings.publicAppUrl.trim())
         ? state.settings.publicAppUrl.trim()
         : 'https://sakura09985.github.io/Sakura/');
+  // Strip trailing /index.html or /index.htm so GitHub Pages NEVER gets index.html/?ref=... (404!)
+  base = base.replace(/\/index\.html?$/i, '/');
   if (base.slice(-1) !== '/') base += '/';
   return base + '?ref=' + encodeURIComponent(code);
 }
@@ -6938,13 +6956,11 @@ document.getElementById('topbar-weather-pill').addEventListener('click', functio
   }
 
   function triggerOpenShareSheet() {
-    var cust2 = getCurrentCustomer();
-    var code2 = (cust2 && cust2.referralCode) ? cust2.referralCode : generateReferralCode(cust2 && cust2.phone);
-    var url2 = getReferralShareUrl(code2);
+    var p = getSharePayload();
     var cEl = document.getElementById('sheet-ref-code');
     var lEl = document.getElementById('sheet-ref-link');
-    if (cEl) cEl.textContent = code2;
-    if (lEl) lEl.textContent = url2;
+    if (cEl) cEl.textContent = p.code;
+    if (lEl) lEl.textContent = p.url;
     var sb = document.getElementById('share-sheet-backdrop');
     if (sb) sb.classList.add('open');
   }
@@ -7041,9 +7057,12 @@ document.getElementById('topbar-weather-pill').addEventListener('click', functio
   function getSharePayload() {
     var cust = getCurrentCustomer();
     var code = (cust && cust.referralCode) ? cust.referralCode : generateReferralCode(cust && cust.phone);
-    var url = getReferralShareUrl(code);
-    var text = 'Sakura Dry Cleaners — Referral Code: ' + code + ' ' + url;
-    return { code: code, url: url, text: text };
+    var apkUrl = getDirectApkUrlValidated();
+    var url = apkUrl || getReferralShareUrl(code);
+    var text = apkUrl
+      ? ('Sakura Dry Cleaners — Download Android App:\n' + apkUrl + '\n\nReferral Code: ' + code)
+      : ('Sakura Dry Cleaners — Book Doorstep Pickup:\n' + url + '\n\nReferral Code: ' + code);
+    return { code: code, url: url, apkUrl: apkUrl, text: text };
   }
 
   var sheetBackdrop = document.getElementById('share-sheet-backdrop');
@@ -7078,7 +7097,8 @@ document.getElementById('topbar-weather-pill').addEventListener('click', functio
     sendBtn.addEventListener('click', function () {
       var p = getSharePayload();
       if (navigator.share) {
-        navigator.share({ title: 'Sakura Dry Cleaners', text: p.text, url: p.url }).catch(function () {});
+        // Pass text only (already contains the exact clean link on its own line) so Android Share NEVER glues duplicate URLs together into a 404!
+        navigator.share({ title: 'Sakura Dry Cleaners', text: p.text }).catch(function () {});
       } else {
         window.open('https://wa.me/?text=' + encodeURIComponent(p.text), '_blank', 'noopener');
       }
@@ -10722,7 +10742,7 @@ staffBody.addEventListener('submit', function (e) {
     state.settings.address = document.getElementById('set-addr').value.trim();
     state.settings.expressSurchargePct = Number(document.getElementById('set-express-pct').value || 0);
     var apkUrlEl = document.getElementById('set-apk-url');
-    if (apkUrlEl) state.settings.apkDownloadUrl = apkUrlEl.value.trim();
+    if (apkUrlEl) state.settings.apkDownloadUrl = normalizeDirectApkUrl(apkUrlEl.value.trim());
     writeJSON(KEYS.SETTINGS, state.settings);
     pushConfigToCloud();
     showToast('Business settings saved.');
