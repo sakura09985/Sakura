@@ -12,7 +12,6 @@
   <link id="sakura-favicon" rel="icon" type="image/png" href="./icon-192.png" />
   <link id="sakura-apple-icon" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="sakura-manifest" rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';" />
   <style>
     :root {
       --pearl: #FAF9F6;
@@ -1847,75 +1846,144 @@
 }
 
 
-    /* Built-in Core Leaflet Layout Safety Net (works even if CDN CSS is slow in Android APK WebView) */
-    .leaflet-pane, .leaflet-tile, .leaflet-marker-icon, .leaflet-marker-shadow,
-    .leaflet-tile-container, .leaflet-pane > svg, .leaflet-pane > canvas,
-    .leaflet-zoom-box, .leaflet-image-layer, .leaflet-layer {
+    /* 100% Built-in Self-Contained Sakura Interactive Map Engine CSS (Zero External CDN!) */
+    .map-picker-box {
+      width: 100%;
+      height: 220px;
+      border-radius: 16px;
+      border: 1.5px solid var(--royal-border);
+      background-color: #E8ECEF;
+      background-image:
+        linear-gradient(rgba(148, 163, 184, 0.22) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.22) 1px, transparent 1px);
+      background-size: 28px 28px;
+      overflow: hidden;
+      position: relative;
+      z-index: 1;
+      margin-top: 8px;
+      box-shadow: 0 4px 16px rgba(10, 10, 10, 0.08);
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .sakura-map-stage {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      cursor: grab;
+      touch-action: none;
+    }
+    .sakura-map-stage.dragging {
+      cursor: grabbing;
+    }
+    .sakura-map-tiles {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .sakura-map-tile {
       position: absolute;
       left: 0;
       top: 0;
-    }
-    .leaflet-container {
-      overflow: hidden;
-      background: #e5e7eb;
-      outline-offset: 1px;
-      font-family: inherit;
-      -webkit-tap-highlight-color: transparent;
-    }
-    .leaflet-tile, .leaflet-marker-icon, .leaflet-marker-shadow {
-      user-select: none;
-      -webkit-user-select: none;
-      -webkit-user-drag: none;
-    }
-    .leaflet-container img,
-    .leaflet-container img.leaflet-tile,
-    .leaflet-pane img {
+      width: 256px !important;
+      height: 256px !important;
       max-width: none !important;
       max-height: none !important;
-      width: auto;
-      padding: 0;
       object-fit: fill !important;
-    }
-    .leaflet-tile {
-      filter: inherit;
-      visibility: hidden;
-    }
-    .leaflet-tile-loaded {
-      visibility: inherit;
-    }
-    .leaflet-tile-pane { z-index: 200; }
-    .leaflet-overlay-pane { z-index: 400; }
-    .leaflet-shadow-pane { z-index: 500; }
-    .leaflet-marker-pane { z-index: 600; }
-    .leaflet-tooltip-pane { z-index: 650; }
-    .leaflet-popup-pane { z-index: 700; }
-    .leaflet-map-pane canvas { z-index: 100; }
-    .leaflet-map-pane svg { z-index: 200; }
-    .leaflet-control { position: relative; z-index: 800; pointer-events: auto; }
-    .leaflet-top, .leaflet-bottom { position: absolute; z-index: 1000; pointer-events: none; }
-    .leaflet-top { top: 0; }
-    .leaflet-right { right: 0; }
-    .leaflet-bottom { bottom: 0; }
-    .leaflet-left { left: 0; }
-    .leaflet-top .leaflet-control { margin-top: 10px; }
-    .leaflet-left .leaflet-control { margin-left: 10px; }
-    .leaflet-bar a {
       display: block;
-      text-align: center;
-      text-decoration: none;
-      color: #0A0A0A;
-      background-color: #FFFFFF;
-      border-bottom: 1px solid #ccc;
-      width: 30px;
-      height: 30px;
-      line-height: 30px;
-      font-size: 18px;
-      font-weight: 800;
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-drag: none;
+      opacity: 0;
+      transition: opacity 0.16s ease-out;
     }
-    .leaflet-bar a:last-child { border-bottom: none; }
-    .leaflet-grab { cursor: grab; }
-    .leaflet-dragging .leaflet-grab { cursor: grabbing; }
-    .leaflet-zoom-animated { transform-origin: 0 0; }
+    .sakura-map-tile.loaded {
+      opacity: 1;
+    }
+    .sakura-map-markers {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+    }
+    .sakura-map-marker {
+      position: absolute;
+      left: 0;
+      top: 0;
+      pointer-events: none;
+      will-change: transform;
+    }
+    .sakura-map-tag {
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% + 4px);
+      transform: translateX(-50%);
+      background: rgba(10, 10, 12, 0.86);
+      color: #FFFFFF;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 6px;
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+    }
+    .sakura-map-ctrl {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      z-index: 12;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .sakura-map-ctrl-right {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 12;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .sakura-map-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      border: 1px solid rgba(15, 23, 42, 0.16);
+      background: rgba(255, 255, 255, 0.96);
+      color: #0A0A0A;
+      font-size: 16px;
+      font-weight: 900;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+      padding: 0;
+    }
+    .sakura-map-btn:active {
+      transform: scale(0.93);
+    }
+    .sakura-map-btn.active {
+      background: #1D4ED8;
+      color: #FFFFFF;
+      border-color: #FFFFFF;
+    }
+    .sakura-map-hint {
+      position: absolute;
+      left: 10px;
+      bottom: 8px;
+      z-index: 10;
+      background: rgba(10, 10, 12, 0.72);
+      color: #FFFFFF;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      pointer-events: none;
+    }
 
   </style>
 
@@ -2031,6 +2099,13 @@
       </div>
 
       <div class="container">
+        <div id="terms-apk-install-card" class="card card-royal" style="margin-top:4px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:14px;font-weight:800;color:var(--black);">📱 Sakura Android App (.APK)</div>
+            <div style="font-size:11.5px;color:var(--muted);">1-tap direct download — fast &amp; smooth app</div>
+          </div>
+          <button type="button" id="terms-install-apk-btn" class="btn btn-royal btn-sm" style="white-space:nowrap;flex-shrink:0;">⬇️ Download APK</button>
+        </div>
         <div style="font-size:16px;font-weight:800;margin-top:4px;">Terms &amp; Conditions</div>
         <div style="font-size:13px;color:var(--muted);margin-top:2px;">Please review and accept our garment care terms before booking a pickup.</div>
 
@@ -2711,39 +2786,6 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script>
-    (function () {
-      window.__sakuraLeafletCallbacks = window.__sakuraLeafletCallbacks || [];
-      window.__sakuraOnLeafletReady = function (cb) {
-        if (typeof window.L !== 'undefined') { try { cb(); } catch (e) {} return; }
-        window.__sakuraLeafletCallbacks.push(cb);
-      };
-      function flushLeafletCbs() {
-        var list = window.__sakuraLeafletCallbacks.slice();
-        window.__sakuraLeafletCallbacks = [];
-        for (var i = 0; i < list.length; i++) { try { list[i](); } catch (e) {} }
-      }
-      if (typeof window.L !== 'undefined') return;
-      var fallbacks = [
-        'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js',
-        'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js'
-      ];
-      function loadNext(idx) {
-        if (typeof window.L !== 'undefined') { flushLeafletCbs(); return; }
-        if (idx >= fallbacks.length) return;
-        var s = document.createElement('script');
-        s.src = fallbacks[idx];
-        s.onload = function () {
-          if (typeof window.L !== 'undefined') flushLeafletCbs();
-          else loadNext(idx + 1);
-        };
-        s.onerror = function () { loadNext(idx + 1); };
-        document.head.appendChild(s);
-      }
-      loadNext(0);
-    })();
-  </script>
   <script>
 (function () {
   'use strict';
@@ -3195,247 +3237,415 @@ function getAddressDeliveryInfo(addr) {
 }
 
 /* =========================================================
-   INTERACTIVE LEAFLET MAP PICKER (100% FREE OPENSTREETMAP)
+   100% BUILT-IN INTERACTIVE SLIPPY MAP ENGINE (INSIDE HTML)
+   Zero External JS/CSS CDN • Works in PWA & Android APK
+   Normal Touch/Tap/Drag + Street & Satellite Toggle
    ========================================================= */
 var mapInstances = {};
 
 function destroyMapInstance(containerId) {
   if (mapInstances[containerId]) {
-    try { mapInstances[containerId].map.remove(); } catch (e) {}
+    try { mapInstances[containerId].destroy(); } catch (e) {}
     delete mapInstances[containerId];
   }
 }
 
-function createCustomPinIcon() {
-  return L.divIcon({
-    className: '',
-    html: '<div class="sakura-custom-pin"></div>',
-    iconSize: [28, 28],
-    iconAnchor: [14, 28]
-  });
+function sakuraLatLngToPx(lat, lng, zoom) {
+  var world = 256 * Math.pow(2, zoom);
+  var x = ((Number(lng) + 180) / 360) * world;
+  var s = Math.sin((Number(lat) * Math.PI) / 180);
+  if (s > 0.9999) s = 0.9999;
+  if (s < -0.9999) s = -0.9999;
+  var y = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * world;
+  return { x: x, y: y };
 }
 
-function createRiderDivIcon() {
-  return L.divIcon({
-    className: '',
-    html: '<div style="width:30px;height:30px;border-radius:50%;background:#16A34A;border:3px solid #FFFFFF;box-shadow:0 3px 10px rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;font-size:15px;">🛵</div>',
-    iconSize: [30, 30],
-    iconAnchor: [15, 15]
-  });
+function sakuraPxToLatLng(x, y, zoom) {
+  var world = 256 * Math.pow(2, zoom);
+  var lng = (x / world) * 360 - 180;
+  var mercY = Math.PI * (1 - (2 * y) / world);
+  var lat = (180 / Math.PI) * Math.atan(0.5 * (Math.exp(mercY) - Math.exp(-mercY)));
+  return { lat: lat, lng: lng };
 }
 
-// 100% Free, Zero-API-Key, APK & PWA Safe Map Tile Loader (NO crossOrigin/OSM localhost block!)
-function attachResilientMapTiles(map) {
-  if (!map || typeof L === 'undefined') return null;
-  var providers = [
-    {
-      url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
-      opts: { maxZoom: 19, subdomains: 'abcd', detectRetina: false }
+function createSakuraSlippyMap(containerId, cfg) {
+  cfg = cfg || {};
+  var el = document.getElementById(containerId);
+  if (!el) return null;
+
+  var centerLat = (cfg.lat != null && !isNaN(Number(cfg.lat))) ? Number(cfg.lat) : Number(state.settings.shopLat || 29.3854421);
+  var centerLng = (cfg.lng != null && !isNaN(Number(cfg.lng))) ? Number(cfg.lng) : Number(state.settings.shopLng || 76.9487159);
+  var zoom = Math.max(10, Math.min(18, Number(cfg.zoom || 16)));
+  var mode = 'street'; // 'street' | 'satellite'
+  var streetProviderIdx = 0;
+  var streetFailCount = 0;
+
+  var STREET_PROVIDERS = [
+    function (z, x, y) {
+      var sub = 'abcd'[(Math.abs(x + y)) % 4];
+      return 'https://' + sub + '.basemaps.cartocdn.com/rastertiles/voyager/' + z + '/' + x + '/' + y + '.png';
     },
-    {
-      url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-      opts: { maxZoom: 19 }
+    function (z, x, y) {
+      return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/' + z + '/' + y + '/' + x;
     },
-    {
-      url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
-      opts: { maxZoom: 19, subdomains: 'abcd', detectRetina: false }
+    function (z, x, y) {
+      var sub = 'abcd'[(Math.abs(x + y)) % 4];
+      return 'https://' + sub + '.basemaps.cartocdn.com/light_all/' + z + '/' + x + '/' + y + '.png';
     }
   ];
 
-  var activeIdx = 0;
-  var activeLayer = null;
-  var watchdogTimer = null;
-
-  function useProvider(idx) {
-    if (idx >= providers.length) return;
-    activeIdx = idx;
-    clearTimeout(watchdogTimer);
-    if (activeLayer) {
-      try { map.removeLayer(activeLayer); } catch (e) {}
+  function getTileUrl(z, x, y, provIdx) {
+    if (mode === 'satellite') {
+      return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/' + z + '/' + y + '/' + x;
     }
-    var errCount = 0;
-    var loadedCount = 0;
-    var switched = false;
-    var p = providers[idx];
-    activeLayer = L.tileLayer(p.url, p.opts).addTo(map);
+    var fn = STREET_PROVIDERS[provIdx != null ? provIdx : streetProviderIdx] || STREET_PROVIDERS[0];
+    return fn(z, x, y);
+  }
 
-    activeLayer.on('tileload', function () {
-      loadedCount++;
-      clearTimeout(watchdogTimer);
-    });
+  el.innerHTML = '';
+  el.style.position = 'relative';
+  el.style.overflow = 'hidden';
 
-    activeLayer.on('tileerror', function () {
-      errCount++;
-      if (!switched && errCount >= 2 && loadedCount === 0 && activeIdx + 1 < providers.length) {
-        switched = true;
-        clearTimeout(watchdogTimer);
-        useProvider(activeIdx + 1);
-      }
-    });
+  var stage = document.createElement('div');
+  stage.className = 'sakura-map-stage';
 
-    // If first tile doesn't load within 4.5s (slow/blocked CDN), auto-switch to next provider
-    if (idx + 1 < providers.length) {
-      watchdogTimer = setTimeout(function () {
-        if (!switched && loadedCount === 0 && map && map._loaded) {
-          switched = true;
-          useProvider(activeIdx + 1);
+  var tilesLayer = document.createElement('div');
+  tilesLayer.className = 'sakura-map-tiles';
+
+  var markersLayer = document.createElement('div');
+  markersLayer.className = 'sakura-map-markers';
+
+  var ctrlLeft = document.createElement('div');
+  ctrlLeft.className = 'sakura-map-ctrl';
+  var btnZoomIn = document.createElement('button');
+  btnZoomIn.type = 'button';
+  btnZoomIn.className = 'sakura-map-btn';
+  btnZoomIn.textContent = '+';
+  btnZoomIn.title = 'Zoom In';
+  var btnZoomOut = document.createElement('button');
+  btnZoomOut.type = 'button';
+  btnZoomOut.className = 'sakura-map-btn';
+  btnZoomOut.textContent = '−';
+  btnZoomOut.title = 'Zoom Out';
+  ctrlLeft.appendChild(btnZoomIn);
+  ctrlLeft.appendChild(btnZoomOut);
+
+  var ctrlRight = document.createElement('div');
+  ctrlRight.className = 'sakura-map-ctrl-right';
+  var btnSat = document.createElement('button');
+  btnSat.type = 'button';
+  btnSat.className = 'sakura-map-btn';
+  btnSat.textContent = '🛰️';
+  btnSat.title = 'Switch Street / Satellite';
+  btnSat.style.fontSize = '14px';
+  ctrlRight.appendChild(btnSat);
+
+  var btnRecenter = document.createElement('button');
+  btnRecenter.type = 'button';
+  btnRecenter.className = 'sakura-map-btn';
+  btnRecenter.textContent = '🎯';
+  btnRecenter.title = 'Center on Pin';
+  btnRecenter.style.fontSize = '14px';
+  ctrlRight.appendChild(btnRecenter);
+
+  stage.appendChild(tilesLayer);
+  stage.appendChild(markersLayer);
+  el.appendChild(stage);
+  el.appendChild(ctrlLeft);
+  el.appendChild(ctrlRight);
+
+  if (cfg.hintText) {
+    var hintEl = document.createElement('div');
+    hintEl.className = 'sakura-map-hint';
+    hintEl.textContent = cfg.hintText;
+    el.appendChild(hintEl);
+  }
+
+  var tileNodes = {}; // key -> <img>
+  var markers = {};   // id -> { lat, lng, el, anchorX, anchorY }
+  var destroyed = false;
+
+  function clearAllTiles() {
+    tilesLayer.innerHTML = '';
+    tileNodes = {};
+  }
+
+  function render() {
+    if (destroyed) return;
+    var W = el.clientWidth || 320;
+    var H = el.clientHeight || 200;
+    var cPx = sakuraLatLngToPx(centerLat, centerLng, zoom);
+    var vx = cPx.x - W / 2;
+    var vy = cPx.y - H / 2;
+
+    var maxTile = Math.pow(2, zoom);
+    var txMin = Math.floor(vx / 256) - 1;
+    var txMax = Math.floor((vx + W) / 256) + 1;
+    var tyMin = Math.max(0, Math.floor(vy / 256) - 1);
+    var tyMax = Math.min(maxTile - 1, Math.floor((vy + H) / 256) + 1);
+
+    var needed = {};
+    for (var tx = txMin; tx <= txMax; tx++) {
+      var wrapX = ((tx % maxTile) + maxTile) % maxTile;
+      for (var ty = tyMin; ty <= tyMax; ty++) {
+        var key = mode + '_' + streetProviderIdx + '_' + zoom + '_' + tx + '_' + ty;
+        needed[key] = true;
+        var img = tileNodes[key];
+        var screenX = Math.round(tx * 256 - vx);
+        var screenY = Math.round(ty * 256 - vy);
+        if (!img) {
+          img = document.createElement('img');
+          img.className = 'sakura-map-tile';
+          img.alt = '';
+          img.decoding = 'async';
+          img._prov = streetProviderIdx;
+          img._tx = wrapX;
+          img._ty = ty;
+          img._z = zoom;
+          img.onload = function () {
+            this.classList.add('loaded');
+          };
+          img.onerror = function () {
+            if (mode === 'street' && this._prov + 1 < STREET_PROVIDERS.length) {
+              this._prov = this._prov + 1;
+              streetFailCount++;
+              if (streetFailCount >= 3 && streetProviderIdx < this._prov) {
+                streetProviderIdx = this._prov;
+              }
+              this.src = getTileUrl(this._z, this._tx, this._ty, this._prov);
+            }
+          };
+          img.src = getTileUrl(zoom, wrapX, ty, streetProviderIdx);
+          tileNodes[key] = img;
+          tilesLayer.appendChild(img);
         }
-      }, 4500);
+        img.style.transform = 'translate3d(' + screenX + 'px, ' + screenY + 'px, 0)';
+      }
+    }
+
+    var existingKeys = Object.keys(tileNodes);
+    for (var k = 0; k < existingKeys.length; k++) {
+      if (!needed[existingKeys[k]]) {
+        var oldImg = tileNodes[existingKeys[k]];
+        if (oldImg && oldImg.parentNode) oldImg.parentNode.removeChild(oldImg);
+        delete tileNodes[existingKeys[k]];
+      }
+    }
+
+    // Position all markers cleanly
+    var mKeys = Object.keys(markers);
+    for (var mi = 0; mi < mKeys.length; mi++) {
+      var mk = markers[mKeys[mi]];
+      var mPx = sakuraLatLngToPx(mk.lat, mk.lng, zoom);
+      var sx = Math.round(mPx.x - vx - mk.anchorX);
+      var sy = Math.round(mPx.y - vy - mk.anchorY);
+      mk.el.style.transform = 'translate3d(' + sx + 'px, ' + sy + 'px, 0)';
     }
   }
 
-  map.on('unload', function () { clearTimeout(watchdogTimer); });
-  useProvider(0);
-  return activeLayer;
-}
+  function setMarker(id, lat, lng, htmlInner, anchorX, anchorY, labelText) {
+    var cleanLat = Number(Number(lat).toFixed(7));
+    var cleanLng = Number(Number(lng).toFixed(7));
+    if (!markers[id]) {
+      var wrap = document.createElement('div');
+      wrap.className = 'sakura-map-marker';
+      wrap.innerHTML = htmlInner + (labelText ? ('<div class="sakura-map-tag">' + esc(labelText) + '</div>') : '');
+      markersLayer.appendChild(wrap);
+      markers[id] = { lat: cleanLat, lng: cleanLng, el: wrap, anchorX: anchorX || 12, anchorY: anchorY || 12 };
+    } else {
+      markers[id].lat = cleanLat;
+      markers[id].lng = cleanLng;
+    }
+    render();
+  }
 
-function attachMapAutoResize(el, map) {
-  if (!el || !map) return;
-  setTimeout(function () { try { map.invalidateSize(true); } catch (e) {} }, 140);
-  setTimeout(function () { try { map.invalidateSize(true); } catch (e) {} }, 450);
-  setTimeout(function () { try { map.invalidateSize(true); } catch (e) {} }, 1000);
+  function setView(lat, lng, newZoom) {
+    if (lat != null && !isNaN(Number(lat))) centerLat = Number(lat);
+    if (lng != null && !isNaN(Number(lng))) centerLng = Number(lng);
+    if (newZoom != null) {
+      var clamped = Math.max(10, Math.min(18, Number(newZoom)));
+      if (clamped !== zoom) {
+        zoom = clamped;
+        clearAllTiles();
+      }
+    }
+    render();
+  }
+
+  // Smooth touch & mouse pan + tap-to-pin (works identically on Android Chrome, iOS Safari, Capacitor APK & Desktop!)
+  var dragging = false;
+  var startX = 0, startY = 0;
+  var movedPx = 0;
+  var startCenterPx = null;
+
+  function onStart(clientX, clientY) {
+    dragging = true;
+    startX = clientX;
+    startY = clientY;
+    movedPx = 0;
+    startCenterPx = sakuraLatLngToPx(centerLat, centerLng, zoom);
+    stage.classList.add('dragging');
+  }
+
+  function onMove(clientX, clientY) {
+    if (!dragging || !startCenterPx) return;
+    var dx = clientX - startX;
+    var dy = clientY - startY;
+    movedPx = Math.max(movedPx, Math.abs(dx) + Math.abs(dy));
+    var ll = sakuraPxToLatLng(startCenterPx.x - dx, startCenterPx.y - dy, zoom);
+    centerLat = Math.max(-85, Math.min(85, ll.lat));
+    centerLng = ll.lng;
+    render();
+  }
+
+  function onEnd(clientX, clientY) {
+    if (!dragging) return;
+    dragging = false;
+    stage.classList.remove('dragging');
+    if (movedPx < 8 && typeof cfg.onMapTap === 'function') {
+      var rect = el.getBoundingClientRect();
+      var W = el.clientWidth || rect.width || 320;
+      var H = el.clientHeight || rect.height || 200;
+      var tapX = clientX - rect.left;
+      var tapY = clientY - rect.top;
+      var cPx = sakuraLatLngToPx(centerLat, centerLng, zoom);
+      var worldX = (cPx.x - W / 2) + tapX;
+      var worldY = (cPx.y - H / 2) + tapY;
+      var ll = sakuraPxToLatLng(worldX, worldY, zoom);
+      cfg.onMapTap(Number(ll.lat.toFixed(7)), Number(ll.lng.toFixed(7)));
+    }
+  }
+
+  stage.addEventListener('touchstart', function (ev) {
+    if (ev.touches.length === 1) {
+      ev.preventDefault();
+      onStart(ev.touches[0].clientX, ev.touches[0].clientY);
+    }
+  }, { passive: false });
+
+  stage.addEventListener('touchmove', function (ev) {
+    if (ev.touches.length === 1 && dragging) {
+      ev.preventDefault();
+      onMove(ev.touches[0].clientX, ev.touches[0].clientY);
+    }
+  }, { passive: false });
+
+  stage.addEventListener('touchend', function (ev) {
+    var t = ev.changedTouches && ev.changedTouches[0];
+    if (t) onEnd(t.clientX, t.clientY);
+    else { dragging = false; stage.classList.remove('dragging'); }
+  });
+
+  stage.addEventListener('mousedown', function (ev) {
+    if (ev.button !== 0) return;
+    ev.preventDefault();
+    onStart(ev.clientX, ev.clientY);
+  });
+
+  var onWinMouseMove = function (ev) { if (dragging) onMove(ev.clientX, ev.clientY); };
+  var onWinMouseUp = function (ev) { if (dragging) onEnd(ev.clientX, ev.clientY); };
+  window.addEventListener('mousemove', onWinMouseMove);
+  window.addEventListener('mouseup', onWinMouseUp);
+
+  btnZoomIn.addEventListener('click', function (ev) {
+    ev.stopPropagation();
+    if (zoom < 18) { zoom++; clearAllTiles(); render(); }
+  });
+
+  btnZoomOut.addEventListener('click', function (ev) {
+    ev.stopPropagation();
+    if (zoom > 10) { zoom--; clearAllTiles(); render(); }
+  });
+
+  btnSat.addEventListener('click', function (ev) {
+    ev.stopPropagation();
+    mode = (mode === 'street') ? 'satellite' : 'street';
+    btnSat.classList.toggle('active', mode === 'satellite');
+    clearAllTiles();
+    render();
+  });
+
+  btnRecenter.addEventListener('click', function (ev) {
+    ev.stopPropagation();
+    if (typeof cfg.getFocusCoords === 'function') {
+      var f = cfg.getFocusCoords();
+      if (f && f.lat != null && f.lng != null) {
+        setView(f.lat, f.lng, Math.max(zoom, 16));
+        return;
+      }
+    }
+    setView(Number(state.settings.shopLat || 29.3854421), Number(state.settings.shopLng || 76.9487159), 16);
+  });
+
+  var ro = null;
   try {
     if (typeof ResizeObserver !== 'undefined') {
-      var ro = new ResizeObserver(function () {
-        try { map.invalidateSize(false); } catch (e) {}
-      });
+      ro = new ResizeObserver(function () { render(); });
       ro.observe(el);
-      map.on('unload', function () { try { ro.disconnect(); } catch (e) {} });
     }
   } catch (e) {}
+
+  render();
+  setTimeout(render, 120);
+  setTimeout(render, 420);
+
+  return {
+    render: render,
+    setView: setView,
+    setMarker: setMarker,
+    destroy: function () {
+      destroyed = true;
+      window.removeEventListener('mousemove', onWinMouseMove);
+      window.removeEventListener('mouseup', onWinMouseUp);
+      if (ro) { try { ro.disconnect(); } catch (e) {} }
+      clearAllTiles();
+      el.innerHTML = '';
+    }
+  };
 }
 
-function initInteractiveMap(containerId, initialLat, initialLng, hasInitialPin, onPinChanged, opts) {
-  opts = opts || {};
+function initInteractiveMap(containerId, initialLat, initialLng, hasInitialPin, onPinChanged) {
   var el = document.getElementById(containerId);
   if (!el) return null;
 
   destroyMapInstance(containerId);
 
-  // If Leaflet is still loading via fallback CDN, wait cleanly instead of failing
-  if (typeof L === 'undefined') {
-    el.innerHTML = '<div style="padding:18px;font-size:12.5px;color:var(--muted);text-align:center;">Loading interactive map...</div>';
-    if (typeof window.__sakuraOnLeafletReady === 'function' && !opts._retried) {
-      window.__sakuraOnLeafletReady(function () {
-        initInteractiveMap(containerId, initialLat, initialLng, hasInitialPin, onPinChanged, Object.assign({}, opts, { _retried: true }));
-      });
-    }
-    setTimeout(function () {
-      var curEl = document.getElementById(containerId);
-      if (curEl && typeof L === 'undefined') {
-        curEl.innerHTML = '<div style="padding:16px;font-size:12.5px;color:var(--muted);text-align:center;">Map tiles offline. Tap "Locate Me (GPS)" above to pin coordinates.</div>';
-      }
-    }, 4500);
-    return null;
-  }
-
-  // IMPORTANT: Prepare external scroll-shield wrapper BEFORE L.map() initializes!
-  // Never reparent a live Leaflet container after L.map() is created.
-  var startLocked = !!opts.scrollShield;
-  var parentWrap = el.parentElement && el.parentElement.classList.contains('map-picker-wrap') ? el.parentElement : null;
-  if (parentWrap) {
-    var oldOverlays = parentWrap.querySelectorAll('.map-scroll-shield, .map-done-pill');
-    for (var oi = 0; oi < oldOverlays.length; oi++) oldOverlays[oi].remove();
-  }
-  if (startLocked && !parentWrap && el.parentElement) {
-    parentWrap = document.createElement('div');
-    parentWrap.className = 'map-picker-wrap';
-    el.parentElement.insertBefore(parentWrap, el);
-    parentWrap.appendChild(el);
-  }
-
-  el.innerHTML = '';
-  el.style.touchAction = startLocked ? 'pan-y' : 'none';
-
   var shopLatNum = Number(state.settings.shopLat || 29.3854421);
   var shopLngNum = Number(state.settings.shopLng || 76.9487159);
   var centerLat = (hasInitialPin && initialLat != null && !isNaN(Number(initialLat))) ? Number(initialLat) : shopLatNum;
   var centerLng = (hasInitialPin && initialLng != null && !isNaN(Number(initialLng))) ? Number(initialLng) : shopLngNum;
+  var currentPin = hasInitialPin ? { lat: centerLat, lng: centerLng } : null;
 
-  var map = L.map(containerId, {
-    zoomControl: true,
-    attributionControl: false,
-    scrollWheelZoom: false,
-    dragging: !startLocked,
-    touchZoom: !startLocked,
-    doubleClickZoom: !startLocked
-  }).setView([centerLat, centerLng], hasInitialPin ? 17 : 15);
+  var mapEngine = createSakuraSlippyMap(containerId, {
+    lat: centerLat,
+    lng: centerLng,
+    zoom: hasInitialPin ? 16 : 15,
+    hintText: '👆 Tap map to pin • Drag to move',
+    getFocusCoords: function () { return currentPin || { lat: shopLatNum, lng: shopLngNum }; },
+    onMapTap: function (lat, lng) {
+      setPin(lat, lng, false);
+    }
+  });
+  if (!mapEngine) return null;
 
-  attachResilientMapTiles(map);
+  // Always show Sakura Shop marker
+  mapEngine.setMarker('shop', shopLatNum, shopLngNum, '<div class="sakura-shop-pin"></div>', 12, 12, 'Sakura Shop');
 
-  // Shop marker for reference
-  L.marker([shopLatNum, shopLngNum], {
-    icon: L.divIcon({ className: '', html: '<div class="sakura-shop-pin"></div>', iconSize: [24, 24], iconAnchor: [12, 12] })
-  }).addTo(map).bindTooltip('Sakura Dry Cleaners');
-
-  var marker = null;
   function setPin(lat, lng, recenter) {
     var cleanLat = Number(Number(lat).toFixed(7));
     var cleanLng = Number(Number(lng).toFixed(7));
-    if (!marker) {
-      marker = L.marker([cleanLat, cleanLng], { draggable: true, icon: createCustomPinIcon() }).addTo(map);
-      marker.on('dragend', function () {
-        var pos = marker.getLatLng();
-        onPinChanged(Number(pos.lat.toFixed(7)), Number(pos.lng.toFixed(7)));
-      });
-    } else {
-      marker.setLatLng([cleanLat, cleanLng]);
-    }
-    if (recenter) map.setView([cleanLat, cleanLng], 17);
-    onPinChanged(cleanLat, cleanLng);
+    currentPin = { lat: cleanLat, lng: cleanLng };
+    mapEngine.setMarker('pin', cleanLat, cleanLng, '<div class="sakura-custom-pin"></div>', 14, 28, '');
+    if (recenter) mapEngine.setView(cleanLat, cleanLng, 16);
+    if (typeof onPinChanged === 'function') onPinChanged(cleanLat, cleanLng);
   }
-
-  map.on('click', function (ev) {
-    setPin(ev.latlng.lat, ev.latlng.lng, false);
-  });
 
   if (hasInitialPin) {
     setPin(centerLat, centerLng, true);
   }
 
-  // External Scroll Shield (outside .leaflet-container so Android Chrome vertical scroll NEVER freezes)
-  if (startLocked && parentWrap) {
-    var shield = document.createElement('div');
-    shield.className = 'map-scroll-shield';
-    shield.innerHTML = '<span class="map-scroll-shield-pill">🗺️ Tap Map to Move Pin</span>';
-    var doneBtn = document.createElement('button');
-    doneBtn.type = 'button';
-    doneBtn.className = 'map-done-pill';
-    doneBtn.style.display = 'none';
-    doneBtn.textContent = '✓ Done Map';
-
-    shield.addEventListener('click', function (ev) {
-      ev.stopPropagation();
-      shield.style.display = 'none';
-      doneBtn.style.display = 'block';
-      el.style.touchAction = 'none';
-      try {
-        map.dragging.enable();
-        map.touchZoom.enable();
-        map.doubleClickZoom.enable();
-        map.invalidateSize(true);
-      } catch (er) {}
-    });
-
-    doneBtn.addEventListener('click', function (ev) {
-      ev.stopPropagation();
-      doneBtn.style.display = 'none';
-      shield.style.display = 'flex';
-      el.style.touchAction = 'pan-y';
-      try {
-        map.dragging.disable();
-        map.touchZoom.disable();
-        map.doubleClickZoom.disable();
-      } catch (er) {}
-    });
-
-    parentWrap.appendChild(shield);
-    parentWrap.appendChild(doneBtn);
-  }
-
-  var inst = { map: map, setPin: setPin };
+  var inst = { map: mapEngine, setPin: setPin, destroy: mapEngine.destroy };
   mapInstances[containerId] = inst;
-  attachMapAutoResize(el, map);
   return inst;
 }
 
@@ -4075,6 +4285,10 @@ function rerenderActiveViews() {
   if (document.getElementById('screen-staff') && document.getElementById('screen-staff').classList.contains('active')) {
     if (window.staffAccountOpen || isUserEditingStaffForm()) return;
     // Do not destroy active map/forms on Admin Controls branding/cloud/security tabs during background sync
+    if (state.staffRole === 'admin' && state.adminPage === 'rider') {
+      updateAdminEmbeddedRiderMapCoords();
+      return;
+    }
     if (state.staffRole === 'admin' && state.adminPage === 'controls' && state.adminTab !== 'orders') return;
     if (state.staffRole === 'admin' && typeof renderAdminPortal === 'function') renderAdminPortal();
     if (state.staffRole === 'employee' && typeof renderEmployeePortal === 'function') renderEmployeePortal();
@@ -5002,12 +5216,6 @@ function updateLiveRiderModalMap(orderId) {
   var mapBoxId = 'live-rider-map-box';
   var el = document.getElementById(mapBoxId);
   if (!el) return;
-  if (typeof L === 'undefined') {
-    if (typeof window.__sakuraOnLeafletReady === 'function') {
-      window.__sakuraOnLeafletReady(function () { updateLiveRiderModalMap(orderId); });
-    }
-    return;
-  }
 
   var ord = state.orders.find(function (o) { return o.orderId === orderId; });
   var rl = state.riderLive || {};
@@ -5033,23 +5241,23 @@ function updateLiveRiderModalMap(orderId) {
     coordsEl.textContent = 'Rider GPS: ' + rLat.toFixed(5) + ', ' + rLng.toFixed(5) + ' • Updated: ' + updTxt;
   }
 
+  var riderPinHtml = '<div style="width:30px;height:30px;border-radius:50%;background:#16A34A;border:3px solid #FFFFFF;box-shadow:0 3px 10px rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;font-size:15px;">🛵</div>';
+  var destPinHtml = '<div style="width:18px;height:18px;border-radius:50%;background:#1D4ED8;border:3px solid #FFFFFF;box-shadow:0 2px 8px rgba(0,0,0,0.4);"></div>';
+
   if (!liveTrackerMapInst) {
-    var map = L.map(mapBoxId, { zoomControl: true, attributionControl: false }).setView([rLat, rLng], 16);
-    attachResilientMapTiles(map);
-    var destMarker = L.circleMarker([destLat, destLng], {
-      radius: 7, color: '#0A0A0A', fillColor: '#16A34A', fillOpacity: 1, weight: 2
-    }).addTo(map).bindTooltip('Destination / Pickup Pin');
-    var riderMarker = L.marker([rLat, rLng], { icon: createRiderDivIcon() }).addTo(map).bindTooltip('Live Rider');
-    liveTrackerMapInst = { map: map, destMarker: destMarker, riderMarker: riderMarker };
-    attachMapAutoResize(el, map);
-  } else {
-    liveTrackerMapInst.riderMarker.setLatLng([rLat, rLng]);
-    liveTrackerMapInst.destMarker.setLatLng([destLat, destLng]);
-    liveTrackerMapInst.map.setView([rLat, rLng], 16);
-    setTimeout(function () { try { liveTrackerMapInst.map.invalidateSize(true); } catch (e) {} }, 150);
+    liveTrackerMapInst = createSakuraSlippyMap(mapBoxId, {
+      lat: rLat,
+      lng: rLng,
+      zoom: 16,
+      getFocusCoords: function () { return { lat: rLat, lng: rLng }; }
+    });
+  }
+  if (liveTrackerMapInst) {
+    liveTrackerMapInst.setMarker('dest', destLat, destLng, destPinHtml, 9, 9, 'Pickup Pin');
+    liveTrackerMapInst.setMarker('rider', rLat, rLng, riderPinHtml, 15, 15, 'Live Rider');
+    liveTrackerMapInst.setView(rLat, rLng, 16);
   }
 }
-
 
 /* =========================================================
    MODALS & GLOBAL EVENT WIRING
@@ -5102,25 +5310,45 @@ function isAndroidDeviceUser() {
   return false;
 }
 
+var DEFAULT_PUBLIC_APK_URL = 'https://github.com/sakura09985/Sakura/releases/latest/download/Sakura-Dry-Cleaners.apk';
+
 function normalizeDirectApkUrl(rawUrl) {
   var apkUrl = String(rawUrl || '').trim();
   if (!apkUrl) return '';
   if (apkUrl.indexOf('http://') !== 0 && apkUrl.indexOf('https://') !== 0) {
     apkUrl = 'https://' + apkUrl;
   }
-  // Auto-convert GitHub file viewer /blob/ links to direct downloadable raw links (avoids HTML/404 issues)
+  // 1. Convert GitHub /blob/ viewer link -> raw direct download
   var ghBlob = apkUrl.match(/^https?:\/\/github\.com\/([^\/]+)\/([^\/]+)\/blob\/(.+)$/i);
   if (ghBlob) {
-    apkUrl = 'https://raw.githubusercontent.com/' + ghBlob[1] + '/' + ghBlob[2] + '/' + ghBlob[3];
+    return 'https://raw.githubusercontent.com/' + ghBlob[1] + '/' + ghBlob[2] + '/' + ghBlob[3];
+  }
+  // 2. Convert Google Drive share/view link -> direct APK download
+  var gDriveFile = apkUrl.match(/^https?:\/\/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
+  if (gDriveFile) {
+    return 'https://drive.usercontent.google.com/download?id=' + gDriveFile[1] + '&export=download&confirm=t';
+  }
+  var gDriveOpen = apkUrl.match(/^https?:\/\/drive\.google\.com\/(?:open|uc)\?.*?id=([a-zA-Z0-9_-]+)/i);
+  if (gDriveOpen) {
+    return 'https://drive.usercontent.google.com/download?id=' + gDriveOpen[1] + '&export=download&confirm=t';
+  }
+  // 3. Convert Dropbox ?dl=0 -> ?dl=1 direct download
+  if (/^https?:\/\/(?:www\.)?dropbox\.com\//i.test(apkUrl)) {
+    if (apkUrl.indexOf('dl=0') !== -1) return apkUrl.replace('dl=0', 'dl=1');
+    if (apkUrl.indexOf('dl=1') === -1) return apkUrl + (apkUrl.indexOf('?') === -1 ? '?dl=1' : '&dl=1');
   }
   return apkUrl;
 }
 
 function getDirectApkUrlValidated() {
-  var apkUrl = normalizeDirectApkUrl(state.settings && state.settings.apkDownloadUrl);
-  if (!apkUrl) return '';
+  var raw = String((state.settings && state.settings.apkDownloadUrl) || '').trim();
+  if (!raw) return DEFAULT_PUBLIC_APK_URL;
+  var apkUrl = normalizeDirectApkUrl(raw);
+  if (!apkUrl) return DEFAULT_PUBLIC_APK_URL;
   var lower = apkUrl.split('?')[0].toLowerCase();
-  if (lower.slice(-4) === '.zip') return '';
+  if (lower.slice(-4) === '.zip') return DEFAULT_PUBLIC_APK_URL;
+  // GitHub Actions artifact links require login & return 404/401 to customers -> use public Release APK URL
+  if (/github\.com\/[^\/]+\/[^\/]+\/actions\/runs\//i.test(apkUrl)) return DEFAULT_PUBLIC_APK_URL;
   return apkUrl;
 }
 
@@ -5128,9 +5356,11 @@ function updateApkInstallButtons() {
   var hideApk = isRunningAsNativeApk() || isRunningAsInstalledPwa() || isIosDeviceUser();
   var loginCard = document.getElementById('pwa-apk-install-card');
   var loginBtn = document.getElementById('pwa-install-apk-btn');
+  var termsCard = document.getElementById('terms-apk-install-card');
   var accBtn = document.getElementById('account-install-apk-btn');
   if (loginCard) loginCard.style.display = hideApk ? 'none' : 'flex';
   if (loginBtn) loginBtn.style.display = hideApk ? 'none' : '';
+  if (termsCard) termsCard.style.display = hideApk ? 'none' : 'flex';
   if (accBtn) accBtn.style.display = 'none';
 }
 
@@ -5138,31 +5368,28 @@ function startDirectApkDownloadUrl(apkUrl) {
   if (!apkUrl) return;
   showToast('Downloading Sakura-Dry-Cleaners.apk...');
   try {
-    var a = document.createElement('a');
-    a.href = apkUrl;
-    a.download = 'Sakura-Dry-Cleaners.apk';
-    a.rel = 'noopener';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-  } catch (err) {}
-  try {
-    window.location.assign(apkUrl);
-  } catch (err2) {
     window.location.href = apkUrl;
+  } catch (err) {
+    try {
+      var a = document.createElement('a');
+      a.href = apkUrl;
+      a.download = 'Sakura-Dry-Cleaners.apk';
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } catch (err2) {}
   }
 }
 
 function triggerDirectApkDownload() {
-  if (isRunningAsInstalledPwa() || isIosDeviceUser()) return;
-  var rawUrl = String((state.settings && state.settings.apkDownloadUrl) || '').trim();
-  if (!rawUrl) {
-    showToast('Set your direct .APK URL in Admin -> Shop Pin, Logo & Contact first.');
+  if (isIosDeviceUser()) {
+    showToast('On iPhone, tap Share -> Add to Home Screen.');
     return;
   }
   var apkUrl = getDirectApkUrlValidated();
   if (!apkUrl) {
-    showToast('Please provide a direct .APK URL, not a .ZIP file.');
+    showToast('Direct .APK link not configured yet.');
     return;
   }
   startDirectApkDownloadUrl(apkUrl);
@@ -5173,23 +5400,23 @@ function triggerDirectApkDownload() {
     var params = new URLSearchParams(window.location.search || '');
     var hasRef = !!(params.get('ref') && params.get('ref').trim());
     var wantApk = params.get('apk') === '1' || params.get('install_apk') === '1';
-    if ((hasRef || wantApk) && isAndroidDeviceUser() && !isRunningAsInstalledPwa()) {
+    if ((hasRef || wantApk) && isAndroidDeviceUser() && !isRunningAsInstalledPwa() && !isRunningAsNativeApk()) {
       var tryAuto = function () {
         var apkUrl = getDirectApkUrlValidated();
         if (apkUrl && !window.__sakuraAutoApkTriggered) {
           window.__sakuraAutoApkTriggered = true;
-          setTimeout(function () { startDirectApkDownloadUrl(apkUrl); }, 650);
+          setTimeout(function () { startDirectApkDownloadUrl(apkUrl); }, 550);
         }
       };
       tryAuto();
       setTimeout(tryAuto, 1600);
-      setTimeout(tryAuto, 3800);
+      setTimeout(tryAuto, 3500);
     }
   } catch (e) {}
 })();
 
 document.addEventListener('click', function (e) {
-  if (e.target.closest('#pwa-install-apk-btn') || e.target.closest('#account-install-apk-btn')) {
+  if (e.target.closest('#pwa-install-apk-btn') || e.target.closest('#terms-install-apk-btn') || e.target.closest('#account-install-apk-btn')) {
     triggerDirectApkDownload();
   }
 });
@@ -5703,7 +5930,7 @@ applyThemeMode(state.theme);
   setTimeout(function () {
     initInteractiveMap('login-map-box', state.settings.shopLat, state.settings.shopLng, true, function (lat, lng) {
       updateLoginPinBanner(lat, lng);
-    }, { scrollShield: true });
+    });
     acquireDeviceGpsOnce(
       function (fix) {
         var inst = mapInstances['login-map-box'];
@@ -8484,14 +8711,8 @@ function buildAdminRiderPageHtml() {
 function initAdminEmbeddedRiderMap() {
   var el = document.getElementById('admin-rider-live-map');
   if (!el) return;
-  if (typeof L === 'undefined') {
-    if (typeof window.__sakuraOnLeafletReady === 'function') {
-      window.__sakuraOnLeafletReady(initAdminEmbeddedRiderMap);
-    }
-    return;
-  }
   if (adminEmbeddedRiderMap) {
-    try { adminEmbeddedRiderMap.remove(); } catch (e) {}
+    try { adminEmbeddedRiderMap.destroy(); } catch (e) {}
     adminEmbeddedRiderMap = null;
   }
   var rl = state.riderLive || {};
@@ -8500,20 +8721,40 @@ function initAdminEmbeddedRiderMap() {
   var rLat = (rl.lat != null && !isNaN(Number(rl.lat))) ? Number(rl.lat) : shopLat;
   var rLng = (rl.lng != null && !isNaN(Number(rl.lng))) ? Number(rl.lng) : shopLng;
 
-  var map = L.map('admin-rider-live-map', { zoomControl: true, attributionControl: false }).setView([rLat, rLng], 15);
-  attachResilientMapTiles(map);
-  L.circleMarker([shopLat, shopLng], {
-    radius: 7, color: '#0A0A0A', fillColor: '#2563EB', fillOpacity: 1, weight: 2
-  }).addTo(map).bindTooltip('Sakura Dry Cleaners');
-  L.marker([rLat, rLng], { icon: createRiderDivIcon() }).addTo(map).bindTooltip('Rider (' + (rl.riderId || 'RDR-01') + ')');
-  adminEmbeddedRiderMap = map;
-  attachMapAutoResize(el, map);
+  var riderPinHtml = '<div style="width:30px;height:30px;border-radius:50%;background:#16A34A;border:3px solid #FFFFFF;box-shadow:0 3px 10px rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;font-size:15px;">🛵</div>';
+  adminEmbeddedRiderMap = createSakuraSlippyMap('admin-rider-live-map', {
+    lat: rLat,
+    lng: rLng,
+    zoom: 15,
+    getFocusCoords: function () {
+      var cur = state.riderLive || {};
+      return {
+        lat: (cur.lat != null && !isNaN(Number(cur.lat))) ? Number(cur.lat) : shopLat,
+        lng: (cur.lng != null && !isNaN(Number(cur.lng))) ? Number(cur.lng) : shopLng
+      };
+    }
+  });
+  if (adminEmbeddedRiderMap) {
+    adminEmbeddedRiderMap.setMarker('shop', shopLat, shopLng, '<div class="sakura-shop-pin"></div>', 12, 12, 'Sakura Shop');
+    adminEmbeddedRiderMap.setMarker('rider', rLat, rLng, riderPinHtml, 15, 15, 'Rider (' + (rl.riderId || 'RDR-01') + ')');
+  }
+}
+
+function updateAdminEmbeddedRiderMapCoords() {
+  if (!adminEmbeddedRiderMap) return;
+  var rl = state.riderLive || {};
+  var shopLat = Number(state.settings.shopLat || 29.3854421);
+  var shopLng = Number(state.settings.shopLng || 76.9487159);
+  var rLat = (rl.lat != null && !isNaN(Number(rl.lat))) ? Number(rl.lat) : shopLat;
+  var rLng = (rl.lng != null && !isNaN(Number(rl.lng))) ? Number(rl.lng) : shopLng;
+  var riderPinHtml = '<div style="width:30px;height:30px;border-radius:50%;background:#16A34A;border:3px solid #FFFFFF;box-shadow:0 3px 10px rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;font-size:15px;">🛵</div>';
+  adminEmbeddedRiderMap.setMarker('rider', rLat, rLng, riderPinHtml, 15, 15, 'Rider (' + (rl.riderId || 'RDR-01') + ')');
 }
 
 function renderAdminPortal() {
   var body = document.getElementById('staff-portal-body');
   destroyMapInstance('admin-shop-map-box');
-  if (adminEmbeddedRiderMap) { try { adminEmbeddedRiderMap.remove(); } catch (er) {} adminEmbeddedRiderMap = null; }
+  if (adminEmbeddedRiderMap) { try { adminEmbeddedRiderMap.destroy(); } catch (er) {} adminEmbeddedRiderMap = null; }
   var page = state.adminPage || 'home';
   syncAdminBottomNavUI();
 
@@ -8555,7 +8796,7 @@ function renderAdminPortal() {
 
   destroyMapInstance('admin-shop-map-box');
   if (adminEmbeddedRiderMap) {
-    try { adminEmbeddedRiderMap.remove(); } catch (er) {}
+    try { adminEmbeddedRiderMap.destroy(); } catch (er) {}
     adminEmbeddedRiderMap = null;
   }
 
@@ -8569,7 +8810,7 @@ function renderAdminPortal() {
         var lngInp = document.getElementById('set-shop-lng');
         if (latInp) latInp.value = lat;
         if (lngInp) lngInp.value = lng;
-      }, { scrollShield: true });
+      });
     }, 90);
   }
 }
@@ -9294,7 +9535,7 @@ function buildAdminBrandingHtml() {
         '<div class="form-group"><label class="form-label">Gmail Address</label><input id="set-gmail" class="form-input" value="' + esc(state.settings.gmail) + '" required /></div>' +
         '<div class="form-group"><label class="form-label">Business Address</label><input id="set-addr" class="form-input" value="' + esc(state.settings.address) + '" required /></div>' +
         '<div class="form-group"><label class="form-label">Express Delivery Surcharge (%)</label><input id="set-express-pct" type="number" min="0" max="200" class="form-input" value="' + esc(state.settings.expressSurchargePct) + '" required /></div>' +
-        '<div class="form-group"><label class="form-label">Direct .APK Download URL (hosted APK link, not ZIP)</label><input id="set-apk-url" type="url" class="form-input" placeholder="https://.../Sakura-Dry-Cleaners.apk" value="' + esc(state.settings.apkDownloadUrl || '') + '" /></div>' +
+        '<div class="form-group"><label class="form-label">Direct .APK Download URL (hosted APK link, not ZIP)</label><input id="set-apk-url" type="url" class="form-input" placeholder="https://github.com/sakura09985/Sakura/releases/latest/download/Sakura-Dry-Cleaners.apk" value="' + esc(state.settings.apkDownloadUrl || '') + '" /></div>' +
         '<button type="submit" class="btn btn-royal btn-block">Save Business Settings</button>' +
       '</form>' +
     '</div>' +
@@ -11418,6 +11659,7 @@ document.addEventListener('click', function (ev) {
 }, true);
 
 applyThemeMode(state.theme);
+updateApkInstallButtons();
 syncAllLogos(window.SAKURA_ACTIVE_LOGO, true);
 updateCloudBadgeUI();
 initSilentPWA();
