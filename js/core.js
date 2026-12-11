@@ -440,6 +440,59 @@ function createCustomPinIcon() {
   });
 }
 
+function createRiderDivIcon() {
+  return L.divIcon({
+    className: '',
+    html: '<div style="width:30px;height:30px;border-radius:50%;background:#16A34A;border:3px solid #FFFFFF;box-shadow:0 3px 10px rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;font-size:15px;">🛵</div>',
+    iconSize: [30, 30],
+    iconAnchor: [15, 15]
+  });
+}
+
+// 100% Free, Zero-API-Key 3-Tier Map Tile Loader (OSM -> Carto Voyager -> Esri Street)
+function attachResilientMapTiles(map) {
+  if (!map || typeof L === 'undefined') return null;
+  var providers = [
+    {
+      url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      opts: { maxZoom: 19, crossOrigin: true, referrerPolicy: 'origin' }
+    },
+    {
+      url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+      opts: { maxZoom: 19, subdomains: 'abcd', crossOrigin: true }
+    },
+    {
+      url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+      opts: { maxZoom: 19, crossOrigin: true }
+    }
+  ];
+
+  var activeIdx = 0;
+  var activeLayer = null;
+
+  function useProvider(idx) {
+    if (idx >= providers.length) return;
+    activeIdx = idx;
+    if (activeLayer) {
+      try { map.removeLayer(activeLayer); } catch (e) {}
+    }
+    var errCount = 0;
+    var switched = false;
+    var p = providers[idx];
+    activeLayer = L.tileLayer(p.url, p.opts).addTo(map);
+    activeLayer.on('tileerror', function () {
+      errCount++;
+      if (!switched && errCount >= 2 && activeIdx + 1 < providers.length) {
+        switched = true;
+        useProvider(activeIdx + 1);
+      }
+    });
+  }
+
+  useProvider(0);
+  return activeLayer;
+}
+
 function initInteractiveMap(containerId, initialLat, initialLng, hasInitialPin, onPinChanged, opts) {
   opts = opts || {};
   var el = document.getElementById(containerId);
@@ -447,23 +500,46 @@ function initInteractiveMap(containerId, initialLat, initialLng, hasInitialPin, 
 
   destroyMapInstance(containerId);
 
-  // Remove any previous sibling shield/done buttons if wrapped
+  // If Leaflet is still loading via fallback CDN, wait cleanly instead of failing
+  if (typeof L === 'undefined') {
+    el.innerHTML = '<div style="padding:18px;font-size:12.5px;color:var(--muted);text-align:center;">Loading interactive map...</div>';
+    if (typeof window.__sakuraOnLeafletReady === 'function' && !opts._retried) {
+      window.__sakuraOnLeafletReady(function () {
+        initInteractiveMap(containerId, initialLat, initialLng, hasInitialPin, onPinChanged, Object.assign({}, opts, { _retried: true }));
+      });
+    }
+    setTimeout(function () {
+      var curEl = document.getElementById(containerId);
+      if (curEl && typeof L === 'undefined') {
+        curEl.innerHTML = '<div style="padding:16px;font-size:12.5px;color:var(--muted);text-align:center;">Map tiles offline. Tap "Locate Me (GPS)" above to pin coordinates.</div>';
+      }
+    }, 4500);
+    return null;
+  }
+
+  // IMPORTANT: Prepare external scroll-shield wrapper BEFORE L.map() initializes!
+  // Never reparent a live Leaflet container after L.map() is created.
+  var startLocked = !!opts.scrollShield;
   var parentWrap = el.parentElement && el.parentElement.classList.contains('map-picker-wrap') ? el.parentElement : null;
   if (parentWrap) {
     var oldOverlays = parentWrap.querySelectorAll('.map-scroll-shield, .map-done-pill');
     for (var oi = 0; oi < oldOverlays.length; oi++) oldOverlays[oi].remove();
   }
-
-  if (typeof L === 'undefined') {
-    el.innerHTML = '<div style="padding:16px;font-size:12.5px;color:var(--muted);text-align:center;">Map tiles offline. Tap "Locate Me (GPS)" above to pin coordinates.</div>';
-    return null;
+  if (startLocked && !parentWrap && el.parentElement) {
+    parentWrap = document.createElement('div');
+    parentWrap.className = 'map-picker-wrap';
+    el.parentElement.insertBefore(parentWrap, el);
+    parentWrap.appendChild(el);
   }
 
   el.innerHTML = '';
-  var centerLat = hasInitialPin ? Number(initialLat) : Number(state.settings.shopLat || 29.3854421);
-  var centerLng = hasInitialPin ? Number(initialLng) : Number(state.settings.shopLng || 76.9487159);
+  el.style.touchAction = startLocked ? 'pan-y' : 'none';
 
-  var startLocked = !!opts.scrollShield;
+  var shopLatNum = Number(state.settings.shopLat || 29.3854421);
+  var shopLngNum = Number(state.settings.shopLng || 76.9487159);
+  var centerLat = (hasInitialPin && initialLat != null && !isNaN(Number(initialLat))) ? Number(initialLat) : shopLatNum;
+  var centerLng = (hasInitialPin && initialLng != null && !isNaN(Number(initialLng))) ? Number(initialLng) : shopLngNum;
+
   var map = L.map(containerId, {
     zoomControl: true,
     attributionControl: false,
@@ -473,20 +549,10 @@ function initInteractiveMap(containerId, initialLat, initialLng, hasInitialPin, 
     doubleClickZoom: !startLocked
   }).setView([centerLat, centerLng], hasInitialPin ? 17 : 15);
 
-  // Clean, modern CartoDB Voyager map tiles with OpenStreetMap fallback
-  var tileLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-    maxZoom: 19,
-    subdomains: 'abcd'
-  }).addTo(map);
-  tileLayer.on('tileerror', function () {
-    if (!map._osmFallbackAdded) {
-      map._osmFallbackAdded = true;
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
-    }
-  });
+  attachResilientMapTiles(map);
 
   // Shop marker for reference
-  L.marker([Number(state.settings.shopLat), Number(state.settings.shopLng)], {
+  L.marker([shopLatNum, shopLngNum], {
     icon: L.divIcon({ className: '', html: '<div class="sakura-shop-pin"></div>', iconSize: [24, 24], iconAnchor: [12, 12] })
   }).addTo(map).bindTooltip('Sakura Dry Cleaners');
 
@@ -515,58 +581,51 @@ function initInteractiveMap(containerId, initialLat, initialLng, hasInitialPin, 
     setPin(centerLat, centerLng, true);
   }
 
-  // External Scroll Shield (outside .leaflet-container so Android Chrome vertical scroll NEVER freezes!)
-  if (startLocked) {
-    el.style.touchAction = 'pan-y';
-    if (!parentWrap && el.parentElement) {
-      parentWrap = document.createElement('div');
-      parentWrap.className = 'map-picker-wrap';
-      el.parentElement.insertBefore(parentWrap, el);
-      parentWrap.appendChild(el);
-    }
-    if (parentWrap) {
-      var shield = document.createElement('div');
-      shield.className = 'map-scroll-shield';
-      shield.innerHTML = '<span class="map-scroll-shield-pill">🗺️ Tap Map to Move Pin</span>';
-      var doneBtn = document.createElement('button');
-      doneBtn.type = 'button';
-      doneBtn.className = 'map-done-pill';
+  // External Scroll Shield (outside .leaflet-container so Android Chrome vertical scroll NEVER freezes)
+  if (startLocked && parentWrap) {
+    var shield = document.createElement('div');
+    shield.className = 'map-scroll-shield';
+    shield.innerHTML = '<span class="map-scroll-shield-pill">🗺️ Tap Map to Move Pin</span>';
+    var doneBtn = document.createElement('button');
+    doneBtn.type = 'button';
+    doneBtn.className = 'map-done-pill';
+    doneBtn.style.display = 'none';
+    doneBtn.textContent = '✓ Done Map';
+
+    shield.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      shield.style.display = 'none';
+      doneBtn.style.display = 'block';
+      el.style.touchAction = 'none';
+      try {
+        map.dragging.enable();
+        map.touchZoom.enable();
+        map.doubleClickZoom.enable();
+        map.invalidateSize(true);
+      } catch (er) {}
+    });
+
+    doneBtn.addEventListener('click', function (ev) {
+      ev.stopPropagation();
       doneBtn.style.display = 'none';
-      doneBtn.textContent = '✓ Done Map';
+      shield.style.display = 'flex';
+      el.style.touchAction = 'pan-y';
+      try {
+        map.dragging.disable();
+        map.touchZoom.disable();
+        map.doubleClickZoom.disable();
+      } catch (er) {}
+    });
 
-      shield.addEventListener('click', function (ev) {
-        ev.stopPropagation();
-        shield.style.display = 'none';
-        doneBtn.style.display = 'block';
-        el.style.touchAction = 'none';
-        try {
-          map.dragging.enable();
-          map.touchZoom.enable();
-          map.doubleClickZoom.enable();
-          map.invalidateSize();
-        } catch (er) {}
-      });
-
-      doneBtn.addEventListener('click', function (ev) {
-        ev.stopPropagation();
-        doneBtn.style.display = 'none';
-        shield.style.display = 'flex';
-        el.style.touchAction = 'pan-y';
-        try {
-          map.dragging.disable();
-          map.touchZoom.disable();
-          map.doubleClickZoom.disable();
-        } catch (er) {}
-      });
-
-      parentWrap.appendChild(shield);
-      parentWrap.appendChild(doneBtn);
-    }
+    parentWrap.appendChild(shield);
+    parentWrap.appendChild(doneBtn);
   }
 
   var inst = { map: map, setPin: setPin };
   mapInstances[containerId] = inst;
-  setTimeout(function () { try { map.invalidateSize(); } catch (e) {} }, 200);
+  setTimeout(function () { try { map.invalidateSize(true); } catch (e) {} }, 160);
+  setTimeout(function () { try { map.invalidateSize(true); } catch (e) {} }, 520);
+  setTimeout(function () { try { map.invalidateSize(true); } catch (e) {} }, 1000);
   return inst;
 }
 
@@ -2082,17 +2141,19 @@ function updateLiveRiderModalMap(orderId) {
 
   if (!liveTrackerMapInst) {
     var map = L.map(mapBoxId, { zoomControl: true, attributionControl: false }).setView([rLat, rLng], 16);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd' }).addTo(map);
+    attachResilientMapTiles(map);
     var destMarker = L.circleMarker([destLat, destLng], {
       radius: 7, color: '#0A0A0A', fillColor: '#16A34A', fillOpacity: 1, weight: 2
     }).addTo(map).bindTooltip('Destination / Pickup Pin');
-    var riderMarker = L.marker([rLat, rLng]).addTo(map).bindTooltip('Live Rider');
+    var riderMarker = L.marker([rLat, rLng], { icon: createRiderDivIcon() }).addTo(map).bindTooltip('Live Rider');
     liveTrackerMapInst = { map: map, destMarker: destMarker, riderMarker: riderMarker };
+    setTimeout(function () { try { map.invalidateSize(true); } catch (e) {} }, 180);
+    setTimeout(function () { try { map.invalidateSize(true); } catch (e) {} }, 550);
   } else {
     liveTrackerMapInst.riderMarker.setLatLng([rLat, rLng]);
     liveTrackerMapInst.destMarker.setLatLng([destLat, destLng]);
     liveTrackerMapInst.map.setView([rLat, rLng], 16);
-    setTimeout(function () { try { liveTrackerMapInst.map.invalidateSize(); } catch (e) {} }, 100);
+    setTimeout(function () { try { liveTrackerMapInst.map.invalidateSize(true); } catch (e) {} }, 150);
   }
 }
 

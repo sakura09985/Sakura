@@ -1234,7 +1234,13 @@ function buildAdminRiderPageHtml() {
 
 function initAdminEmbeddedRiderMap() {
   var el = document.getElementById('admin-rider-live-map');
-  if (!el || typeof L === 'undefined') return;
+  if (!el) return;
+  if (typeof L === 'undefined') {
+    if (typeof window.__sakuraOnLeafletReady === 'function') {
+      window.__sakuraOnLeafletReady(initAdminEmbeddedRiderMap);
+    }
+    return;
+  }
   if (adminEmbeddedRiderMap) {
     try { adminEmbeddedRiderMap.remove(); } catch (e) {}
     adminEmbeddedRiderMap = null;
@@ -1246,13 +1252,14 @@ function initAdminEmbeddedRiderMap() {
   var rLng = (rl.lng != null && !isNaN(Number(rl.lng))) ? Number(rl.lng) : shopLng;
 
   var map = L.map('admin-rider-live-map', { zoomControl: true, attributionControl: false }).setView([rLat, rLng], 15);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd' }).addTo(map);
+  attachResilientMapTiles(map);
   L.circleMarker([shopLat, shopLng], {
     radius: 7, color: '#0A0A0A', fillColor: '#2563EB', fillOpacity: 1, weight: 2
   }).addTo(map).bindTooltip('Sakura Dry Cleaners');
-  L.marker([rLat, rLng]).addTo(map).bindTooltip('Rider (' + (rl.riderId || 'RDR-01') + ')');
+  L.marker([rLat, rLng], { icon: createRiderDivIcon() }).addTo(map).bindTooltip('Rider (' + (rl.riderId || 'RDR-01') + ')');
   adminEmbeddedRiderMap = map;
-  setTimeout(function () { try { map.invalidateSize(); } catch (e) {} }, 120);
+  setTimeout(function () { try { map.invalidateSize(true); } catch (e) {} }, 160);
+  setTimeout(function () { try { map.invalidateSize(true); } catch (e) {} }, 520);
 }
 
 function renderAdminPortal() {
@@ -1767,7 +1774,7 @@ function buildAdminSecurityHtml() {
 }
 
 
-window.window.staffAccountOpen = false;
+window.staffAccountOpen = false;
 
 var adminPowerPanelExpanded = false;
 
