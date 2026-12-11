@@ -626,14 +626,27 @@
     .app-topbar.wx-hailstorm .sky-cloud-band {
       opacity: 1;
       background:
-        radial-gradient(ellipse 46% 68% at 84% 38%, rgba(226, 232, 240, 0.24), transparent 72%),
-        radial-gradient(ellipse 42% 62% at 64% 62%, rgba(148, 163, 184, 0.18), transparent 74%);
-      animation: sakuraCloudShift 7.5s ease-in-out infinite alternate;
+        radial-gradient(ellipse 36% 78% at 18% 28%, rgba(226, 232, 240, 0.24), transparent 70%),
+        radial-gradient(ellipse 44% 82% at 52% 18%, rgba(203, 213, 225, 0.26), transparent 72%),
+        radial-gradient(ellipse 40% 76% at 84% 36%, rgba(226, 232, 240, 0.28), transparent 70%),
+        radial-gradient(ellipse 48% 68% at 68% 76%, rgba(167, 139, 250, 0.16), transparent 74%);
+      filter: blur(8px);
+      -webkit-filter: blur(8px);
+      animation: sakuraCloudShift 14s ease-in-out infinite alternate;
+    }
+
+    .app-topbar.sky-night.wx-cloudy .sky-cloud-band,
+    .app-topbar.sky-night.wx-fog .sky-cloud-band {
+      background:
+        radial-gradient(ellipse 38% 82% at 22% 24%, rgba(196, 181, 253, 0.24), transparent 68%),
+        radial-gradient(ellipse 46% 86% at 56% 18%, rgba(221, 214, 254, 0.26), transparent 70%),
+        radial-gradient(ellipse 42% 80% at 86% 32%, rgba(196, 181, 253, 0.25), transparent 68%),
+        radial-gradient(ellipse 52% 65% at 38% 82%, rgba(139, 92, 246, 0.16), transparent 74%);
     }
 
     @keyframes sakuraCloudShift {
-      0% { transform: translateX(-10px); }
-      100% { transform: translateX(12px); }
+      0% { transform: translate3d(-12px, 0px, 0) scale(1.02); }
+      100% { transform: translate3d(14px, -2px, 0) scale(1.06); }
     }
 
     .sky-precip-band {
@@ -690,23 +703,31 @@
       }
     }
 
-    /* Dense/moderate fog or mist: slow stratified ground-level haze bands */
+    /* iPhone-Style Soft Volumetric Fog / Mist (Zero harsh stripes!) */
     .app-topbar.wx-fog .sky-precip-band {
       opacity: 1;
+      inset: -14px -24px;
       background:
-        repeating-linear-gradient(
-          0deg,
-          rgba(226, 232, 240, 0.08) 0px,
-          rgba(226, 232, 240, 0.16) 7px,
-          rgba(148, 163, 184, 0.05) 14px,
-          transparent 22px
-        );
-      animation: sakuraFogStratifiedDrift 9s ease-in-out infinite alternate;
+        radial-gradient(ellipse 44% 72% at 20% 78%, rgba(226, 232, 240, 0.28), transparent 72%),
+        radial-gradient(ellipse 54% 76% at 54% 86%, rgba(241, 245, 249, 0.26), transparent 74%),
+        radial-gradient(ellipse 46% 72% at 86% 74%, rgba(203, 213, 225, 0.28), transparent 72%),
+        linear-gradient(180deg, rgba(15, 23, 42, 0.04) 0%, rgba(226, 232, 240, 0.14) 100%);
+      filter: blur(11px);
+      -webkit-filter: blur(11px);
+      animation: sakuraFogSoftDrift 16s ease-in-out infinite alternate;
     }
 
-    @keyframes sakuraFogStratifiedDrift {
-      0% { transform: translate3d(-8px, 0px, 0); }
-      100% { transform: translate3d(10px, 1px, 0); }
+    .app-topbar.sky-night.wx-fog .sky-precip-band {
+      background:
+        radial-gradient(ellipse 46% 74% at 24% 74%, rgba(196, 181, 253, 0.22), transparent 70%),
+        radial-gradient(ellipse 54% 78% at 60% 82%, rgba(226, 232, 240, 0.20), transparent 72%),
+        radial-gradient(ellipse 44% 70% at 88% 68%, rgba(167, 139, 250, 0.20), transparent 70%),
+        linear-gradient(180deg, rgba(17, 15, 36, 0.05) 0%, rgba(196, 181, 253, 0.14) 100%);
+    }
+
+    @keyframes sakuraFogSoftDrift {
+      0% { transform: translate3d(-14px, 2px, 0) scale(1.03); }
+      100% { transform: translate3d(16px, -2px, 0) scale(1.07); }
     }
 
     .sky-glass-drops {
@@ -2400,7 +2421,7 @@
             <button type="button" id="account-install-apk-btn" class="btn btn-royal btn-block btn-sm" style="display:none;">⬇️ Install APK</button>
 
             <!-- Help & Support -->
-            <div class="card" id="help-contact-card" style="cursor:pointer;user-select:none;">
+            <div class="card" id="help-contact-card">
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
                 <div style="font-size:15px;font-weight:800;">Help &amp; Support — Contact Details</div>
                 <span class="royal-badge">Official</span>
@@ -2414,8 +2435,12 @@
             </div>
 
             <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
-              <button type="button" id="view-terms-modal-btn" class="btn btn-subtle btn-block btn-sm" style="padding:9px 12px;font-size:12.5px;">📜 Terms &amp; Conditions</button>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <button type="button" id="view-terms-modal-btn" class="btn btn-subtle btn-sm" style="padding:9px 10px;font-size:12px;">📜 Terms</button>
+                <a id="open-privacy-policy-link" href="https://sakura09985.github.io/Sakura/privacy.html" target="_blank" rel="noopener" class="btn btn-subtle btn-sm" style="padding:9px 10px;font-size:12px;text-decoration:none;">🔒 Privacy Policy</a>
+              </div>
               <button type="button" id="customer-logout-btn" class="btn btn-outline btn-block btn-sm" style="padding:9px 12px;font-size:12.5px;">🔄 Switch / Logout</button>
+              <button type="button" id="open-delete-account-btn" class="btn btn-subtle btn-block btn-sm" style="padding:8px 12px;font-size:12px;color:var(--red);border-color:var(--danger-border);">🗑️ Delete My Account &amp; Data</button>
             </div>
           </div>
         </div>
@@ -2655,6 +2680,23 @@
     </div>
   </div>
 
+  <!-- 4b. Play Store Account Deletion Confirmation Modal -->
+  <div id="modal-delete-account" class="modal-backdrop">
+    <div class="modal-card" style="max-width:420px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+        <div style="font-size:16px;font-weight:800;color:var(--red);">🗑️ Delete My Account</div>
+        <button type="button" class="btn btn-subtle btn-sm" data-close-modal="modal-delete-account">✕</button>
+      </div>
+      <div style="font-size:13px;color:var(--text-secondary);line-height:1.5;margin-bottom:12px;">
+        This will permanently delete your customer profile, saved addresses, and active login session from this device and Sakura Dry Cleaners cloud records.
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <button type="button" class="btn btn-subtle btn-sm" data-close-modal="modal-delete-account">Cancel</button>
+        <button type="button" id="confirm-delete-account-btn" class="btn btn-danger btn-sm">Yes, Delete</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 5. Live Rider Location Tracker Modal -->
   <div id="modal-live-rider" class="modal-backdrop">
     <div class="modal-card" style="max-width:480px;">
@@ -2847,7 +2889,8 @@ var DEFAULT_SETTINGS = {
   bookingOpen: true,
   bookingClosedMsg: 'Sakura Dry Cleaners is currently closed for pickups. You can browse rates and book once we reopen!',
   promoBannerActive: false,
-  promoBannerText: ''
+  promoBannerText: '',
+  blockedPhones: []
 };
 
 var DEFAULT_PINS = {
@@ -2855,6 +2898,83 @@ var DEFAULT_PINS = {
   employee: '111111',
   rider: '222222'
 };
+
+/* =========================================================
+   ANTI-FAKE CUSTOMER SECURITY GUARD (₹0 COST)
+   - Strict Indian 10-digit phone check
+   - 90s order spam cooldown
+   - Admin 1-tap Block/Unblock (Firebase synced)
+   - First-Order Call-to-Confirm badge for Staff/Rider
+   ========================================================= */
+var LAST_ORDER_COOLDOWN_KEY = 'sakura_last_order_ts_v1';
+var ORDER_COOLDOWN_MS = 90000;
+
+function normalizeIndianPhone10(raw) {
+  var d = String(raw || '').replace(/\D/g, '');
+  if (d.length === 12 && d.indexOf('91') === 0) d = d.slice(2);
+  if (d.length === 11 && d.indexOf('0') === 0) d = d.slice(1);
+  return d;
+}
+
+function isValidIndianMobile(raw) {
+  var d = normalizeIndianPhone10(raw);
+  if (!/^[6-9]\d{9}$/.test(d)) return false;
+  if (/^(\d)\1{9}$/.test(d)) return false;
+  if (d === '9876543210' || d === '9123456789' || d === '8765432109' || d === '7654321098' || d === '6543210987') return false;
+  return true;
+}
+
+function getBlockedPhonesList() {
+  var arr = (state && state.settings && Array.isArray(state.settings.blockedPhones)) ? state.settings.blockedPhones : [];
+  return arr.map(function (p) { return normalizeIndianPhone10(p); }).filter(Boolean);
+}
+
+function isPhoneBlocked(phone) {
+  var d = normalizeIndianPhone10(phone);
+  if (!d) return false;
+  return getBlockedPhonesList().indexOf(d) !== -1;
+}
+
+function toggleBlockedPhone(phone) {
+  var d = normalizeIndianPhone10(phone);
+  if (!d) return false;
+  var list = getBlockedPhonesList();
+  var idx = list.indexOf(d);
+  var nowBlocked = false;
+  if (idx !== -1) {
+    list.splice(idx, 1);
+    nowBlocked = false;
+  } else {
+    list.push(d);
+    nowBlocked = true;
+  }
+  state.settings.blockedPhones = list;
+  writeJSON(KEYS.SETTINGS, state.settings);
+  pushConfigToCloud();
+  return nowBlocked;
+}
+
+function isCustomerFirstOrder(ord) {
+  if (!ord || !ord.customerPhone) return false;
+  var ph = normalizeIndianPhone10(ord.customerPhone);
+  var validOrders = (state.orders || []).filter(function (o) {
+    return o && normalizeIndianPhone10(o.customerPhone) === ph && o.status !== 'Cancelled';
+  });
+  if (validOrders.length === 0) return false;
+  if (validOrders.length === 1) return true;
+  var earliest = validOrders[0];
+  for (var i = 1; i < validOrders.length; i++) {
+    if (String(validOrders[i].createdAt || '') < String(earliest.createdAt || '')) earliest = validOrders[i];
+  }
+  return earliest && earliest.orderId === ord.orderId;
+}
+
+function renderFirstOrderBadgeHtml(ord, isHindi) {
+  if (!isCustomerFirstOrder(ord)) return '';
+  var txt = isHindi ? '🆕 पहला ऑर्डर — पहले कॉल करें' : '🆕 First Order — Call to Confirm';
+  return '<div style="display:inline-flex;align-items:center;gap:4px;margin:4px 0 6px;padding:3px 8px;border-radius:999px;background:#FEF3C7;border:1px solid #F59E0B;color:#92400E;font-size:11px;font-weight:800;">' + txt + '</div>';
+}
+
 
 var CATEGORY_ICONS = {
   cat_1: '👔', cat_2: '👗', cat_3: '🧸', cat_4: '🧥', cat_5: '❄️',
@@ -5551,7 +5671,8 @@ var ARCHIVED_PROFILES_KEY = 'sakura_archived_profiles_v1';
 
     var inner = sunCore;
     if (wxKey === 'cold-dry') inner = coldDrySvg;
-    else if (wxKey === 'cloudy' || wxKey === 'fog') inner = '<circle cx="30" cy="14" r="6.5" fill="#FACC15" opacity="0.88" />' + cloudSvg;
+    else if (wxKey === 'cloudy') inner = '<circle cx="30" cy="14" r="6.5" fill="#FACC15" opacity="0.88" />' + cloudSvg;
+    else if (wxKey === 'fog') inner = cloudSvg + '<g stroke="#E2E8F0" stroke-width="1.8" stroke-linecap="round" opacity="0.78"><line x1="11" y1="37" x2="31" y2="37" /><line x1="15" y1="41" x2="35" y2="41" /></g>';
     else if (wxKey === 'rain') inner = cloudSvg + rainOverlay;
     else if (wxKey === 'hail' || wxKey === 'hailstorm') inner = cloudSvg + hailOverlay;
     else if (wxKey === 'snow') inner = cloudSvg + snowOverlay;
@@ -5687,7 +5808,15 @@ var ARCHIVED_PROFILES_KEY = 'sakura_archived_profiles_v1';
     if (c === 77 || (c >= 85 && c <= 86)) return { key: 'hail', label: 'Hail', scene: 'linear-gradient(125deg, #0B1120 0%, #1E293B 55%, #1D4ED8 100%)' };
     if (c >= 71 && c <= 75) return { key: 'snow', label: 'Snow', scene: 'linear-gradient(125deg, #0F172A 0%, #1E3A8A 58%, #3B82F6 100%)' };
     if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c === 95) return { key: 'rain', label: c === 95 ? 'Storm Rain' : 'Rain', scene: 'linear-gradient(125deg, #090E1A 0%, #172554 55%, #1E40AF 100%)' };
-    if (c === 45 || c === 48) return { key: 'fog', label: 'Foggy', scene: 'linear-gradient(125deg, #0F172A 0%, #1E293B 58%, #334155 100%)' };
+    if (c === 45 || c === 48) {
+      return {
+        key: 'fog',
+        label: 'Foggy',
+        scene: day
+          ? 'linear-gradient(135deg, #1E293B 0%, #334155 54%, #475569 100%)'
+          : 'linear-gradient(135deg, #110F24 0%, #241D40 52%, #392E5C 100%)'
+      };
+    }
 
     if (c >= 2 || (cc != null && cc >= 45)) {
       return {
@@ -5695,7 +5824,7 @@ var ARCHIVED_PROFILES_KEY = 'sakura_archived_profiles_v1';
         label: day ? 'Cloudy' : 'Cloudy Night',
         scene: day
           ? 'linear-gradient(125deg, #0F172A 0%, #1E293B 55%, #2563EB 100%)'
-          : 'linear-gradient(125deg, #070A14 0%, #111827 55%, #1E293B 100%)'
+          : 'linear-gradient(135deg, #110F24 0%, #241D40 52%, #392E5C 100%)'
       };
     }
 
@@ -5735,7 +5864,7 @@ var ARCHIVED_PROFILES_KEY = 'sakura_archived_profiles_v1';
       ? classifyWeatherForecast(data.code, data.wind, isDay, data.temp, data.cloudCover)
       : null;
 
-    var clearNight = !isDay && wx && (wx.label === 'Clear Night' || wx.label === 'Still Cold Night');
+    var clearNight = !isDay && wx && (wx.label === 'Clear Night' || wx.label === 'Still Cold Night' || wx.key === 'cloudy' || wx.key === 'fog');
     renderNightStars(clearNight);
     renderColdDryStillAir(wx && wx.key === 'cold-dry');
     renderCafeGlassDrops(wx && (wx.key === 'rain' || wx.key === 'hailstorm'));
@@ -5995,7 +6124,7 @@ document.getElementById('login-form').addEventListener('submit', function (e) {
   var rawFirstName = document.getElementById('login-first-name').value.trim();
   var rawLastName = document.getElementById('login-last-name').value.trim();
   var rawPhone = document.getElementById('login-phone').value.trim();
-  var phoneDigits = rawPhone.replace(/\D/g, '');
+  var phoneDigits = normalizeIndianPhone10(rawPhone);
   var label = document.getElementById('login-addr-label').value;
   var addressText = document.getElementById('login-address').value.trim();
   var refUsed = document.getElementById('login-ref').value.trim().toUpperCase();
@@ -6010,8 +6139,18 @@ document.getElementById('login-form').addEventListener('submit', function (e) {
     document.getElementById('login-first-name').focus();
     return;
   }
-  if (phoneDigits.length < 10 || !addressText) {
-    showToast('Please enter valid 10-digit Mobile Number and Address.');
+  if (!isValidIndianMobile(phoneDigits)) {
+    showToast('Please enter a real 10-digit Indian mobile number (starts with 6, 7, 8 or 9).');
+    document.getElementById('login-phone').focus();
+    return;
+  }
+  if (!addressText) {
+    showToast('Please enter your pickup Address.');
+    document.getElementById('login-address').focus();
+    return;
+  }
+  if (isPhoneBlocked(phoneDigits)) {
+    showToast('This number is temporarily restricted. Please contact Sakura Dry Cleaners.');
     return;
   }
   var cleanFirst = rawFirstName.replace(/^(mr\.?|mrs\.?|miss)\s+/i, '').trim();
@@ -6672,6 +6811,19 @@ function createAndDispatchOrder(isInstantPickup, noteText) {
     showToast('Please select a saved pickup address first.');
     return;
   }
+  if (isPhoneBlocked(cust.phone)) {
+    showToast('This number is temporarily restricted. Please contact Sakura Dry Cleaners.');
+    return;
+  }
+  try {
+    var lastOrdTs = Number(localStorage.getItem(LAST_ORDER_COOLDOWN_KEY) || 0);
+    var elapsedMs = Date.now() - lastOrdTs;
+    if (lastOrdTs > 0 && elapsedMs >= 0 && elapsedMs < ORDER_COOLDOWN_MS) {
+      var waitSec = Math.ceil((ORDER_COOLDOWN_MS - elapsedMs) / 1000);
+      showToast('Please wait ' + waitSec + 's before placing another pickup request.');
+      return;
+    }
+  } catch (e) {}
   if (addr.lat == null || addr.lng == null) {
     showToast('Please pin your doorstep location on the map first.');
     openAddressBookModal();
@@ -6753,6 +6905,7 @@ function createAndDispatchOrder(isInstantPickup, noteText) {
     renderCart();
   }
 
+  try { localStorage.setItem(LAST_ORDER_COOLDOWN_KEY, String(Date.now())); } catch (e) {}
   showOrderConfirmedOverlay(orderId, orderObj.deliveryType, delInfo.fee);
 }
 
@@ -7348,12 +7501,13 @@ document.getElementById('topbar-weather-pill').addEventListener('click', functio
       var tVal = document.getElementById('edit-prof-title').value.trim() || 'Mr.';
       var fVal = document.getElementById('edit-prof-first').value.trim();
       var lVal = document.getElementById('edit-prof-last').value.trim();
-      var newPh = document.getElementById('edit-prof-phone').value.trim().replace(/\D/g, '');
+      var newPh = normalizeIndianPhone10(document.getElementById('edit-prof-phone').value.trim());
       var addrLabel = document.getElementById('edit-prof-addr-label').value || 'Home';
       var addrText = document.getElementById('edit-prof-addr-text').value.trim();
 
       if (!fVal) { showToast('First Name daalna zaruri hai.'); return; }
-      if (newPh.length < 10) { showToast('Valid 10-digit mobile number daalein.'); return; }
+      if (!isValidIndianMobile(newPh)) { showToast('Real 10-digit Indian mobile number daalein (6, 7, 8 ya 9 se shuru).'); return; }
+      if (isPhoneBlocked(newPh)) { showToast('This number is restricted. Please contact Sakura Dry Cleaners.'); return; }
       if (!addrText) { showToast('Naya address daalna zaruri hai.'); return; }
 
       var oldPh = cust.phone;
@@ -7471,6 +7625,38 @@ document.getElementById('topbar-weather-pill').addEventListener('click', functio
     if (e.target.closest('#customer-logout-btn')) {
       e.preventDefault();
       handleSwitchLogoutAction();
+      return;
+    }
+    if (e.target.closest('#open-delete-account-btn')) {
+      e.preventDefault();
+      openModal('modal-delete-account');
+      return;
+    }
+    if (e.target.closest('#confirm-delete-account-btn')) {
+      e.preventDefault();
+      var delCust = getCurrentCustomer();
+      if (delCust && delCust.phone) {
+        var delPh = delCust.phone;
+        delete state.customers[delPh];
+        writeJSON(KEYS.CUSTOMERS, state.customers);
+        try {
+          var archMap = readJSON(ARCHIVED_PROFILES_KEY, {});
+          if (archMap[delPh]) { delete archMap[delPh]; writeJSON(ARCHIVED_PROFILES_KEY, archMap); }
+        } catch (er) {}
+        try {
+          fbRequest('DELETE', 'customers/' + encodeURIComponent(delPh), null);
+          sendDirectFirebase('DELETE', 'customers/' + encodeURIComponent(delPh), null);
+        } catch (er2) {}
+      }
+      state.activePhone = '';
+      state.cart = {};
+      writeJSON(KEYS.CART, state.cart);
+      try { localStorage.removeItem(KEYS.ACTIVE_PHONE); } catch (er3) {}
+      closeModal('modal-delete-account');
+      updateCartBadge();
+      renderLoginScreen();
+      showScreen('screen-login');
+      showToast('Your account and profile data have been deleted.');
       return;
     }
   });
@@ -7993,6 +8179,7 @@ function renderEmployeePortal() {
                 arrivedTag +
               '</div>' +
               '<div style="font-size:14px;font-weight:800;color:var(--black);margin-top:2px;">' + esc(ord.customerName) + '</div>' +
+              renderFirstOrderBadgeHtml(ord, state.settings.employeeLang !== 'en') +
             '</div>' +
             renderStaffDeliveryBadge(ord.deliveryType, ord.createdAt) +
           '</div>' +
@@ -8252,6 +8439,7 @@ function renderRiderPortal() {
             '</div>' +
           '</div>' +
           '<div style="font-size:15px;font-weight:800;">' + esc(ord.customerName) + (itemsCount ? (' • ' + itemsCount + ' pcs') : '') + '</div>' +
+          renderFirstOrderBadgeHtml(ord, state.settings.riderLang !== 'en') +
           '<div style="font-size:12.5px;color:var(--muted);margin:3px 0 9px;">📍 ' + esc(ord.addressText) + '</div>' +
           '<div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:6px;margin-bottom:9px;">' +
             '<a href="tel:+91' + esc(cleanPh) + '" class="btn btn-primary btn-sm">' + esc(tRider('r_call')) + '</a>' +
@@ -8922,7 +9110,11 @@ function buildAdminOrdersHtml() {
             '<strong>' + esc(ord.orderId) + ' • ' + esc(ord.customerName) + '</strong>' +
             renderStaffDeliveryBadge(ord.deliveryType, ord.createdAt) +
           '</div>' +
-          '<div style="font-size:12px;color:var(--muted);margin-bottom:4px;">📞 ' + esc(ord.customerPhone) + ' • 📍 ' + esc(ord.addressText) + '</div>' +
+          '<div style="font-size:12px;color:var(--muted);margin-bottom:4px;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">' +
+            '<span>📞 ' + esc(ord.customerPhone) + ' • 📍 ' + esc(ord.addressText) + (isPhoneBlocked(ord.customerPhone) ? ' <strong style="color:var(--red);">[BLOCKED]</strong>' : '') + '</span>' +
+            '<button type="button" class="btn ' + (isPhoneBlocked(ord.customerPhone) ? 'btn-outline' : 'btn-subtle') + ' btn-sm" style="padding:3px 8px;font-size:10.5px;' + (isPhoneBlocked(ord.customerPhone) ? '' : 'color:var(--red);border-color:var(--danger-border);') + '" data-admin-toggle-block-phone="' + esc(ord.customerPhone) + '">' + (isPhoneBlocked(ord.customerPhone) ? '✓ Unblock' : '🚫 Block') + '</button>' +
+          '</div>' +
+          renderFirstOrderBadgeHtml(ord, false) +
           '<div style="font-size:11.5px;color:var(--royal-deep);font-weight:700;margin-bottom:8px;">🚚 ' + (ord.distanceKm != null ? (Number(ord.distanceKm).toFixed(2) + ' km • ') : '') + (delFee === 0 ? 'Free Delivery' : '₹' + delFee + ' Delivery') + '</div>' +
           itemsHtml +
           editToggleRow +
@@ -9725,6 +9917,22 @@ function buildAdminSecurityHtml() {
         '<div class="form-group"><label class="form-label">Rider PIN (6 digits)</label><input id="pin-set-rider" type="text" inputmode="numeric" pattern="\\d{6}" maxlength="6" class="form-input" value="' + esc(state.pins.rider) + '" required /></div>' +
         '<button type="submit" class="btn btn-royal btn-block">Update All Role PINs</button>' +
       '</form>' +
+    '</div>' +
+    '<div class="card" style="margin-top:14px;">' +
+      '<div style="font-size:15px;font-weight:800;margin-bottom:4px;">🚫 Blocked Customer Numbers (Anti-Spam)</div>' +
+      '<div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Blocked numbers cannot sign up or place orders from any device.</div>' +
+      '<div style="display:flex;gap:6px;margin-bottom:10px;">' +
+        '<input id="admin-manual-block-phone" type="tel" maxlength="10" class="form-input" style="padding:8px 10px;font-size:13px;" placeholder="10-digit mobile to block" />' +
+        '<button type="button" id="admin-manual-block-btn" class="btn btn-danger btn-sm" style="white-space:nowrap;">🚫 Block</button>' +
+      '</div>' +
+      (getBlockedPhonesList().length
+        ? getBlockedPhonesList().map(function (bp) {
+            return '<div style="display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border:1px solid var(--border);border-radius:10px;margin-bottom:6px;background:var(--pearl);">' +
+              '<strong style="font-size:13px;">+91 ' + esc(bp) + '</strong>' +
+              '<button type="button" class="btn btn-outline btn-sm" style="padding:4px 10px;font-size:11.5px;" data-admin-toggle-block-phone="' + esc(bp) + '">✓ Unblock</button>' +
+            '</div>';
+          }).join('')
+        : '<div style="font-size:12px;color:var(--muted);">No blocked numbers right now.</div>') +
     '</div>'
   );
 }
@@ -10534,6 +10742,28 @@ staffBody.addEventListener('click', function (e) {
       renderAdminPortal();
       showToast('Order ' + oid + ' cancelled.');
     }
+    return;
+  }
+
+  var toggleBlockBtn = e.target.closest('[data-admin-toggle-block-phone]');
+  if (toggleBlockBtn) {
+    var bPh = toggleBlockBtn.getAttribute('data-admin-toggle-block-phone');
+    var nowBlk = toggleBlockedPhone(bPh);
+    renderAdminPortal();
+    showToast(nowBlk ? ('🚫 Blocked +91 ' + normalizeIndianPhone10(bPh)) : ('✓ Unblocked +91 ' + normalizeIndianPhone10(bPh)));
+    return;
+  }
+
+  if (e.target.closest('#admin-manual-block-btn')) {
+    var mInp = document.getElementById('admin-manual-block-phone');
+    var mPh = normalizeIndianPhone10(mInp ? mInp.value : '');
+    if (!/^[6-9]\d{9}$/.test(mPh)) {
+      showToast('Enter a valid 10-digit Indian mobile number.');
+      return;
+    }
+    if (!isPhoneBlocked(mPh)) toggleBlockedPhone(mPh);
+    renderAdminPortal();
+    showToast('🚫 Blocked +91 ' + mPh);
     return;
   }
 
@@ -11547,8 +11777,7 @@ document.addEventListener('click', function (e) {
   }
 });
 
-setupTapTrigger(document.getElementById('login-secret-trigger'), 5, 3000, openStaffPinModal);
-setupTapTrigger(document.getElementById('help-contact-card'), 10, 4000, openStaffPinModal);
+setupTapTrigger(document.getElementById('login-secret-trigger'), 15, 7000, openStaffPinModal);
 
 document.getElementById('pin-role-tabs').addEventListener('click', function (e) {
   var btn = e.target.closest('[data-pin-role]');
