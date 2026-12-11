@@ -12,7 +12,7 @@
   <link id="sakura-favicon" rel="icon" type="image/png" href="./icon-192.png" />
   <link id="sakura-apple-icon" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="sakura-manifest" rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" crossorigin="" onerror="this.onerror=null;this.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';" />
   <style>
     :root {
       --pearl: #FAF9F6;
@@ -1846,6 +1846,77 @@
   line-height: 1.4;
 }
 
+
+    /* Built-in Core Leaflet Layout Safety Net (works even if CDN CSS is slow in Android APK WebView) */
+    .leaflet-pane, .leaflet-tile, .leaflet-marker-icon, .leaflet-marker-shadow,
+    .leaflet-tile-container, .leaflet-pane > svg, .leaflet-pane > canvas,
+    .leaflet-zoom-box, .leaflet-image-layer, .leaflet-layer {
+      position: absolute;
+      left: 0;
+      top: 0;
+    }
+    .leaflet-container {
+      overflow: hidden;
+      background: #e5e7eb;
+      outline-offset: 1px;
+      font-family: inherit;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .leaflet-tile, .leaflet-marker-icon, .leaflet-marker-shadow {
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-user-drag: none;
+    }
+    .leaflet-container img,
+    .leaflet-container img.leaflet-tile,
+    .leaflet-pane img {
+      max-width: none !important;
+      max-height: none !important;
+      width: auto;
+      padding: 0;
+      object-fit: fill !important;
+    }
+    .leaflet-tile {
+      filter: inherit;
+      visibility: hidden;
+    }
+    .leaflet-tile-loaded {
+      visibility: inherit;
+    }
+    .leaflet-tile-pane { z-index: 200; }
+    .leaflet-overlay-pane { z-index: 400; }
+    .leaflet-shadow-pane { z-index: 500; }
+    .leaflet-marker-pane { z-index: 600; }
+    .leaflet-tooltip-pane { z-index: 650; }
+    .leaflet-popup-pane { z-index: 700; }
+    .leaflet-map-pane canvas { z-index: 100; }
+    .leaflet-map-pane svg { z-index: 200; }
+    .leaflet-control { position: relative; z-index: 800; pointer-events: auto; }
+    .leaflet-top, .leaflet-bottom { position: absolute; z-index: 1000; pointer-events: none; }
+    .leaflet-top { top: 0; }
+    .leaflet-right { right: 0; }
+    .leaflet-bottom { bottom: 0; }
+    .leaflet-left { left: 0; }
+    .leaflet-top .leaflet-control { margin-top: 10px; }
+    .leaflet-left .leaflet-control { margin-left: 10px; }
+    .leaflet-bar a {
+      display: block;
+      text-align: center;
+      text-decoration: none;
+      color: #0A0A0A;
+      background-color: #FFFFFF;
+      border-bottom: 1px solid #ccc;
+      width: 30px;
+      height: 30px;
+      line-height: 30px;
+      font-size: 18px;
+      font-weight: 800;
+    }
+    .leaflet-bar a:last-child { border-bottom: none; }
+    .leaflet-grab { cursor: grab; }
+    .leaflet-dragging .leaflet-grab { cursor: grabbing; }
+    .leaflet-zoom-animated { transform-origin: 0 0; }
+
   </style>
 
   <script>
@@ -2640,7 +2711,7 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
     (function () {
       window.__sakuraLeafletCallbacks = window.__sakuraLeafletCallbacks || [];
@@ -2655,7 +2726,7 @@
       }
       if (typeof window.L !== 'undefined') return;
       var fallbacks = [
-        'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
+        'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js',
         'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js'
       ];
       function loadNext(idx) {
@@ -2663,7 +2734,6 @@
         if (idx >= fallbacks.length) return;
         var s = document.createElement('script');
         s.src = fallbacks[idx];
-        s.crossOrigin = '';
         s.onload = function () {
           if (typeof window.L !== 'undefined') flushLeafletCbs();
           else loadNext(idx + 1);
@@ -3154,48 +3224,85 @@ function createRiderDivIcon() {
   });
 }
 
-// 100% Free, Zero-API-Key 3-Tier Map Tile Loader (OSM -> Carto Voyager -> Esri Street)
+// 100% Free, Zero-API-Key, APK & PWA Safe Map Tile Loader (NO crossOrigin/OSM localhost block!)
 function attachResilientMapTiles(map) {
   if (!map || typeof L === 'undefined') return null;
   var providers = [
     {
-      url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-      opts: { maxZoom: 19, crossOrigin: true, referrerPolicy: 'origin' }
-    },
-    {
-      url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-      opts: { maxZoom: 19, subdomains: 'abcd', crossOrigin: true }
+      url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+      opts: { maxZoom: 19, subdomains: 'abcd', detectRetina: false }
     },
     {
       url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-      opts: { maxZoom: 19, crossOrigin: true }
+      opts: { maxZoom: 19 }
+    },
+    {
+      url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
+      opts: { maxZoom: 19, subdomains: 'abcd', detectRetina: false }
     }
   ];
 
   var activeIdx = 0;
   var activeLayer = null;
+  var watchdogTimer = null;
 
   function useProvider(idx) {
     if (idx >= providers.length) return;
     activeIdx = idx;
+    clearTimeout(watchdogTimer);
     if (activeLayer) {
       try { map.removeLayer(activeLayer); } catch (e) {}
     }
     var errCount = 0;
+    var loadedCount = 0;
     var switched = false;
     var p = providers[idx];
     activeLayer = L.tileLayer(p.url, p.opts).addTo(map);
+
+    activeLayer.on('tileload', function () {
+      loadedCount++;
+      clearTimeout(watchdogTimer);
+    });
+
     activeLayer.on('tileerror', function () {
       errCount++;
-      if (!switched && errCount >= 2 && activeIdx + 1 < providers.length) {
+      if (!switched && errCount >= 2 && loadedCount === 0 && activeIdx + 1 < providers.length) {
         switched = true;
+        clearTimeout(watchdogTimer);
         useProvider(activeIdx + 1);
       }
     });
+
+    // If first tile doesn't load within 4.5s (slow/blocked CDN), auto-switch to next provider
+    if (idx + 1 < providers.length) {
+      watchdogTimer = setTimeout(function () {
+        if (!switched && loadedCount === 0 && map && map._loaded) {
+          switched = true;
+          useProvider(activeIdx + 1);
+        }
+      }, 4500);
+    }
   }
 
+  map.on('unload', function () { clearTimeout(watchdogTimer); });
   useProvider(0);
   return activeLayer;
+}
+
+function attachMapAutoResize(el, map) {
+  if (!el || !map) return;
+  setTimeout(function () { try { map.invalidateSize(true); } catch (e) {} }, 140);
+  setTimeout(function () { try { map.invalidateSize(true); } catch (e) {} }, 450);
+  setTimeout(function () { try { map.invalidateSize(true); } catch (e) {} }, 1000);
+  try {
+    if (typeof ResizeObserver !== 'undefined') {
+      var ro = new ResizeObserver(function () {
+        try { map.invalidateSize(false); } catch (e) {}
+      });
+      ro.observe(el);
+      map.on('unload', function () { try { ro.disconnect(); } catch (e) {} });
+    }
+  } catch (e) {}
 }
 
 function initInteractiveMap(containerId, initialLat, initialLng, hasInitialPin, onPinChanged, opts) {
@@ -3328,9 +3435,7 @@ function initInteractiveMap(containerId, initialLat, initialLng, hasInitialPin, 
 
   var inst = { map: map, setPin: setPin };
   mapInstances[containerId] = inst;
-  setTimeout(function () { try { map.invalidateSize(true); } catch (e) {} }, 160);
-  setTimeout(function () { try { map.invalidateSize(true); } catch (e) {} }, 520);
-  setTimeout(function () { try { map.invalidateSize(true); } catch (e) {} }, 1000);
+  attachMapAutoResize(el, map);
   return inst;
 }
 
@@ -4896,7 +5001,13 @@ function updateLiveRiderModalMap(orderId) {
   var coordsEl = document.getElementById('live-rider-coords-bar');
   var mapBoxId = 'live-rider-map-box';
   var el = document.getElementById(mapBoxId);
-  if (!el || typeof L === 'undefined') return;
+  if (!el) return;
+  if (typeof L === 'undefined') {
+    if (typeof window.__sakuraOnLeafletReady === 'function') {
+      window.__sakuraOnLeafletReady(function () { updateLiveRiderModalMap(orderId); });
+    }
+    return;
+  }
 
   var ord = state.orders.find(function (o) { return o.orderId === orderId; });
   var rl = state.riderLive || {};
@@ -4930,8 +5041,7 @@ function updateLiveRiderModalMap(orderId) {
     }).addTo(map).bindTooltip('Destination / Pickup Pin');
     var riderMarker = L.marker([rLat, rLng], { icon: createRiderDivIcon() }).addTo(map).bindTooltip('Live Rider');
     liveTrackerMapInst = { map: map, destMarker: destMarker, riderMarker: riderMarker };
-    setTimeout(function () { try { map.invalidateSize(true); } catch (e) {} }, 180);
-    setTimeout(function () { try { map.invalidateSize(true); } catch (e) {} }, 550);
+    attachMapAutoResize(el, map);
   } else {
     liveTrackerMapInst.riderMarker.setLatLng([rLat, rLng]);
     liveTrackerMapInst.destMarker.setLatLng([destLat, destLng]);
@@ -8397,8 +8507,7 @@ function initAdminEmbeddedRiderMap() {
   }).addTo(map).bindTooltip('Sakura Dry Cleaners');
   L.marker([rLat, rLng], { icon: createRiderDivIcon() }).addTo(map).bindTooltip('Rider (' + (rl.riderId || 'RDR-01') + ')');
   adminEmbeddedRiderMap = map;
-  setTimeout(function () { try { map.invalidateSize(true); } catch (e) {} }, 160);
-  setTimeout(function () { try { map.invalidateSize(true); } catch (e) {} }, 520);
+  attachMapAutoResize(el, map);
 }
 
 function renderAdminPortal() {
