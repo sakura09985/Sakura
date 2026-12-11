@@ -3,6 +3,8 @@ name: Build Sakura Android APK & AAB
 on:
   push:
     branches: [ main, master ]
+    paths-ignore:
+      - 'Sakura-Dry-Cleaners.apk'
   workflow_dispatch:
 
 permissions:
@@ -87,15 +89,17 @@ jobs:
           ./gradlew assembleDebug
           ./gradlew bundleRelease
 
-      - name: Publish Public Direct APK Download Link
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish Direct APK to GitHub Pages (Zero 404)
         run: |
           cp -f android/app/build/outputs/apk/debug/app-debug.apk Sakura-Dry-Cleaners.apk
-          if gh release view latest >/dev/null 2>&1; then
-            gh release upload latest Sakura-Dry-Cleaners.apk --clobber
-          else
-            gh release create latest Sakura-Dry-Cleaners.apk --title "Sakura Dry Cleaners App" --notes "Direct Android APK Download" --latest
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f Sakura-Dry-Cleaners.apk
+          if ! git diff --cached --quiet; then
+            git commit -m "Update Sakura-Dry-Cleaners.apk"
+            BRANCH=$(git rev-parse --abbrev-ref HEAD)
+            git pull --rebase origin "$BRANCH" || true
+            git push origin HEAD:"$BRANCH"
           fi
 
       - name: Upload APK Artifact
