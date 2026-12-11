@@ -3282,15 +3282,13 @@ function createSakuraSlippyMap(containerId, cfg) {
 
   var STREET_PROVIDERS = [
     function (z, x, y) {
-      var sub = 'abcd'[(Math.abs(x + y)) % 4];
-      return 'https://' + sub + '.basemaps.cartocdn.com/rastertiles/voyager/' + z + '/' + x + '/' + y + '.png';
-    },
-    function (z, x, y) {
       return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/' + z + '/' + y + '/' + x;
     },
     function (z, x, y) {
-      var sub = 'abcd'[(Math.abs(x + y)) % 4];
-      return 'https://' + sub + '.basemaps.cartocdn.com/light_all/' + z + '/' + x + '/' + y + '.png';
+      return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/' + z + '/' + y + '/' + x;
+    },
+    function (z, x, y) {
+      return 'https://tile.openstreetmap.org/' + z + '/' + x + '/' + y + '.png';
     }
   ];
 
@@ -3416,6 +3414,7 @@ function createSakuraSlippyMap(containerId, cfg) {
             }
           };
           img.src = getTileUrl(zoom, wrapX, ty, streetProviderIdx);
+          if (img.complete && img.naturalWidth > 0) img.classList.add('loaded');
           tileNodes[key] = img;
           tilesLayer.appendChild(img);
         }
@@ -5310,7 +5309,7 @@ function isAndroidDeviceUser() {
   return false;
 }
 
-var DEFAULT_PUBLIC_APK_URL = 'https://github.com/sakura09985/Sakura/releases/latest/download/Sakura-Dry-Cleaners.apk';
+var DEFAULT_PUBLIC_APK_URL = 'https://sakura09985.github.io/Sakura/Sakura-Dry-Cleaners.apk';
 
 function normalizeDirectApkUrl(rawUrl) {
   var apkUrl = String(rawUrl || '').trim();
@@ -5328,7 +5327,7 @@ function normalizeDirectApkUrl(rawUrl) {
   if (gDriveFile) {
     return 'https://drive.usercontent.google.com/download?id=' + gDriveFile[1] + '&export=download&confirm=t';
   }
-  var gDriveOpen = apkUrl.match(/^https?:\/\/drive\.google\.com\/(?:open|uc)\?.*?id=([a-zA-Z0-9_-]+)/i);
+  var gDriveOpen = apkUrl.match(/^https?:\/\/drive\.google\.com\/(?:open|uc)\?.*?(?:[?&])id=([a-zA-Z0-9_-]+)/i);
   if (gDriveOpen) {
     return 'https://drive.usercontent.google.com/download?id=' + gDriveOpen[1] + '&export=download&confirm=t';
   }
@@ -5347,7 +5346,8 @@ function getDirectApkUrlValidated() {
   if (!apkUrl) return DEFAULT_PUBLIC_APK_URL;
   var lower = apkUrl.split('?')[0].toLowerCase();
   if (lower.slice(-4) === '.zip') return DEFAULT_PUBLIC_APK_URL;
-  // GitHub Actions artifact links require login & return 404/401 to customers -> use public Release APK URL
+  // Old broken GitHub Actions or GitHub Releases links that gave 404 -> always use live GitHub Pages direct .apk URL
+  if (/github\.com\/sakura09985\/Sakura\/(actions|releases)\//i.test(apkUrl)) return DEFAULT_PUBLIC_APK_URL;
   if (/github\.com\/[^\/]+\/[^\/]+\/actions\/runs\//i.test(apkUrl)) return DEFAULT_PUBLIC_APK_URL;
   return apkUrl;
 }
@@ -7221,8 +7221,8 @@ if (copyRefBtnEl) copyRefBtnEl.addEventListener('click', function () {
   var cust = getCurrentCustomer();
   if (!cust) return;
   var code = cust.referralCode || generateReferralCode(cust.phone);
-  var url = getReferralShareUrl(code);
-  var shareText = 'Book doorstep dry cleaning with Sakura Dry Cleaners (Virat Nagar Phase 2, Panipat)! Use my Referral Code: ' + code + ' — ' + url;
+  var url = getDirectApkUrlValidated() || getReferralShareUrl(code);
+  var shareText = 'Sakura Dry Cleaners — Download Android App:\n' + url + '\n\nReferral Code: ' + code;
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(shareText).then(function () { showToast('Referral link & code copied!'); }).catch(function () { showToast('Code: ' + code); });
   } else {
@@ -9535,7 +9535,7 @@ function buildAdminBrandingHtml() {
         '<div class="form-group"><label class="form-label">Gmail Address</label><input id="set-gmail" class="form-input" value="' + esc(state.settings.gmail) + '" required /></div>' +
         '<div class="form-group"><label class="form-label">Business Address</label><input id="set-addr" class="form-input" value="' + esc(state.settings.address) + '" required /></div>' +
         '<div class="form-group"><label class="form-label">Express Delivery Surcharge (%)</label><input id="set-express-pct" type="number" min="0" max="200" class="form-input" value="' + esc(state.settings.expressSurchargePct) + '" required /></div>' +
-        '<div class="form-group"><label class="form-label">Direct .APK Download URL (hosted APK link, not ZIP)</label><input id="set-apk-url" type="url" class="form-input" placeholder="https://github.com/sakura09985/Sakura/releases/latest/download/Sakura-Dry-Cleaners.apk" value="' + esc(state.settings.apkDownloadUrl || '') + '" /></div>' +
+        '<div class="form-group"><label class="form-label">Direct .APK Download URL (hosted APK link, not ZIP)</label><input id="set-apk-url" type="url" class="form-input" placeholder="https://sakura09985.github.io/Sakura/Sakura-Dry-Cleaners.apk" value="' + esc(state.settings.apkDownloadUrl || '') + '" /></div>' +
         '<button type="submit" class="btn btn-royal btn-block">Save Business Settings</button>' +
       '</form>' +
     '</div>' +
