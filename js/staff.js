@@ -1,0 +1,3305 @@
+/* Sakura Dry Cleaners — Lazy-Loaded Staff Portal Module (Admin, Employee, Rider) */
+'use strict';
+
+function syncAdminBottomNavUI() {
+  var nav = document.getElementById('admin-bottom-nav');
+  if (!nav) return;
+  if (state.staffRole !== 'admin') {
+    nav.style.display = 'none';
+    return;
+  }
+  nav.style.display = 'block';
+  var curPage = state.adminPage || 'home';
+  var btns = nav.querySelectorAll('[data-admin-nav]');
+  for (var i = 0; i < btns.length; i++) {
+    btns[i].classList.toggle('active', !window.staffAccountOpen && btns[i].getAttribute('data-admin-nav') === curPage);
+  }
+  var unreadCount = (state.notifications || []).filter(function (n) {
+    return (n.targetRole === 'admin' || n.targetRole === 'all') && !n.acked;
+  }).length;
+  var badge = document.getElementById('admin-nav-notif-badge');
+  if (badge) {
+    badge.textContent = unreadCount;
+    badge.classList.toggle('visible', unreadCount > 0);
+  }
+}
+
+function enterStaffRole(role) {
+  state.staffRole = role;
+  localStorage.setItem(KEYS.STAFF_ROLE, role);
+  closeModal('modal-staff-pin');
+  showScreen('screen-staff');
+  applyThemeMode(state.theme);
+
+  var badgeMap = {
+    admin: 'ADMIN APK • COMMAND CENTER',
+    employee: 'ROLE: EMPLOYEE PORTAL (APK MODE)',
+    rider: 'ROLE: RIDER PORTAL (APK MODE)'
+  };
+  document.getElementById('staff-role-badge').textContent = badgeMap[role] || 'STAFF PORTAL';
+
+  closeStaffAccountView();
+  if (role === 'admin') {
+    state.adminPage = state.adminPage || 'home';
+    renderAdminPortal();
+  }
+  if (role === 'employee') renderEmployeePortal();
+  if (role === 'rider') renderRiderPortal();
+  syncAdminBottomNavUI();
+  syncRiderBottomNavUI();
+  syncEmployeeBottomNavUI();
+  ensureMandatoryLocationPermission(role.toUpperCase());
+}
+
+function formatExpress24hClockText(createdAtIso) {
+  var startMs = createdAtIso ? Date.parse(createdAtIso) : NaN;
+  if (isNaN(startMs)) return { text: '⏱ 24:00:00', overdue: false };
+  var limitMs = 24 * 60 * 60 * 1000;
+  var diffMs = limitMs - (Date.now() - startMs);
+  var isOverdue = diffMs < 0;
+  var absSec = Math.floor(Math.abs(diffMs) / 1000);
+  var hrs = Math.floor(absSec / 3600);
+  var mins = Math.floor((absSec % 3600) / 60);
+  var secs = absSec % 60;
+  var hh = (hrs < 10 ? '0' : '') + hrs;
+  var mm = (mins < 10 ? '0' : '') + mins;
+  var ss = (secs < 10 ? '0' : '') + secs;
+  return {
+    text: (isOverdue ? '⏱ -' : '⏱ ') + hh + ':' + mm + ':' + ss,
+    overdue: isOverdue
+  };
+}
+
+function tickAllExpressClocks() {
+  var nodes = document.querySelectorAll('[data-express-clock]');
+  for (var i = 0; i < nodes.length; i++) {
+    var iso = nodes[i].getAttribute('data-express-clock');
+    var res = formatExpress24hClockText(iso);
+    nodes[i].textContent = res.text;
+    nodes[i].classList.toggle('overdue', res.overdue);
+  }
+}
+
+function renderStaffDeliveryBadge(deliveryType, createdAtIso) {
+  if (deliveryType === 'Express') {
+    var clk = formatExpress24hClockText(createdAtIso);
+    return (
+      '<div style="display:inline-flex;flex-direction:column;align-items:flex-end;flex-shrink:0;">' +
+        '<span class="express-gold-alert">EXPRESS</span>' +
+        '<span class="express-clock-pill' + (clk.overdue ? ' overdue' : '') + '" data-express-clock="' + esc(createdAtIso || '') + '">' + esc(clk.text) + '</span>' +
+      '</div>'
+    );
+  }
+  return '<span class="royal-badge">' + esc(deliveryType || 'Standard') + '</span>';
+}
+
+
+function addPhotoToOrder(orderId, dataUrl, caption, actorRole) {
+  if (!orderId || !dataUrl) return false;
+  var ord = state.orders.find(function (o) { return o.orderId === orderId; });
+  if (!ord) return false;
+  ord.photos = Array.isArray(ord.photos) ? ord.photos : [];
+  ord.pendingPhotos = Array.isArray(ord.pendingPhotos) ? ord.pendingPhotos : [];
+
+  var entry = {
+    id: 'pht_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+    dataUrl: dataUrl,
+    caption: String(caption || '').trim(),
+    uploadedByRole: String(actorRole || 'staff').toUpperCase(),
+    uploadedAt: new Date().toISOString()
+  };
+
+  if (String(actorRole).toLowerCase() === 'admin') {
+    entry.approvedAt = new Date().toISOString();
+    ord.photos.push(entry);
+    markPhotoIdResolved(entry.id);
+  } else {
+    ord.pendingPhotos.push(entry);
+  }
+
+  ord.photoCount = (ord.photos || []).length;
+  ord.pendingPhotoCount = (ord.pendingPhotos || []).length;
+  writeJSON(KEYS.ORDERS, state.orders);
+  pushOrderPhotosToCloud(ord);
+  pushOrderToCloud(ord);
+  return true;
+}
+
+function approvePendingPhoto(orderId, photoId) {
+  var ord = state.orders.find(function (o) { return o.orderId === orderId; });
+  if (!ord) return false;
+  ord.pendingPhotos = Array.isArray(ord.pendingPhotos) ? ord.pendingPhotos : [];
+  ord.photos = Array.isArray(ord.photos) ? ord.photos : [];
+  ord.resolvedPhotoIds = Array.isArray(ord.resolvedPhotoIds) ? ord.resolvedPhotoIds : [];
+
+  var idx = ord.pendingPhotos.findIndex(function (p) { return p && p.id === photoId; });
+  var item = idx !== -1 ? ord.pendingPhotos.splice(idx, 1)[0] : null;
+
+  markPhotoIdResolved(photoId);
+  if (ord.resolvedPhotoIds.indexOf(photoId) === -1) ord.resolvedPhotoIds.push(photoId);
+
+  if (item) {
+    item.approvedAt = new Date().toISOString();
+    if (!ord.photos.some(function (ap) { return ap && ap.id === photoId; })) {
+      ord.photos.push(item);
+    }
+  }
+  sanitizeOrderPendingPhotos(ord);
+  ord.photoCount = (ord.photos || []).length;
+  ord.pendingPhotoCount = (ord.pendingPhotos || []).length;
+  writeJSON(KEYS.ORDERS, state.orders);
+  pushOrderPhotosToCloud(ord);
+  pushOrderToCloud(ord);
+  return true;
+}
+
+function rejectPendingPhoto(orderId, photoId) {
+  var ord = state.orders.find(function (o) { return o.orderId === orderId; });
+  if (!ord) return false;
+  ord.pendingPhotos = Array.isArray(ord.pendingPhotos) ? ord.pendingPhotos : [];
+  ord.resolvedPhotoIds = Array.isArray(ord.resolvedPhotoIds) ? ord.resolvedPhotoIds : [];
+
+  markPhotoIdResolved(photoId);
+  if (ord.resolvedPhotoIds.indexOf(photoId) === -1) ord.resolvedPhotoIds.push(photoId);
+  ord.pendingPhotos = ord.pendingPhotos.filter(function (p) { return p && p.id !== photoId; });
+  sanitizeOrderPendingPhotos(ord);
+
+  ord.photoCount = (ord.photos || []).length;
+  ord.pendingPhotoCount = (ord.pendingPhotos || []).length;
+  writeJSON(KEYS.ORDERS, state.orders);
+  pushOrderPhotosToCloud(ord);
+  pushOrderToCloud(ord);
+  return true;
+}
+
+function removeApprovedPhoto(orderId, photoId) {
+  var ord = state.orders.find(function (o) { return o.orderId === orderId; });
+  if (!ord || !Array.isArray(ord.photos)) return false;
+  var before = ord.photos.length;
+  ord.photos = ord.photos.filter(function (p) { return p && p.id !== photoId; });
+  if (ord.photos.length === before) return false;
+  markPhotoIdResolved(photoId);
+  ord.photoCount = (ord.photos || []).length;
+  ord.pendingPhotoCount = (ord.pendingPhotos || []).length;
+  writeJSON(KEYS.ORDERS, state.orders);
+  pushOrderPhotosToCloud(ord);
+  pushOrderToCloud(ord);
+  return true;
+}
+
+function buildStaffPhotoUploaderHtml(ord, roleLabel) {
+  var pendingCnt = Array.isArray(ord.pendingPhotos) ? ord.pendingPhotos.length : 0;
+  var approvedCnt = Array.isArray(ord.photos) ? ord.photos.length : 0;
+  var draft = pendingOrderPhotoDrafts[ord.orderId] || {};
+  return (
+    '<div style="margin-top:10px;padding:10px;background:var(--pearl);border:1px solid var(--border);border-radius:10px;">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;">' +
+        '<span style="font-size:12px;font-weight:800;">📷 Garment Damage / Condition Photo</span>' +
+        '<span style="font-size:11px;color:var(--muted);font-weight:700;">Pending: ' + pendingCnt + ' • Approved: ' + approvedCnt + '</span>' +
+      '</div>' +
+      '<div style="font-size:11px;color:var(--muted);margin-bottom:6px;">Photo goes to Admin first for check &amp; approval before customer sees it.</div>' +
+      '<input type="file" accept="image/*" class="form-input" style="padding:6px;font-size:12px;margin-bottom:6px;" data-order-photo-file="' + esc(ord.orderId) + '" />' +
+      (draft.dataUrl
+        ? '<div style="margin-bottom:6px;display:flex;align-items:center;gap:8px;">' +
+            '<img src="' + esc(draft.dataUrl) + '" alt="Preview" style="width:52px;height:52px;object-fit:cover;border-radius:8px;border:1px solid var(--border);" />' +
+            '<span style="font-size:11px;color:var(--royal-deep);font-weight:700;">Photo ready to send for Admin approval</span>' +
+          '</div>'
+        : '') +
+      '<div style="display:flex;gap:6px;">' +
+        '<input type="text" class="form-input" style="padding:7px 9px;font-size:12px;" placeholder="Note (e.g. torn hem / burn / stain)" value="' + esc(draft.caption || '') + '" data-order-photo-cap="' + esc(ord.orderId) + '" />' +
+        '<button type="button" class="btn btn-royal btn-sm" style="white-space:nowrap;" data-upload-order-photo="' + esc(ord.orderId) + '" data-photo-role="' + esc(roleLabel) + '">Send to Admin</button>' +
+      '</div>' +
+    '</div>'
+  );
+}
+
+function buildAdminPhotoSectionHtml(ord) {
+  var pendingList = Array.isArray(ord.pendingPhotos) ? ord.pendingPhotos : [];
+  var approvedList = Array.isArray(ord.photos) ? ord.photos : [];
+  if ((!pendingList.length && Number(ord.pendingPhotoCount || 0) > 0) || (!approvedList.length && Number(ord.photoCount || 0) > 0)) {
+    fetchOrderPhotosFromCloud(ord.orderId, function (ok) {
+      if (ok && state.staffRole === 'admin' && state.adminPage === 'controls' && state.adminTab === 'orders') {
+        renderAdminPortal();
+      }
+    });
+  }
+  var draft = pendingOrderPhotoDrafts[ord.orderId] || {};
+
+  var pendingHtml = '';
+  if (pendingList.length > 0) {
+    pendingHtml =
+      '<div style="margin-bottom:8px;padding:8px;background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:10px;">' +
+        '<div style="font-size:12px;font-weight:900;color:#B45309;margin-bottom:6px;">⏳ Pending Admin Approval (' + pendingList.length + ')</div>' +
+        pendingList.map(function (p) {
+          return (
+            '<div style="display:flex;align-items:center;gap:8px;padding:6px;background:#FFFFFF;border:1px solid #FDE68A;border-radius:8px;margin-bottom:6px;">' +
+              '<img src="' + esc(p.dataUrl) + '" alt="Pending Photo" style="width:64px;height:64px;object-fit:cover;border-radius:6px;flex-shrink:0;" />' +
+              '<div style="min-width:0;flex:1;">' +
+                '<div style="font-size:11.5px;font-weight:800;color:#0A0A0A;">By ' + esc(p.uploadedByRole || 'STAFF') + '</div>' +
+                '<div style="font-size:11.5px;color:#374151;word-break:break-word;">' + esc(p.caption || 'No note') + '</div>' +
+                '<div style="display:flex;gap:6px;margin-top:6px;">' +
+                  '<button type="button" class="btn btn-royal btn-sm" style="padding:4px 9px;font-size:11px;" data-approve-photo="' + esc(ord.orderId + '::' + p.id) + '">✓ Accept</button>' +
+                  '<button type="button" class="btn btn-danger btn-sm" style="padding:4px 9px;font-size:11px;" data-reject-photo="' + esc(ord.orderId + '::' + p.id) + '">✕ Reject</button>' +
+                '</div>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join('') +
+      '</div>';
+  }
+
+  var approvedHtml = '';
+  if (approvedList.length > 0) {
+    approvedHtml =
+      '<div style="margin-bottom:8px;">' +
+        '<div style="font-size:11.5px;font-weight:800;color:var(--royal-deep);margin-bottom:4px;">✓ Approved Photos Visible to Customer (' + approvedList.length + ')</div>' +
+        '<div style="display:grid;grid-template-columns:repeat(2, 1fr);gap:6px;">' +
+        approvedList.map(function (p) {
+          return (
+            '<div style="padding:6px;background:var(--white);border:1px solid var(--border);border-radius:8px;">' +
+              '<img src="' + esc(p.dataUrl) + '" alt="Approved Photo" style="width:100%;height:96px;object-fit:cover;border-radius:6px;margin-bottom:4px;" />' +
+              '<div style="font-size:11px;color:var(--text-secondary);font-weight:700;">' + esc(p.caption || 'Garment photo') + '</div>' +
+              '<button type="button" class="btn btn-danger btn-sm" style="margin-top:4px;padding:3px 7px;font-size:10.5px;width:100%;" data-remove-approved-photo="' + esc(ord.orderId + '::' + p.id) + '">Remove</button>' +
+            '</div>'
+          );
+        }).join('') +
+        '</div>' +
+      '</div>';
+  }
+
+  return (
+    '<div style="margin-top:10px;padding:10px;background:var(--pearl);border:1px solid var(--border);border-radius:10px;">' +
+      '<div style="font-size:12px;font-weight:800;margin-bottom:6px;">📷 Order Photos &amp; Approval</div>' +
+      pendingHtml +
+      approvedHtml +
+      '<input type="file" accept="image/*" class="form-input" style="padding:6px;font-size:12px;margin-bottom:6px;" data-order-photo-file="' + esc(ord.orderId) + '" />' +
+      (draft.dataUrl
+        ? '<div style="margin-bottom:6px;display:flex;align-items:center;gap:8px;">' +
+            '<img src="' + esc(draft.dataUrl) + '" alt="Preview" style="width:52px;height:52px;object-fit:cover;border-radius:8px;border:1px solid var(--border);" />' +
+            '<span style="font-size:11px;color:var(--royal-deep);font-weight:700;">Ready to add directly to customer view</span>' +
+          '</div>'
+        : '') +
+      '<div style="display:flex;gap:6px;">' +
+        '<input type="text" class="form-input" style="padding:7px 9px;font-size:12px;" placeholder="Note (e.g. torn / burnt / stain)" value="' + esc(draft.caption || '') + '" data-order-photo-cap="' + esc(ord.orderId) + '" />' +
+        '<button type="button" class="btn btn-primary btn-sm" style="white-space:nowrap;" data-upload-order-photo="' + esc(ord.orderId) + '" data-photo-role="admin">+ Add Photo</button>' +
+      '</div>' +
+    '</div>'
+  );
+}
+
+
+var STAFF_I18N = {
+  hi: {
+    emp_pending: '⏳ बाकी काम',
+    emp_done: '✅ साफ़ / तैयार',
+    emp_all: 'सभी',
+    emp_no_pending: 'अभी कोई बाकी काम नहीं है।',
+    emp_no_done: 'अभी कोई ऑर्डर तैयार नहीं हुआ है।',
+    emp_reached: '✓ पहुँच गया',
+    emp_incoming: 'आ रहा है',
+    emp_bag_wait: 'बैग आ गया है',
+    emp_working: 'काम चालू',
+    emp_done_btn: '✓ साफ़ हो गया',
+    emp_status_ready: '✅ साफ़ / तैयार',
+    emp_status_pending: '⏳ बाकी',
+    emp_photo_title: '📷 नुकसान / दाग की फोटो',
+    emp_photo_open: 'खोलें ▾',
+    emp_photo_ready: 'तैयार',
+    emp_photo_ph: 'दाग / कटा-फटा लिखें',
+    emp_photo_send: 'भेजें',
+    emp_cancel: '✕ रद्द करें',
+    emp_delete: '🗑️ हटाएं',
+    r_nav_queue: 'ड्यूटी',
+    r_nav_active: 'उठाए हुए',
+    r_nav_done: 'पूरे हुए',
+    r_duty_on: 'ड्यूटी चालू है (LIVE ON)',
+    r_duty_off: 'ड्यूटी बंद है (OFF)',
+    r_duty_sub_on: 'लाइव लोकेशन चालू • नए ऑर्डर दिख रहे हैं',
+    r_duty_sub_off: 'नए ऑर्डर देखने के लिए ऊपर बटन चालू करें',
+    r_flash_on: 'ड्यूटी चालू हो गई!',
+    r_no_new_off: 'ड्यूटी बंद है। नए पिकअप देखने के लिए ऊपर हरा स्विच चालू करें।',
+    r_no_orders: 'अभी इस लिस्ट में कोई ऑर्डर नहीं है।',
+    r_call: '📞 कॉल',
+    r_wa: '💬 व्हाट्सएप',
+    r_map: '🗺️ मैप पिन',
+    r_start_btn: '🚀 पिकअप शुरू करें',
+    r_next_btn: '▶ अगला स्टेप खोलें',
+    r_step_1_title: 'स्टेप 1 • कस्टमर के घर निकलें',
+    r_step_1_btn: '🛵 मैं निकल रहा हूँ (लाइव चालू)',
+    r_step_2_title: 'स्टेप 2 • कस्टमर के घर पहुँच गए?',
+    r_step_2_btn: '📍 मैं लोकेशन पर पहुँच गया',
+    r_step_3_title: 'स्टेप 3 • कपड़ों की जांच (फोटो)',
+    r_step_3_nodmg: '✅ कोई नुकसान नहीं (बिना फोटो आगे बढ़ें)',
+    r_step_3_dmg: '📷 नुकसान / दाग है (फोटो डालें)',
+    r_step_3_send: 'फोटो सेव करें और आगे बढ़ें',
+    r_step_4_title: 'स्टेप 4 • कपड़े उठा लिए?',
+    r_step_4_btn: '📦 हाँ, कपड़े उठा लिए (Picked Up)',
+    r_step_5_title: 'स्टेप 5 • दुकान / एम्प्लॉई को सौंपें (डबल चेक)',
+    r_step_5_btn: '🤝 डबल चेक करके सौंपें',
+    r_step_6_title: 'स्टेप 6 • कस्टमर को डिलीवर कर दिया?',
+    r_step_6_btn: '✅ हाँ, डिलीवर हो गया (Delivered)',
+    r_done_msg: '🎉 यह ऑर्डर पूरा डिलीवर हो चुका है!'
+  },
+  en: {
+    emp_pending: '⏳ Pending Work',
+    emp_done: '✅ Ready / Done',
+    emp_all: 'All',
+    emp_no_pending: 'No pending work right now.',
+    emp_no_done: 'No completed orders yet.',
+    emp_reached: '✓ Reached',
+    emp_incoming: 'Incoming',
+    emp_bag_wait: 'Bag received',
+    emp_working: 'Working',
+    emp_done_btn: '✓ Done Clean',
+    emp_status_ready: '✅ Ready for Delivery',
+    emp_status_pending: '⏳ Pending',
+    emp_photo_title: '📷 Damage / Condition Photo',
+    emp_photo_open: 'Tap to open ▾',
+    emp_photo_ready: 'Ready',
+    emp_photo_ph: 'Damage / stain note',
+    emp_photo_send: 'Send',
+    emp_cancel: '✕ Cancel',
+    emp_delete: '🗑️ Delete',
+    r_nav_queue: 'Duty',
+    r_nav_active: 'Picked Up',
+    r_nav_done: 'Completed',
+    r_duty_on: 'ON DUTY (LIVE GPS)',
+    r_duty_off: 'OFF DUTY',
+    r_duty_sub_on: 'Live GPS active • Receiving new pickups',
+    r_duty_sub_off: 'Turn ON switch to see new & pending pickups',
+    r_flash_on: 'You are ON DUTY!',
+    r_no_new_off: 'You are OFF DUTY. Turn ON the switch above to see new pickups.',
+    r_no_orders: 'No orders in this tab right now.',
+    r_call: '📞 Call',
+    r_wa: '💬 WhatsApp',
+    r_map: '🗺️ Map Pin',
+    r_start_btn: '🚀 Start Pickup',
+    r_next_btn: '▶ Open Next Step',
+    r_step_1_title: 'Step 1 • Head to Customer',
+    r_step_1_btn: '🛵 Start Live & Head to Pickup',
+    r_step_2_title: 'Step 2 • Reached Customer Doorstep?',
+    r_step_2_btn: '📍 Reached at Location',
+    r_step_3_title: 'Step 3 • Garment Condition Check',
+    r_step_3_nodmg: '✅ No Damage (Continue without photo)',
+    r_step_3_dmg: '📷 Has Damage / Stain (Add Photo)',
+    r_step_3_send: 'Save Photo & Continue',
+    r_step_4_title: 'Step 4 • Confirm Pickup',
+    r_step_4_btn: '📦 Mark Picked Up',
+    r_step_5_title: 'Step 5 • Double-Verify Handover to Employee',
+    r_step_5_btn: '🤝 Double-Check & Handover',
+    r_step_6_title: 'Step 6 • Final Doorstep Delivery',
+    r_step_6_btn: '✅ Mark Delivered',
+    r_done_msg: '🎉 This order has been delivered!'
+  }
+};
+
+function tEmp(k) {
+  var lang = (state.settings && state.settings.employeeLang === 'en') ? 'en' : 'hi';
+  return (STAFF_I18N[lang] && STAFF_I18N[lang][k]) || STAFF_I18N.en[k] || k;
+}
+
+function tRider(k) {
+  var lang = (state.settings && state.settings.riderLang === 'en') ? 'en' : 'hi';
+  return (STAFF_I18N[lang] && STAFF_I18N[lang][k]) || STAFF_I18N.en[k] || k;
+}
+
+function syncEmployeeBottomNavUI() {
+  var eNav = document.getElementById('employee-bottom-nav');
+  if (!eNav) return;
+  if (state.staffRole !== 'employee') {
+    eNav.style.display = 'none';
+    return;
+  }
+  eNav.style.display = 'block';
+  var curF = state.empQueueFilter || 'pending';
+  var btns = eNav.querySelectorAll('[data-emp-nav]');
+  for (var i = 0; i < btns.length; i++) {
+    btns[i].classList.toggle('active', !window.staffAccountOpen && btns[i].getAttribute('data-emp-nav') === curF);
+  }
+  var lp = document.getElementById('emp-nav-lbl-pending');
+  var ld = document.getElementById('emp-nav-lbl-done');
+  var la = document.getElementById('emp-nav-lbl-all');
+  var isEn = state.settings && state.settings.employeeLang === 'en';
+  if (lp) lp.textContent = isEn ? 'Pending' : 'बाकी काम';
+  if (ld) ld.textContent = isEn ? 'Done' : 'साफ़ / तैयार';
+  if (la) la.textContent = isEn ? 'All' : 'सभी';
+}
+
+function renderEmployeePortal() {
+  var body = document.getElementById('staff-portal-body');
+  if (!body) return;
+  syncEmployeeBottomNavUI();
+  var empFilter = state.empQueueFilter || 'pending';
+
+  var validOrders = (state.orders || []).filter(function (o) {
+    return o && o.status !== 'Cancelled';
+  });
+
+  var pendingOrders = validOrders.filter(function (o) {
+    return o.status === 'Pickup Requested' || o.status === 'Picked Up' || o.status === 'In Processing';
+  });
+  var doneOrders = validOrders.filter(function (o) {
+    return o.status === 'Ready for Delivery' || o.status === 'Delivered';
+  });
+
+  var visibleList = empFilter === 'done'
+    ? doneOrders
+    : (empFilter === 'all' ? validOrders : pendingOrders);
+
+  var headerBar =
+    '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+        '<button type="button" class="chip' + (empFilter === 'pending' ? ' active' : '') + '" data-emp-filter="pending">' + esc(tEmp('emp_pending')) + ' (' + pendingOrders.length + ')</button>' +
+        '<button type="button" class="chip' + (empFilter === 'done' ? ' active' : '') + '" data-emp-filter="done">' + esc(tEmp('emp_done')) + ' (' + doneOrders.length + ')</button>' +
+        '<button type="button" class="chip' + (empFilter === 'all' ? ' active' : '') + '" data-emp-filter="all">' + esc(tEmp('emp_all')) + ' (' + validOrders.length + ')</button>' +
+      '</div>' +
+      '<button type="button" class="btn btn-subtle btn-sm" style="padding:6px 10px;font-size:12px;" data-staff-pull-cloud="1">🔄</button>' +
+    '</div>';
+
+  if (!visibleList.length) {
+    body.innerHTML = headerBar +
+      '<div class="card" style="text-align:center;padding:26px 16px;font-size:13.5px;font-weight:700;color:var(--muted);">' +
+        esc(empFilter === 'done' ? tEmp('emp_no_done') : tEmp('emp_no_pending')) +
+      '</div>';
+    return;
+  }
+
+  body.innerHTML = headerBar +
+    '<div style="display:flex;flex-direction:column;gap:10px;">' +
+    visibleList.map(function (ord) {
+      var isDone = (ord.status === 'Ready for Delivery' || ord.status === 'Delivered');
+      var isWorking = (ord.status === 'In Processing');
+      var arrivedTag = (ord.handoverConfirmed || ord.status === 'Picked Up' || ord.status === 'In Processing' || isDone)
+        ? '<span style="font-size:10.5px;font-weight:800;color:var(--green);background:rgba(22,163,74,0.12);border:1px solid rgba(22,163,74,0.35);padding:1px 7px;border-radius:999px;">' + esc(tEmp('emp_reached')) + '</span>'
+        : '<span style="font-size:10.5px;font-weight:800;color:var(--muted);background:var(--surface);border:1px solid var(--border);padding:1px 7px;border-radius:999px;">' + esc(tEmp('emp_incoming')) + '</span>';
+
+      var itemsHtml = (ord.items && ord.items.length)
+        ? ord.items.map(function (it, idx) {
+            return '<div style="font-size:13px;padding:3px 0;display:flex;justify-content:space-between;gap:6px;border-bottom:1px dashed var(--border);">' +
+              '<span><strong>' + (idx + 1) + '. ' + esc(it.name) + '</strong> <span style="color:var(--muted);">(' + esc(it.service) + ')</span></span>' +
+              '<strong>×' + it.qty + '</strong>' +
+            '</div>';
+          }).join('')
+        : '<div style="font-size:12.5px;color:var(--muted);">' + esc(tEmp('emp_bag_wait')) + '</div>';
+
+      var pendingCnt = Array.isArray(ord.pendingPhotos) ? ord.pendingPhotos.length : 0;
+      var approvedCnt = Array.isArray(ord.photos) ? ord.photos.length : 0;
+      var draft = pendingOrderPhotoDrafts[ord.orderId] || {};
+      var photoBadgeTxt = (pendingCnt + approvedCnt) > 0 ? (' (' + (pendingCnt + approvedCnt) + ')') : '';
+
+      var hiddenPhotoAccordion =
+        '<details class="emp-photo-details"' + (draft.dataUrl ? ' open' : '') + '>' +
+          '<summary>' +
+            '<span>' + esc(tEmp('emp_photo_title')) + photoBadgeTxt + '</span>' +
+            '<span style="font-size:10.5px;">' + esc(tEmp('emp_photo_open')) + '</span>' +
+          '</summary>' +
+          '<div style="padding-top:6px;">' +
+            '<label class="photo-picker-btn">📷 ' + (draft.dataUrl ? 'Change Photo / फोटो बदलें' : 'Camera / Gallery Photo चुनें') +
+              '<input type="file" accept="image/*" style="display:none;" data-order-photo-file="' + esc(ord.orderId) + '" />' +
+            '</label>' +
+            (draft.dataUrl
+              ? '<div style="margin-bottom:6px;display:flex;align-items:center;gap:8px;">' +
+                  '<img src="' + esc(draft.dataUrl) + '" alt="Preview" style="width:52px;height:52px;object-fit:cover;border-radius:8px;border:1px solid var(--border);" />' +
+                  '<span style="font-size:11.5px;color:var(--green);font-weight:800;">✓ ' + esc(tEmp('emp_photo_ready')) + '</span>' +
+                '</div>'
+              : '') +
+            '<div style="display:flex;gap:6px;">' +
+              '<input type="text" class="form-input" style="padding:7px 9px;font-size:12px;" placeholder="' + esc(tEmp('emp_photo_ph')) + '" value="' + esc(draft.caption || '') + '" data-order-photo-cap="' + esc(ord.orderId) + '" />' +
+              '<button type="button" class="btn btn-royal btn-sm" style="padding:7px 12px;font-size:12px;white-space:nowrap;" data-upload-order-photo="' + esc(ord.orderId) + '" data-photo-role="employee">' + esc(tEmp('emp_photo_send')) + '</button>' +
+            '</div>' +
+          '</div>' +
+        '</details>';
+
+      return (
+        '<div class="card card-royal" style="padding:13px;">' +
+          '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
+            '<div style="min-width:0;flex:1;">' +
+              '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
+                '<strong style="font-size:14px;">' + esc(ord.orderId) + '</strong>' +
+                arrivedTag +
+              '</div>' +
+              '<div style="font-size:14px;font-weight:800;color:var(--black);margin-top:2px;">' + esc(ord.customerName) + '</div>' +
+            '</div>' +
+            renderStaffDeliveryBadge(ord.deliveryType, ord.createdAt) +
+          '</div>' +
+          '<div style="margin:6px 0 10px;">' + itemsHtml + '</div>' +
+          '<div style="font-size:12px;font-weight:800;margin-bottom:8px;color:' + (isDone ? 'var(--green)' : 'var(--royal-deep)') + ';">' +
+            (isDone ? esc(tEmp('emp_status_ready')) : (esc(tEmp('emp_status_pending')) + ' • ' + esc(ord.status))) +
+          '</div>' +
+          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">' +
+            '<button type="button" class="btn ' + (isWorking ? 'btn-primary' : 'btn-outline') + ' btn-sm" style="padding:10px 8px;font-size:13px;" data-emp-work-state="In Processing" data-order-id="' + esc(ord.orderId) + '">' + esc(tEmp('emp_working')) + '</button>' +
+            '<button type="button" class="btn ' + (isDone ? 'btn-primary' : 'btn-royal') + ' btn-sm" style="padding:10px 8px;font-size:13px;" data-emp-work-state="Ready for Delivery" data-order-id="' + esc(ord.orderId) + '">' + esc(tEmp('emp_done_btn')) + '</button>' +
+          '</div>' +
+          hiddenPhotoAccordion +
+          '<div style="display:grid;grid-template-columns:' + (ord.status !== 'Cancelled' && ord.status !== 'Delivered' ? '1fr 1fr' : '1fr') + ';gap:6px;margin-top:8px;">' +
+            (ord.status !== 'Cancelled' && ord.status !== 'Delivered'
+              ? '<button type="button" class="btn btn-danger btn-sm" data-staff-cancel-order="' + esc(ord.orderId) + '">' + esc(tEmp('emp_cancel')) + '</button>'
+              : '') +
+            '<button type="button" class="btn btn-subtle btn-sm" style="color:var(--red);border-color:var(--danger-border);" data-staff-delete-order="' + esc(ord.orderId) + '">' + esc(tEmp('emp_delete')) + '</button>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('') +
+    '</div>';
+}
+
+
+function syncRiderBottomNavUI() {
+  var rNav = document.getElementById('rider-bottom-nav');
+  if (!rNav) return;
+  if (state.staffRole !== 'rider') {
+    rNav.style.display = 'none';
+    return;
+  }
+  rNav.style.display = 'block';
+  var curPage = state.riderPage || 'queue';
+  var btns = rNav.querySelectorAll('[data-rider-nav]');
+  for (var i = 0; i < btns.length; i++) {
+    btns[i].classList.toggle('active', !window.staffAccountOpen && btns[i].getAttribute('data-rider-nav') === curPage);
+  }
+  var lq = document.getElementById('rider-nav-lbl-queue');
+  var la = document.getElementById('rider-nav-lbl-active');
+  var ld = document.getElementById('rider-nav-lbl-done');
+  if (lq) lq.textContent = tRider('r_nav_queue');
+  if (la) la.textContent = tRider('r_nav_active');
+  if (ld) ld.textContent = tRider('r_nav_done');
+}
+
+function stopRiderLiveLocation() {
+  if (liveRiderWatchId != null) {
+    try { navigator.geolocation.clearWatch(liveRiderWatchId); } catch (e) {}
+    liveRiderWatchId = null;
+  }
+  clearInterval(window.__riderLiveHeartbeat);
+  state.riderLive = Object.assign({}, state.riderLive || {}, { active: false, updatedAt: new Date().toISOString() });
+  writeJSON(RIDER_LIVE_KEY, state.riderLive);
+  fbRequest('PUT', 'riderLive', state.riderLive);
+  updateFloatingRiderTrackerBar();
+}
+
+function triggerRiderDutyGreenFlash() {
+  var fl = document.getElementById('rider-duty-flash');
+  var lbl = document.getElementById('rider-flash-label');
+  if (lbl) lbl.textContent = tRider('r_flash_on');
+  try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) {}
+  if (!fl) return;
+  fl.classList.remove('active');
+  void fl.offsetWidth;
+  fl.classList.add('active');
+  setTimeout(function () {
+    fl.classList.remove('active');
+  }, 1020);
+}
+
+function toggleRiderDutySwitch() {
+  var isOn = !!(state.riderLive && state.riderLive.active);
+  if (isOn) {
+    stopRiderLiveLocation();
+    renderRiderPortal();
+    showToast(tRider('r_duty_off'));
+    return;
+  }
+  showToast('GPS चेक हो रहा है...');
+  acquireDeviceGpsOnce(
+    function (fix) {
+      publishRiderLiveCoords(fix.lat, fix.lng, { accuracy: fix.accuracy, speed: fix.speed });
+      startContinuousRiderLiveLocation((state.riderLive && state.riderLive.orderId) || '', 'RDR-01');
+      triggerRiderDutyGreenFlash();
+      renderRiderPortal();
+    },
+    function () {
+      showToast('लोकेशन (GPS) चालू किए बिना ड्यूटी ON नहीं हो सकती। कृपया GPS ON करें।');
+    },
+    { allowNetworkFallback: false, strictGpsOnly: false }
+  );
+}
+
+var activeRiderFlowOrderId = null;
+var riderFlowDamageMode = {};
+
+function openRiderFlowModal(orderId) {
+  activeRiderFlowOrderId = orderId;
+  if (!riderFlowDamageMode[orderId]) riderFlowDamageMode[orderId] = 'none';
+  renderRiderFlowModalContent();
+  openModal('modal-rider-flow');
+}
+
+function renderRiderFlowModalContent() {
+  var oid = activeRiderFlowOrderId;
+  var body = document.getElementById('rider-flow-body');
+  var title = document.getElementById('rider-flow-title');
+  if (!body || !oid) return;
+  var ord = state.orders.find(function (o) { return o.orderId === oid; });
+  if (!ord) { closeModal('modal-rider-flow'); return; }
+
+  if (title) title.textContent = '🛵 ' + ord.orderId + ' • ' + ord.customerName;
+
+  var isAppointed = !!ord.riderAppointed;
+  var arrivedOk = !!ord.riderArrivedAtLocation;
+  var damageChecked = !!ord.riderDamageChecked;
+  var isPickedUp = (ord.status === 'Picked Up' || ord.status === 'In Processing' || ord.status === 'Ready for Delivery' || ord.status === 'Delivered');
+  var isHandoverDone = !!ord.handoverConfirmed;
+  var isDelivered = (ord.status === 'Delivered');
+
+  var stepHtml = '';
+  if (isDelivered) {
+    stepHtml =
+      '<div style="text-align:center;padding:24px 10px;">' +
+        '<div style="font-size:44px;margin-bottom:8px;">✅</div>' +
+        '<div style="font-size:17px;font-weight:900;color:var(--green);">' + esc(tRider('r_done_msg')) + '</div>' +
+      '</div>';
+  } else if (!isAppointed) {
+    stepHtml =
+      '<div style="font-size:14px;font-weight:800;margin-bottom:10px;">' + esc(tRider('r_step_1_title')) + '</div>' +
+      '<div style="font-size:12.5px;color:var(--muted);margin-bottom:14px;">📍 ' + esc(ord.addressText) + '</div>' +
+      '<button type="button" class="btn btn-royal rider-step-big-btn" data-rider-appoint-order="' + esc(ord.orderId) + '">' + esc(tRider('r_step_1_btn')) + '</button>';
+  } else if (!arrivedOk) {
+    stepHtml =
+      '<div style="font-size:14px;font-weight:800;margin-bottom:10px;">' + esc(tRider('r_step_2_title')) + '</div>' +
+      '<div style="font-size:12.5px;color:var(--muted);margin-bottom:14px;">📍 ' + esc(ord.addressText) + '</div>' +
+      '<button type="button" class="btn btn-royal rider-step-big-btn" data-rider-arrived-ok="' + esc(ord.orderId) + '">' + esc(tRider('r_step_2_btn')) + '</button>';
+  } else if (!isPickedUp && !damageChecked) {
+    var mode = riderFlowDamageMode[oid] || 'none';
+    var draft = pendingOrderPhotoDrafts[oid] || {};
+    stepHtml =
+      '<div style="font-size:14px;font-weight:800;margin-bottom:10px;">' + esc(tRider('r_step_3_title')) + '</div>' +
+      '<div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;">' +
+        '<button type="button" class="btn ' + (mode === 'none' ? 'btn-royal' : 'btn-outline') + ' rider-step-big-btn" data-rider-dmg-mode="none" data-order-id="' + esc(oid) + '">' + esc(tRider('r_step_3_nodmg')) + '</button>' +
+        '<button type="button" class="btn ' + (mode === 'damage' ? 'btn-danger' : 'btn-outline') + ' rider-step-big-btn" data-rider-dmg-mode="damage" data-order-id="' + esc(oid) + '">' + esc(tRider('r_step_3_dmg')) + '</button>' +
+      '</div>' +
+      (mode === 'none'
+        ? '<button type="button" class="btn btn-primary rider-step-big-btn" data-rider-confirm-nodmg="' + esc(oid) + '">✓ आगे बढ़ें / Continue</button>'
+        : '<div style="padding:10px;background:var(--pearl);border:1.5px solid var(--danger-border);border-radius:12px;">' +
+            '<label class="photo-picker-btn">📷 ' + (draft.dataUrl ? 'Change Photo / फोटो बदलें' : 'Camera / Gallery Photo चुनें') + '<input type="file" accept="image/*" style="display:none;" data-rider-flow-photo-file="' + esc(oid) + '" /></label>' +
+            (draft.dataUrl
+              ? '<div style="margin-bottom:8px;display:flex;align-items:center;gap:8px;"><img src="' + esc(draft.dataUrl) + '" style="width:58px;height:58px;object-fit:cover;border-radius:8px;" /><span style="font-size:12px;font-weight:800;color:var(--green);">✓ फोटो तैयार है</span></div>'
+              : '') +
+            '<input type="text" class="form-input" style="padding:8px 10px;font-size:13px;margin-bottom:8px;" placeholder="कटा / जला / दाग लिखें (Optional)" value="' + esc(draft.caption || '') + '" data-rider-flow-photo-cap="' + esc(oid) + '" />' +
+            '<button type="button" class="btn btn-royal rider-step-big-btn" data-rider-flow-upload-photo="' + esc(oid) + '">' + esc(tRider('r_step_3_send')) + '</button>' +
+          '</div>');
+  } else if (!isPickedUp) {
+    stepHtml =
+      '<div style="font-size:14px;font-weight:800;margin-bottom:12px;">' + esc(tRider('r_step_4_title')) + '</div>' +
+      '<button type="button" class="btn btn-royal rider-step-big-btn" data-rider-status="Picked Up" data-order-id="' + esc(ord.orderId) + '">' + esc(tRider('r_step_4_btn')) + '</button>';
+  } else if (!isHandoverDone) {
+    var handoverDoneList = Array.isArray(ord.handoverPiecesDone) ? ord.handoverPiecesDone : [];
+    var assignedEmp = ord.assignedEmployeeId || 'EMP-01';
+    var pieceRows = (ord.items && ord.items.length)
+      ? ord.items.map(function (it, pIdx) {
+          var pKey = it.name + '::' + pIdx;
+          var isDone = handoverDoneList.indexOf(pKey) !== -1;
+          return (
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:var(--pearl);border:1.5px solid ' + (isDone ? 'var(--royal)' : 'var(--border)') + ';border-radius:10px;margin-bottom:6px;">' +
+              '<div style="font-size:13px;font-weight:700;">' + (pIdx + 1) + '. ' + esc(it.name) + ' × ' + it.qty + '</div>' +
+              '<button type="button" class="btn ' + (isDone ? 'btn-royal' : 'btn-subtle') + ' btn-sm" data-toggle-handover-piece="' + esc(ord.orderId + '::' + pKey) + '">' + (isDone ? '✓ चेक किया' : 'चेक करें') + '</button>' +
+            '</div>'
+          );
+        }).join('')
+      : '<div style="font-size:12.5px;color:var(--muted);margin-bottom:8px;">Instant Pickup Bag Handover</div>';
+    stepHtml =
+      '<div style="font-size:14px;font-weight:800;margin-bottom:10px;">' + esc(tRider('r_step_5_title')) + '</div>' +
+      pieceRows +
+      '<div style="margin-top:10px;">' +
+        '<input type="text" class="form-input" style="margin-bottom:8px;font-size:13.5px;" placeholder="Employee ID (e.g. EMP-01)" value="' + esc(assignedEmp) + '" data-rider-emp-id="' + esc(ord.orderId) + '" />' +
+        '<button type="button" class="btn btn-primary rider-step-big-btn" data-confirm-employee-handover="' + esc(ord.orderId) + '">' + esc(tRider('r_step_5_btn')) + '</button>' +
+      '</div>';
+  } else {
+    stepHtml =
+      '<div style="font-size:14px;font-weight:800;margin-bottom:12px;">' + esc(tRider('r_step_6_title')) + '</div>' +
+      '<button type="button" class="btn btn-royal rider-step-big-btn" data-rider-status="Delivered" data-order-id="' + esc(ord.orderId) + '">' + esc(tRider('r_step_6_btn')) + '</button>';
+  }
+
+  body.innerHTML = stepHtml;
+}
+
+function renderRiderPortal() {
+  var body = document.getElementById('staff-portal-body');
+  syncRiderBottomNavUI();
+  var isDutyOn = !!(state.riderLive && state.riderLive.active);
+  var curPage = state.riderPage || 'queue';
+
+  var dutyCard =
+    '<div class="card ' + (isDutyOn ? 'card-royal' : '') + '" style="margin-bottom:12px;padding:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;' + (isDutyOn ? 'border-color:#16A34A;' : '') + '">' +
+      '<div style="min-width:0;flex:1;">' +
+        '<div style="font-size:16px;font-weight:900;color:' + (isDutyOn ? 'var(--green)' : 'var(--black)') + ';">' + esc(isDutyOn ? tRider('r_duty_on') : tRider('r_duty_off')) + '</div>' +
+        '<div style="font-size:12px;color:var(--muted);margin-top:2px;">' + esc(isDutyOn ? tRider('r_duty_sub_on') : tRider('r_duty_sub_off')) + '</div>' +
+      '</div>' +
+      '<div style="display:flex;align-items:center;gap:8px;">' +
+        '<button type="button" class="duty-switch-btn' + (isDutyOn ? ' on' : '') + '" data-rider-toggle-duty="1" aria-label="Toggle Rider Duty">' +
+          '<span class="duty-switch-knob">' + (isDutyOn ? '✓' : '⏻') + '</span>' +
+        '</button>' +
+        '<button type="button" class="btn btn-subtle btn-sm" style="padding:7px 9px;" data-staff-pull-cloud="1">🔄</button>' +
+      '</div>' +
+    '</div>';
+
+  var allValid = (state.orders || []).filter(function (o) { return o && o.status !== 'Cancelled'; });
+  var list = [];
+  if (curPage === 'done') {
+    list = allValid.filter(function (o) { return o.status === 'Delivered'; });
+  } else if (curPage === 'active') {
+    list = allValid.filter(function (o) {
+      return o.status === 'Picked Up' || o.status === 'In Processing' || o.status === 'Ready for Delivery';
+    });
+  } else {
+    if (!isDutyOn) {
+      list = allValid.filter(function (o) {
+        return o.status === 'Picked Up' || o.status === 'In Processing' || o.status === 'Ready for Delivery';
+      });
+    } else {
+      list = allValid.filter(function (o) { return o.status !== 'Delivered'; });
+    }
+  }
+
+  if (!list.length) {
+    body.innerHTML = dutyCard +
+      '<div class="card" style="text-align:center;padding:28px 16px;font-size:13.5px;font-weight:700;color:var(--muted);">' +
+        esc((curPage === 'queue' && !isDutyOn) ? tRider('r_no_new_off') : tRider('r_no_orders')) +
+      '</div>';
+    return;
+  }
+
+  body.innerHTML = dutyCard +
+    '<div style="display:flex;flex-direction:column;gap:10px;">' +
+    list.map(function (ord) {
+      var cleanPh = String(ord.customerPhone || '').replace(/\D/g, '');
+      var waPhone = cleanPh.length === 10 ? ('91' + cleanPh) : cleanPh;
+      var mapTarget = ord.mapsUrl || (ord.lat != null ? ('https://maps.google.com/?q=' + ord.lat + ',' + ord.lng) : ('https://maps.google.com/?q=' + encodeURIComponent(ord.addressText)));
+      var itemsCount = (ord.items && ord.items.length) ? ord.items.reduce(function (s, it) { return s + Number(it.qty || 1); }, 0) : 0;
+      var started = !!(ord.riderAppointed || ord.status !== 'Pickup Requested');
+      var isDelivered = ord.status === 'Delivered';
+
+      return (
+        '<div class="card card-royal" style="padding:13px;">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;">' +
+            '<strong style="font-size:14px;">' + esc(ord.orderId) + '</strong>' +
+            '<div style="display:flex;align-items:center;gap:6px;">' +
+              renderStaffDeliveryBadge(ord.deliveryType, ord.createdAt) +
+              '<span class="status-pill">' + esc(ord.status) + '</span>' +
+            '</div>' +
+          '</div>' +
+          '<div style="font-size:15px;font-weight:800;">' + esc(ord.customerName) + (itemsCount ? (' • ' + itemsCount + ' pcs') : '') + '</div>' +
+          '<div style="font-size:12.5px;color:var(--muted);margin:3px 0 9px;">📍 ' + esc(ord.addressText) + '</div>' +
+          '<div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:6px;margin-bottom:9px;">' +
+            '<a href="tel:+91' + esc(cleanPh) + '" class="btn btn-primary btn-sm">' + esc(tRider('r_call')) + '</a>' +
+            '<a href="https://wa.me/' + esc(waPhone) + '" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm">' + esc(tRider('r_wa')) + '</a>' +
+            '<a href="' + esc(mapTarget) + '" target="_blank" rel="noopener" class="btn btn-outline btn-sm">' + esc(tRider('r_map')) + '</a>' +
+          '</div>' +
+          (!isDelivered
+            ? '<button type="button" class="btn btn-royal rider-step-big-btn" style="padding:12px;" data-open-rider-flow="' + esc(ord.orderId) + '">' +
+                esc(started ? tRider('r_next_btn') : tRider('r_start_btn')) +
+              '</button>'
+            : '') +
+        '</div>'
+      );
+    }).join('') +
+    '</div>';
+}
+
+function getAdminDashboardCounts() {
+  var all = state.orders || [];
+  var total = all.length;
+  var pending = 0;
+  var express = 0;
+  var dailyCleared = 0;
+  var todayStr = new Date().toDateString();
+
+  for (var i = 0; i < all.length; i++) {
+    var o = all[i];
+    if (!o) continue;
+    if (o.status !== 'Delivered' && o.status !== 'Cancelled') {
+      pending++;
+    }
+    if (o.deliveryType === 'Express' && o.status !== 'Cancelled') {
+      express++;
+    }
+    if (o.status === 'Delivered') {
+      var refDate = o.deliveredAt || o.createdAt || '';
+      if (refDate && new Date(refDate).toDateString() === todayStr) {
+        dailyCleared++;
+      }
+    }
+  }
+  return {
+    total: total,
+    pending: pending,
+    express: express,
+    dailyCleared: dailyCleared
+  };
+}
+
+function getOrderEstimatedAmount(ord) {
+  if (!ord) return { min: 0, max: 0, hasRange: false, pieces: 0, surchargeMin: 0 };
+  var items = Array.isArray(ord.items) ? ord.items : [];
+  var pieces = 0;
+  var baseMin = 0, baseMax = 0, hasRange = false;
+  for (var i = 0; i < items.length; i++) {
+    var it = items[i];
+    var q = Number(it.qty || 1);
+    pieces += q;
+    var uMin = it.confirmedUnitPrice != null ? Number(it.confirmedUnitPrice) : Number(it.minPrice || 0);
+    var uMax = it.confirmedUnitPrice != null
+      ? Number(it.confirmedUnitPrice)
+      : (it.maxPrice != null && Number(it.maxPrice) > Number(it.minPrice || 0) ? Number(it.maxPrice) : uMin);
+    if (it.confirmedUnitPrice == null && ((it.maxPrice != null && Number(it.maxPrice) > Number(it.minPrice || 0)) || it.unitLabel)) {
+      hasRange = true;
+    }
+    baseMin += uMin * q;
+    baseMax += uMax * q;
+  }
+  var pct = ord.deliveryType === 'Express'
+    ? (ord.expressSurchargePct != null ? Number(ord.expressSurchargePct) : Number(state.settings.expressSurchargePct || 30))
+    : 0;
+  var surMin = ord.deliveryType === 'Express' ? calcExpressChargeForAmount(baseMin, pct) : 0;
+  var surMax = ord.deliveryType === 'Express' ? calcExpressChargeForAmount(baseMax, pct) : 0;
+  var delFee = Number(ord.deliveryFee || 0);
+  return {
+    min: baseMin + surMin + delFee,
+    max: baseMax + surMax + delFee,
+    hasRange: hasRange,
+    pieces: pieces,
+    surchargeMin: surMin,
+    deliveryFee: delFee
+  };
+}
+
+function buildAdminHomeDetailHtml(categoryKey) {
+  var all = state.orders || [];
+  var todayStr = new Date().toDateString();
+  var stats = getAdminDashboardCounts();
+
+  var filtered = [];
+  var title = 'Total Orders';
+  var subtitle = 'Complete record of all pickups & revenue overview';
+  var accentColor = 'var(--royal)';
+
+  if (categoryKey === 'pending') {
+    title = '⏳ Pending Orders';
+    subtitle = 'Active pickups, in-processing & ready-for-delivery queue';
+    accentColor = 'var(--royal)';
+    filtered = all.filter(function (o) { return o && o.status !== 'Delivered' && o.status !== 'Cancelled'; });
+  } else if (categoryKey === 'express') {
+    title = '⚡ Express Orders';
+    subtitle = '24-hour priority orders & live countdown status';
+    accentColor = '#D97706';
+    filtered = all.filter(function (o) { return o && o.deliveryType === 'Express' && o.status !== 'Cancelled'; });
+  } else if (categoryKey === 'dailyCleared') {
+    title = '✅ Daily Cleared Orders';
+    subtitle = 'Orders completed & delivered today (' + new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) + ')';
+    accentColor = 'var(--green)';
+    filtered = all.filter(function (o) {
+      if (!o || o.status !== 'Delivered') return false;
+      var refDate = o.deliveredAt || o.createdAt || '';
+      return refDate && new Date(refDate).toDateString() === todayStr;
+    });
+  } else {
+    categoryKey = 'total';
+    title = '📦 Total Orders Overview';
+    subtitle = 'All recorded pickups (Active, Delivered & Cancelled)';
+    filtered = all.filter(function (o) { return !!o; });
+  }
+
+  // Compute rich category metrics
+  var sumMin = 0, sumDel = 0, sumPieces = 0, sumExpressFee = 0;
+  var stCounts = { 'Pickup Requested': 0, 'Picked Up': 0, 'In Processing': 0, 'Ready for Delivery': 0, 'Delivered': 0, 'Cancelled': 0 };
+  var overdueExpress = 0;
+  for (var i = 0; i < filtered.length; i++) {
+    var o = filtered[i];
+    stCounts[o.status] = (stCounts[o.status] || 0) + 1;
+    var est = getOrderEstimatedAmount(o);
+    if (o.status !== 'Cancelled') {
+      sumMin += est.min;
+      sumDel += est.deliveryFee;
+      sumPieces += est.pieces;
+      sumExpressFee += est.surchargeMin;
+    }
+    if (o.deliveryType === 'Express' && o.status !== 'Delivered' && o.status !== 'Cancelled') {
+      if (formatExpress24hClockText(o.createdAt).overdue) overdueExpress++;
+    }
+  }
+
+  var breakdownPills = '';
+  if (categoryKey === 'total') {
+    breakdownPills =
+      '<div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:6px;margin-top:10px;">' +
+        '<div style="padding:8px;border-radius:10px;background:var(--pearl);border:1px solid var(--border);text-align:center;"><div style="font-size:15px;font-weight:900;color:var(--royal);">' + stats.pending + '</div><div style="font-size:10.5px;color:var(--muted);font-weight:700;">Active</div></div>' +
+        '<div style="padding:8px;border-radius:10px;background:var(--pearl);border:1px solid var(--border);text-align:center;"><div style="font-size:15px;font-weight:900;color:var(--green);">' + (stCounts['Delivered'] || 0) + '</div><div style="font-size:10.5px;color:var(--muted);font-weight:700;">Delivered</div></div>' +
+        '<div style="padding:8px;border-radius:10px;background:var(--pearl);border:1px solid var(--border);text-align:center;"><div style="font-size:15px;font-weight:900;color:var(--red);">' + (stCounts['Cancelled'] || 0) + '</div><div style="font-size:10.5px;color:var(--muted);font-weight:700;">Cancelled</div></div>' +
+      '</div>';
+  } else if (categoryKey === 'pending') {
+    breakdownPills =
+      '<div style="display:grid;grid-template-columns:repeat(2, 1fr);gap:6px;margin-top:10px;font-size:11.5px;font-weight:800;">' +
+        '<div style="padding:7px 9px;border-radius:8px;background:var(--pearl);border:1px solid var(--border);">📥 Requested: ' + (stCounts['Pickup Requested'] || 0) + '</div>' +
+        '<div style="padding:7px 9px;border-radius:8px;background:var(--pearl);border:1px solid var(--border);">🛵 Picked Up: ' + (stCounts['Picked Up'] || 0) + '</div>' +
+        '<div style="padding:7px 9px;border-radius:8px;background:var(--pearl);border:1px solid var(--border);">🧺 Processing: ' + (stCounts['In Processing'] || 0) + '</div>' +
+        '<div style="padding:7px 9px;border-radius:8px;background:var(--pearl);border:1px solid var(--border);">📦 Ready: ' + (stCounts['Ready for Delivery'] || 0) + '</div>' +
+      '</div>';
+  } else if (categoryKey === 'express') {
+    breakdownPills =
+      '<div style="display:grid;grid-template-columns:repeat(2, 1fr);gap:6px;margin-top:10px;font-size:11.5px;font-weight:800;">' +
+        '<div style="padding:7px 9px;border-radius:8px;background:rgba(245,158,11,0.12);border:1px solid #F59E0B;color:#B45309;">⚡ Express Charge Est: ' + formatINR(sumExpressFee) + '</div>' +
+        '<div style="padding:7px 9px;border-radius:8px;background:' + (overdueExpress ? 'var(--danger-soft)' : 'var(--pearl)') + ';border:1px solid ' + (overdueExpress ? 'var(--danger-border)' : 'var(--border)') + ';color:' + (overdueExpress ? 'var(--red)' : 'var(--green)') + ';">' + (overdueExpress ? ('⚠️ Overdue (>24h): ' + overdueExpress) : '✓ All Within 24h') + '</div>' +
+      '</div>';
+  } else {
+    var allTimeDelivered = all.filter(function (o) { return o && o.status === 'Delivered'; }).length;
+    breakdownPills =
+      '<div style="display:grid;grid-template-columns:repeat(2, 1fr);gap:6px;margin-top:10px;font-size:11.5px;font-weight:800;">' +
+        '<div style="padding:7px 9px;border-radius:8px;background:rgba(22,163,74,0.10);border:1px solid rgba(22,163,74,0.35);color:var(--green);">👕 Garments Today: ' + sumPieces + '</div>' +
+        '<div style="padding:7px 9px;border-radius:8px;background:var(--pearl);border:1px solid var(--border);">🏆 All-Time Delivered: ' + allTimeDelivered + '</div>' +
+      '</div>';
+  }
+
+  var switcherBar =
+    '<div class="staff-tabs" style="margin-bottom:10px;">' +
+      '<button type="button" class="chip' + (categoryKey === 'total' ? ' active' : '') + '" data-admin-home-card="total">All (' + stats.total + ')</button>' +
+      '<button type="button" class="chip' + (categoryKey === 'pending' ? ' active' : '') + '" data-admin-home-card="pending">Pending (' + stats.pending + ')</button>' +
+      '<button type="button" class="chip' + (categoryKey === 'express' ? ' active' : '') + '" data-admin-home-card="express">⚡ Express (' + stats.express + ')</button>' +
+      '<button type="button" class="chip' + (categoryKey === 'dailyCleared' ? ' active' : '') + '" data-admin-home-card="dailyCleared">✅ Today (' + stats.dailyCleared + ')</button>' +
+    '</div>';
+
+  var listHtml = '';
+  if (!filtered.length) {
+    listHtml =
+      '<div class="card" style="text-align:center;padding:28px 16px;">' +
+        '<div style="font-size:15px;font-weight:800;margin-bottom:4px;">No orders in this section</div>' +
+        '<div style="font-size:12.5px;color:var(--muted);">Switch filter above or tap Sync to fetch latest cloud orders.</div>' +
+      '</div>';
+  } else {
+    listHtml = filtered.map(function (ord) {
+      var est = getOrderEstimatedAmount(ord);
+      var amtTxt = est.min > 0
+        ? (est.hasRange ? (formatINR(est.min) + ' – ' + formatINR(est.max)) : formatINR(est.min))
+        : 'Instant Pickup (TBD)';
+      var createdTxt = '';
+      try { createdTxt = new Date(ord.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }); } catch (e) {}
+      var cleanPh = String(ord.customerPhone || '').replace(/\D/g, '');
+      var waPh = cleanPh.length === 10 ? ('91' + cleanPh) : cleanPh;
+      var mapHref = ord.mapsUrl || (ord.lat != null ? ('https://maps.google.com/?q=' + ord.lat + ',' + ord.lng) : '');
+      var itemsListHtml = (ord.items && ord.items.length)
+        ? ord.items.map(function (it) {
+            return '<div style="font-size:12px;display:flex;justify-content:space-between;gap:6px;padding:2px 0;border-bottom:1px dashed var(--border);">' +
+              '<span>' + esc(it.name) + ' <span style="color:var(--muted);">(' + esc(it.service) + ')</span> × ' + it.qty + '</span>' +
+              '<strong>' + esc(it.confirmedUnitPrice != null ? formatINR(it.confirmedUnitPrice) : formatPriceDisplay(it.minPrice, it.maxPrice, it.unitLabel)) + '</strong>' +
+            '</div>';
+          }).join('')
+        : '<div style="font-size:12px;color:var(--muted);">⚡ Instant Doorstep Pickup' + (ord.note ? (' • Note: ' + esc(ord.note)) : '') + '</div>';
+
+      var opsTags = [];
+      if (ord.riderAppointed) opsTags.push(ord.riderArrivedAtLocation ? '📍 Rider Reached' : '🛵 Rider On Way');
+      if (ord.handoverConfirmed) opsTags.push('🤝 Handover: ' + (ord.assignedEmployeeId || 'Staff'));
+      if (Array.isArray(ord.pendingPhotos) && ord.pendingPhotos.length) opsTags.push('📷 ' + ord.pendingPhotos.length + ' Pending Photo');
+
+      return (
+        '<div class="card card-royal" style="padding:13px;">' +
+          '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
+            '<div style="min-width:0;flex:1;">' +
+              '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
+                '<strong style="font-size:14px;">' + esc(ord.orderId) + '</strong>' +
+                '<span class="status-pill' + (ord.status === 'Cancelled' ? ' cancelled' : '') + '">' + esc(ord.status) + '</span>' +
+              '</div>' +
+              '<div style="font-size:13.5px;font-weight:800;margin-top:3px;">' + esc(ord.customerName) + ' • +91 ' + esc(ord.customerPhone) + '</div>' +
+              '<div style="font-size:11.5px;color:var(--muted);margin-top:1px;">🕒 ' + esc(createdTxt) + ' • 📍 ' + esc(ord.addressText) + '</div>' +
+            '</div>' +
+            renderStaffDeliveryBadge(ord.deliveryType, ord.createdAt) +
+          '</div>' +
+          (opsTags.length
+            ? '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px;">' +
+                opsTags.map(function (t) { return '<span class="royal-badge" style="font-size:10.5px;">' + esc(t) + '</span>'; }).join('') +
+              '</div>'
+            : '') +
+          '<div style="margin:6px 0 8px;">' + itemsListHtml + '</div>' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:800;padding-top:6px;border-top:1px solid var(--border);margin-bottom:9px;">' +
+            '<span>Bill Est. (' + (ord.distanceKm != null ? (Number(ord.distanceKm).toFixed(1) + ' km') : 'Local') + ')</span>' +
+            '<span style="color:var(--royal-deep);">' + esc(amtTxt) + '</span>' +
+          '</div>' +
+          '<div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:6px;margin-bottom:6px;">' +
+            '<a href="tel:+91' + esc(cleanPh) + '" class="btn btn-primary btn-sm" style="padding:6px 4px;font-size:11.5px;">📞 Call</a>' +
+            '<a href="https://wa.me/' + esc(waPh) + '" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm" style="padding:6px 4px;font-size:11.5px;">💬 WA</a>' +
+            (mapHref ? '<a href="' + esc(mapHref) + '" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="padding:6px 4px;font-size:11.5px;">🗺️ Pin</a>' : '<span class="btn btn-subtle btn-sm" style="padding:6px 4px;font-size:11px;opacity:0.6;">No Pin</span>') +
+          '</div>' +
+          '<button type="button" class="btn btn-royal btn-block btn-sm" data-admin-jump-order="' + esc(ord.orderId) + '">⚙️ Edit / Confirm Price &amp; Status →</button>' +
+        '</div>'
+      );
+    }).join('');
+  }
+
+  return (
+    '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">' +
+      '<button type="button" class="btn btn-subtle btn-sm" data-admin-home-back="1">← Back to Overview</button>' +
+      '<button type="button" class="btn btn-outline btn-sm" data-staff-pull-cloud="1">🔄 Sync</button>' +
+    '</div>' +
+    switcherBar +
+    '<div class="card card-royal" style="margin-bottom:12px;border-color:' + accentColor + ';">' +
+      '<div style="font-size:17px;font-weight:900;">' + title + '</div>' +
+      '<div style="font-size:12px;color:var(--muted);margin-top:2px;">' + esc(subtitle) + '</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;">' +
+        '<div style="padding:9px 10px;border-radius:10px;background:var(--pearl);border:1px solid var(--border);">' +
+          '<div style="font-size:11px;color:var(--muted);font-weight:700;">Orders Shown</div>' +
+          '<div style="font-size:18px;font-weight:900;color:var(--black);">' + filtered.length + ' <span style="font-size:11.5px;color:var(--muted);font-weight:700;">(' + sumPieces + ' pcs)</span></div>' +
+        '</div>' +
+        '<div style="padding:9px 10px;border-radius:10px;background:var(--pearl);border:1px solid var(--border);">' +
+          '<div style="font-size:11px;color:var(--muted);font-weight:700;">Est. Billing Value</div>' +
+          '<div style="font-size:18px;font-weight:900;color:var(--royal-deep);">' + formatINR(sumMin) + '</div>' +
+        '</div>' +
+      '</div>' +
+      breakdownPills +
+    '</div>' +
+    '<div style="display:flex;flex-direction:column;gap:10px;">' + listHtml + '</div>'
+  );
+}
+
+function buildAdminHomeDashboardHtml() {
+  if (state.adminHomeDetail) {
+    return buildAdminHomeDetailHtml(state.adminHomeDetail);
+  }
+  var stats = getAdminDashboardCounts();
+  var pendingPhotosCnt = 0;
+  var activeEstRevenue = 0;
+  for (var i = 0; i < (state.orders || []).length; i++) {
+    var o = state.orders[i];
+    if (!o) continue;
+    pendingPhotosCnt += Math.max(Array.isArray(o.pendingPhotos) ? o.pendingPhotos.length : 0, Number(o.pendingPhotoCount || 0));
+    if (o.status !== 'Cancelled') activeEstRevenue += getOrderEstimatedAmount(o).min;
+  }
+  var bookingOpen = state.settings.bookingOpen !== false;
+
+  return (
+    '<div class="card-dark" style="margin-bottom:14px;">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
+        '<span class="royal-badge" style="background:rgba(29,78,216,0.32);color:#93C5FD;border-color:#3B82F6;">📊 LIVE BUSINESS OVERVIEW</span>' +
+        '<button type="button" class="btn btn-subtle btn-sm" style="padding:4px 10px;font-size:11.5px;" data-staff-pull-cloud="1">🔄 Sync</button>' +
+      '</div>' +
+      '<div style="font-size:20px;font-weight:900;">Sakura Admin Home</div>' +
+      '<div style="font-size:12px;color:#CBD5E1;margin-top:2px;">Tap any block below for full order breakdown &amp; quick actions</div>' +
+    '</div>' +
+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px;">' +
+      '<button type="button" class="card card-royal admin-home-stat-card" style="padding:16px 14px;" data-admin-home-card="total">' +
+        '<div style="font-size:11.5px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:0.04em;">Total Orders</div>' +
+        '<div style="font-size:32px;font-weight:900;color:var(--black);margin-top:6px;line-height:1.1;">' + stats.total + '</div>' +
+        '<div style="font-size:11px;color:var(--muted);font-weight:700;margin-top:4px;">All recorded pickups</div>' +
+        '<div class="admin-home-stat-link">View Details →</div>' +
+      '</button>' +
+
+      '<button type="button" class="card card-royal admin-home-stat-card" style="padding:16px 14px;" data-admin-home-card="pending">' +
+        '<div style="font-size:11.5px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:0.04em;">Pending Orders</div>' +
+        '<div style="font-size:32px;font-weight:900;color:var(--royal);margin-top:6px;line-height:1.1;">' + stats.pending + '</div>' +
+        '<div style="font-size:11px;color:var(--muted);font-weight:700;margin-top:4px;">Active in queue</div>' +
+        '<div class="admin-home-stat-link">View Queue →</div>' +
+      '</button>' +
+
+      '<button type="button" class="card admin-home-stat-card" style="padding:16px 14px;border:1.5px solid #F59E0B;" data-admin-home-card="express">' +
+        '<div style="font-size:11.5px;font-weight:800;color:#B45309;text-transform:uppercase;letter-spacing:0.04em;">⚡ Express Orders</div>' +
+        '<div style="font-size:32px;font-weight:900;color:#D97706;margin-top:6px;line-height:1.1;">' + stats.express + '</div>' +
+        '<div style="font-size:11px;color:var(--muted);font-weight:700;margin-top:4px;">24h priority queue</div>' +
+        '<div class="admin-home-stat-link" style="color:#D97706;">View Express →</div>' +
+      '</button>' +
+
+      '<button type="button" class="card admin-home-stat-card" style="padding:16px 14px;border:1.5px solid var(--green);" data-admin-home-card="dailyCleared">' +
+        '<div style="font-size:11.5px;font-weight:800;color:var(--green);text-transform:uppercase;letter-spacing:0.04em;">✅ Daily Cleared</div>' +
+        '<div style="font-size:32px;font-weight:900;color:var(--green);margin-top:6px;line-height:1.1;">' + stats.dailyCleared + '</div>' +
+        '<div style="font-size:11px;color:var(--muted);font-weight:700;margin-top:4px;">Delivered today</div>' +
+        '<div class="admin-home-stat-link" style="color:var(--green);">View Today →</div>' +
+      '</button>' +
+    '</div>' +
+
+    '<div class="card" style="padding:13px 14px;display:flex;flex-direction:column;gap:8px;">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;font-size:12.5px;">' +
+        '<span style="color:var(--muted);font-weight:700;">💰 Total Est. Order Value</span>' +
+        '<strong style="color:var(--royal-deep);font-size:14px;">' + formatINR(activeEstRevenue) + '</strong>' +
+      '</div>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;font-size:12.5px;">' +
+        '<span style="color:var(--muted);font-weight:700;">🏪 Customer Bookings</span>' +
+        '<strong style="color:' + (bookingOpen ? 'var(--green)' : 'var(--red)') + ';">' + (bookingOpen ? '🟢 Open' : '🔴 Paused') + '</strong>' +
+      '</div>' +
+      (pendingPhotosCnt > 0
+        ? '<button type="button" class="btn btn-outline btn-sm btn-block" style="border-color:#F59E0B;color:#B45309;margin-top:2px;" data-admin-open-controls-tab="orders">📷 Review ' + pendingPhotosCnt + ' Pending Garment Photo(s) →</button>'
+        : '') +
+    '</div>'
+  );
+}
+
+function buildAdminNotificationsPageHtml() {
+  var list = (state.notifications || []).filter(function (n) {
+    return n.targetRole === 'admin' || n.targetRole === 'all';
+  });
+
+  var pendingPhotoCards = [];
+  for (var i = 0; i < state.orders.length; i++) {
+    var o = state.orders[i];
+    if (o && Array.isArray(o.pendingPhotos) && o.pendingPhotos.length > 0) {
+      pendingPhotoCards.push(
+        '<div class="card" style="margin-bottom:10px;border:1.5px solid #F59E0B;">' +
+          '<div style="font-size:13.5px;font-weight:800;margin-bottom:6px;">📷 Pending Photo Check — ' + esc(o.orderId) + ' (' + esc(o.customerName) + ')</div>' +
+          o.pendingPhotos.map(function (p) {
+            return (
+              '<div style="display:flex;align-items:center;gap:8px;padding:6px;background:var(--pearl);border:1px solid var(--border);border-radius:8px;margin-bottom:6px;">' +
+                '<img src="' + esc(p.dataUrl) + '" alt="Pending" style="width:62px;height:62px;object-fit:cover;border-radius:6px;flex-shrink:0;" />' +
+                '<div style="min-width:0;flex:1;">' +
+                  '<div style="font-size:11.5px;font-weight:800;">By ' + esc(p.uploadedByRole || 'STAFF') + '</div>' +
+                  '<div style="font-size:12px;color:var(--muted);">' + esc(p.caption || 'No note') + '</div>' +
+                  '<div style="display:flex;gap:6px;margin-top:6px;">' +
+                    '<button type="button" class="btn btn-royal btn-sm" style="padding:4px 10px;font-size:11px;" data-approve-photo="' + esc(o.orderId + '::' + p.id) + '">✓ Accept</button>' +
+                    '<button type="button" class="btn btn-danger btn-sm" style="padding:4px 10px;font-size:11px;" data-reject-photo="' + esc(o.orderId + '::' + p.id) + '">✕ Reject</button>' +
+                  '</div>' +
+                '</div>' +
+              '</div>'
+            );
+          }).join('') +
+        '</div>'
+      );
+    }
+  }
+
+  var notifRows = list.length
+    ? list.map(function (n) {
+        var tm = '';
+        try { tm = new Date(n.createdAt).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }); } catch (e) {}
+        return (
+          '<div class="card" style="padding:11px 13px;border-color:' + (n.acked ? 'var(--border)' : 'var(--royal)') + ';">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+              '<div style="min-width:0;flex:1;">' +
+                '<div style="font-size:13px;font-weight:800;">' + esc(n.title) + '</div>' +
+                '<div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">' + esc(n.body) + '</div>' +
+                (tm ? '<div style="font-size:10.5px;color:var(--muted);margin-top:4px;">' + esc(tm) + '</div>' : '') +
+              '</div>' +
+              (!n.acked
+                ? '<button type="button" class="btn btn-royal btn-sm" style="padding:5px 10px;font-size:11.5px;white-space:nowrap;" data-ack-notif-id="' + esc(n.id) + '">OK</button>'
+                : '<span style="font-size:11px;color:var(--green);font-weight:800;">✓ Read</span>') +
+            '</div>' +
+          '</div>'
+        );
+      }).join('')
+    : '<div class="card" style="text-align:center;padding:26px;color:var(--muted);">No admin notifications right now.</div>';
+
+  return (
+    '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">' +
+      '<div>' +
+        '<div style="font-size:17px;font-weight:900;">🔔 Admin Notifications</div>' +
+        '<div style="font-size:12px;color:var(--muted);">Live alerts, rider updates &amp; photo checks</div>' +
+      '</div>' +
+      '<div style="display:flex;gap:6px;">' +
+        '<button type="button" class="btn btn-outline btn-sm" data-admin-ack-all="1">✓ Mark All OK</button>' +
+        '<button type="button" class="btn btn-subtle btn-sm" data-staff-pull-cloud="1">🔄</button>' +
+      '</div>' +
+    '</div>' +
+    pendingPhotoCards.join('') +
+    '<div style="display:flex;flex-direction:column;gap:8px;">' + notifRows + '</div>'
+  );
+}
+
+var adminEmbeddedRiderMap = null;
+function buildAdminRiderPageHtml() {
+  var rl = state.riderLive || {};
+  var hasCoords = rl.lat != null && !isNaN(Number(rl.lat));
+  var updTxt = rl.updatedAt ? new Date(rl.updatedAt).toLocaleTimeString('en-IN') : 'Waiting for signal';
+  var activeRiderOrders = (state.orders || []).filter(function (o) {
+    return o && o.status !== 'Delivered' && o.status !== 'Cancelled';
+  });
+
+  var ordersHtml = activeRiderOrders.length
+    ? activeRiderOrders.map(function (ord) {
+        return (
+          '<div class="card" style="padding:12px 14px;">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">' +
+              '<strong>' + esc(ord.orderId) + ' • ' + esc(ord.customerName) + '</strong>' +
+              renderStaffDeliveryBadge(ord.deliveryType, ord.createdAt) +
+            '</div>' +
+            '<div style="font-size:12px;color:var(--muted);margin-bottom:6px;">📍 ' + esc(ord.addressText) + '</div>' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+              '<span class="status-pill">' + esc(ord.status) + '</span>' +
+              '<button type="button" class="btn btn-royal btn-sm" data-open-live-rider="' + esc(ord.orderId) + '">🗺️ Track Order Pin</button>' +
+            '</div>' +
+          '</div>'
+        );
+      }).join('')
+    : '<div class="card" style="text-align:center;padding:22px;color:var(--muted);">No active pickup/delivery runs right now.</div>';
+
+  return (
+    '<div class="card card-royal" style="margin-bottom:12px;">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">' +
+        '<div>' +
+          '<div style="font-size:16px;font-weight:900;">🛵 Live Rider Tracking</div>' +
+          '<div style="font-size:12px;color:var(--royal-deep);font-weight:700;">' +
+            (hasCoords
+              ? ('🟢 GPS: ' + Number(rl.lat).toFixed(5) + ', ' + Number(rl.lng).toFixed(5) + ' • ' + esc(updTxt))
+              : '⚪ Waiting for Rider GPS signal...') +
+          '</div>' +
+        '</div>' +
+        '<button type="button" class="btn btn-subtle btn-sm" data-staff-pull-cloud="1">🔄 Refresh</button>' +
+      '</div>' +
+      '<div id="admin-rider-live-map" class="map-picker-box" style="height:240px;"></div>' +
+    '</div>' +
+    '<div style="font-size:14px;font-weight:800;margin-bottom:8px;">Active Rider Tasks (' + activeRiderOrders.length + ')</div>' +
+    '<div style="display:flex;flex-direction:column;gap:10px;">' + ordersHtml + '</div>'
+  );
+}
+
+function initAdminEmbeddedRiderMap() {
+  var el = document.getElementById('admin-rider-live-map');
+  if (!el || typeof L === 'undefined') return;
+  if (adminEmbeddedRiderMap) {
+    try { adminEmbeddedRiderMap.remove(); } catch (e) {}
+    adminEmbeddedRiderMap = null;
+  }
+  var rl = state.riderLive || {};
+  var shopLat = Number(state.settings.shopLat || 29.3854421);
+  var shopLng = Number(state.settings.shopLng || 76.9487159);
+  var rLat = (rl.lat != null && !isNaN(Number(rl.lat))) ? Number(rl.lat) : shopLat;
+  var rLng = (rl.lng != null && !isNaN(Number(rl.lng))) ? Number(rl.lng) : shopLng;
+
+  var map = L.map('admin-rider-live-map', { zoomControl: true, attributionControl: false }).setView([rLat, rLng], 15);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd' }).addTo(map);
+  L.circleMarker([shopLat, shopLng], {
+    radius: 7, color: '#0A0A0A', fillColor: '#2563EB', fillOpacity: 1, weight: 2
+  }).addTo(map).bindTooltip('Sakura Dry Cleaners');
+  L.marker([rLat, rLng]).addTo(map).bindTooltip('Rider (' + (rl.riderId || 'RDR-01') + ')');
+  adminEmbeddedRiderMap = map;
+  setTimeout(function () { try { map.invalidateSize(); } catch (e) {} }, 120);
+}
+
+function renderAdminPortal() {
+  var body = document.getElementById('staff-portal-body');
+  destroyMapInstance('admin-shop-map-box');
+  if (adminEmbeddedRiderMap) { try { adminEmbeddedRiderMap.remove(); } catch (er) {} adminEmbeddedRiderMap = null; }
+  var page = state.adminPage || 'home';
+  syncAdminBottomNavUI();
+
+  if (page === 'home') {
+    body.innerHTML = buildAdminHomeDashboardHtml();
+    return;
+  }
+
+  if (page === 'notifications') {
+    body.innerHTML = buildAdminNotificationsPageHtml();
+    return;
+  }
+
+  if (page === 'rider') {
+    body.innerHTML = buildAdminRiderPageHtml();
+    setTimeout(initAdminEmbeddedRiderMap, 80);
+    return;
+  }
+
+  // page === 'controls': Full Admin Controls (Orders & Prices, Catalog & Rates, Shop Pin/Logo/Contact, Firebase & Referrals, Role PINs)
+  var tabs = [
+    { id: 'orders', label: 'Orders & Prices' },
+    { id: 'catalog', label: 'Catalog & Rates' },
+    { id: 'branding', label: 'Shop Pin, Logo & Contact' },
+    { id: 'cloud', label: 'Firebase & Referrals' },
+    { id: 'security', label: 'Role PINs' }
+  ];
+
+  var tabBarHtml = '<div class="staff-tabs">' + tabs.map(function (t) {
+    return '<button type="button" class="chip' + (state.adminTab === t.id ? ' active' : '') + '" data-admin-tab="' + t.id + '">' + t.label + '</button>';
+  }).join('') + '</div>';
+
+  var contentHtml = '';
+  if (state.adminTab === 'orders') contentHtml = buildAdminOrdersHtml();
+  if (state.adminTab === 'catalog') contentHtml = buildAdminCatalogHtml();
+  if (state.adminTab === 'branding') contentHtml = buildAdminBrandingHtml();
+  if (state.adminTab === 'cloud') contentHtml = buildAdminCloudHtml();
+  if (state.adminTab === 'security') contentHtml = buildAdminSecurityHtml();
+
+  destroyMapInstance('admin-shop-map-box');
+  if (adminEmbeddedRiderMap) {
+    try { adminEmbeddedRiderMap.remove(); } catch (er) {}
+    adminEmbeddedRiderMap = null;
+  }
+
+  body.innerHTML = tabBarHtml + contentHtml;
+
+  if (state.adminTab === 'branding') {
+    setTimeout(function () {
+      initInteractiveMap('admin-shop-map-box', state.settings.shopLat, state.settings.shopLng, true, function (lat, lng) {
+        state.adminPinCoords = { lat: lat, lng: lng };
+        var latInp = document.getElementById('set-shop-lat');
+        var lngInp = document.getElementById('set-shop-lng');
+        if (latInp) latInp.value = lat;
+        if (lngInp) lngInp.value = lng;
+      }, { scrollShield: true });
+    }, 90);
+  }
+}
+
+function buildAdminOrdersHtml() {
+  var statuses = ['Pickup Requested', 'Picked Up', 'In Processing', 'Ready for Delivery', 'Delivered', 'Cancelled'];
+  if (!state.orders.length) {
+    return '<div class="card" style="text-align:center;padding:28px;">No orders recorded yet.</div>';
+  }
+
+  var allItemOptions = state.catalog.map(function (cat) {
+    return cat.items.map(function (it) {
+      return '<option value="' + esc(it.id) + '">' + esc(cat.name + ' — ' + it.name + ' (' + formatPriceDisplay(it.minPrice, it.maxPrice, it.unitLabel) + ')') + '</option>';
+    }).join('');
+  }).join('');
+
+  var adminOldCount = state.orders.filter(function (o) {
+    return o && (o.status === 'Cancelled' || o.status === 'Delivered');
+  }).length;
+  var adminBulkBar = adminOldCount > 0
+    ? '<div class="card" style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+        '<span style="font-size:12px;font-weight:700;color:var(--muted);">Completed / Cancelled: ' + adminOldCount + '</span>' +
+        '<button type="button" class="btn btn-danger btn-sm" style="padding:5px 10px;font-size:11.5px;" data-admin-delete-old-orders="1">🗑️ Delete Old / Cancelled (' + adminOldCount + ')</button>' +
+      '</div>'
+    : '';
+
+  var pendingPhotoOrders = state.orders.filter(function (o) {
+    return o && ((Array.isArray(o.pendingPhotos) && o.pendingPhotos.length > 0) || Number(o.pendingPhotoCount || 0) > 0);
+  });
+  var pendingPhotoAlertBar = pendingPhotoOrders.length > 0
+    ? '<div class="card" style="padding:10px 12px;background:#FFFBEB;border:1.5px solid #F59E0B;color:#B45309;font-size:12.5px;font-weight:800;">📷 ' + pendingPhotoOrders.length + ' order(s) have pending garment photos waiting for your Accept/Reject below.</div>'
+    : '';
+
+  return '<div style="display:flex;flex-direction:column;gap:14px;">' +
+    pendingPhotoAlertBar +
+    adminBulkBar +
+    state.orders.map(function (ord) {
+      var isUnlocked = !!(state.adminUnlockedOrders && state.adminUnlockedOrders[ord.orderId]);
+      var opts = statuses.map(function (st) {
+        return '<option value="' + esc(st) + '"' + (ord.status === st ? ' selected' : '') + '>' + esc(st) + '</option>';
+      }).join('');
+
+      var delFee = Number(ord.deliveryFee || 0);
+      var itemsHtml = (ord.items || []).map(function (it, idx) {
+        var isRange = (it.maxPrice != null && Number(it.maxPrice) > Number(it.minPrice)) || !!it.unitLabel;
+        var snapPrice = formatPriceDisplay(it.minPrice, it.maxPrice, it.unitLabel);
+
+        var stepperHtml = isUnlocked
+          ? '<div class="qty-stepper">' +
+              '<button type="button" data-admin-ord-qty="-1" data-order-id="' + esc(ord.orderId) + '" data-item-idx="' + idx + '">−</button>' +
+              '<span>' + it.qty + '</span>' +
+              '<button type="button" data-admin-ord-qty="1" data-order-id="' + esc(ord.orderId) + '" data-item-idx="' + idx + '">+</button>' +
+            '</div>'
+          : '<span style="font-size:12.5px;font-weight:800;padding:5px 10px;border-radius:8px;background:var(--white);border:1px solid var(--border);color:var(--black);">Qty: ' + it.qty + '</span>';
+
+        return (
+          '<div style="padding:8px;background:var(--pearl);border:1px solid var(--border);border-radius:10px;margin-bottom:6px;">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+              '<div style="min-width:0;flex:1;">' +
+                '<div style="font-size:13px;font-weight:800;">' + esc(it.name) + '</div>' +
+                '<div style="font-size:11px;color:var(--muted);">' + esc(it.categoryName) + ' • ' + esc(it.service) + ' • Snapshot: ' + esc(snapPrice) + '</div>' +
+              '</div>' +
+              stepperHtml +
+            '</div>' +
+            (isRange
+              ? '<div style="display:flex;align-items:center;gap:6px;margin-top:6px;">' +
+                  '<span style="font-size:11.5px;font-weight:700;">Discounted / Final ₹:</span>' +
+                  '<input type="number" class="form-input" style="padding:5px 8px;width:110px;font-size:12.5px;" value="' + (it.confirmedUnitPrice != null ? esc(it.confirmedUnitPrice) : '') + '" placeholder="Final ₹" data-confirm-price-input="' + esc(ord.orderId + '::' + idx) + '" />' +
+                  '<button type="button" class="btn btn-royal btn-sm" style="padding:5px 10px;" data-save-confirmed-price="' + esc(ord.orderId + '::' + idx) + '">Lock ₹</button>' +
+                '</div>'
+              : '') +
+          '</div>'
+        );
+      }).join('');
+
+      var addItemBarHtml = isUnlocked
+        ? '<div style="display:flex;gap:6px;margin-top:8px;">' +
+            '<select class="form-select" style="padding:7px 9px;font-size:12px;" data-admin-add-select="' + esc(ord.orderId) + '">' + allItemOptions + '</select>' +
+            '<button type="button" class="btn btn-primary btn-sm" data-admin-add-item-btn="' + esc(ord.orderId) + '">+ Add</button>' +
+          '</div>'
+        : '';
+
+      var editToggleRow =
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;">' +
+          '<span style="font-size:11.5px;color:var(--muted);font-weight:700;">' +
+            (isUnlocked ? '🔓 Edit Mode ON: +/- &amp; Add unlocked' : '🔒 Qty &amp; items locked against accidental minus') +
+          '</span>' +
+          '<button type="button" class="btn ' + (isUnlocked ? 'btn-primary' : 'btn-outline') + ' btn-sm" data-admin-toggle-edit="' + esc(ord.orderId) + '">' +
+            (isUnlocked ? '🔒 Done Edit' : '✏️ Edit Items') +
+          '</button>' +
+        '</div>';
+
+      var tot = computeCartTotals(ord.items || [], ord.deliveryType, delFee);
+      var totalDisplay = (ord.items && ord.items.length)
+        ? (tot.hasRange ? (formatINR(tot.totalMin) + ' – ' + formatINR(tot.totalMax) + ' (Range unconfirmed)') : formatINR(tot.totalMin))
+        : ('Delivery: ' + (delFee === 0 ? 'Free' : '₹' + delFee));
+
+      var adminCancelBtn =
+        '<div style="display:grid;grid-template-columns:' + (ord.status !== 'Cancelled' && ord.status !== 'Delivered' ? '1fr 1fr' : '1fr') + ';gap:6px;margin-top:8px;">' +
+          (ord.status !== 'Cancelled' && ord.status !== 'Delivered'
+            ? '<button type="button" class="btn btn-danger btn-sm" data-admin-cancel-order="' + esc(ord.orderId) + '">✕ Cancel Order</button>'
+            : '') +
+          '<button type="button" class="btn btn-subtle btn-sm" style="color:var(--red);border-color:var(--danger-border);" data-admin-delete-order="' + esc(ord.orderId) + '">🗑️ Delete Order</button>' +
+        '</div>';
+
+      return (
+        '<div class="card">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">' +
+            '<strong>' + esc(ord.orderId) + ' • ' + esc(ord.customerName) + '</strong>' +
+            renderStaffDeliveryBadge(ord.deliveryType, ord.createdAt) +
+          '</div>' +
+          '<div style="font-size:12px;color:var(--muted);margin-bottom:4px;">📞 ' + esc(ord.customerPhone) + ' • 📍 ' + esc(ord.addressText) + '</div>' +
+          '<div style="font-size:11.5px;color:var(--royal-deep);font-weight:700;margin-bottom:8px;">🚚 ' + (ord.distanceKm != null ? (Number(ord.distanceKm).toFixed(2) + ' km • ') : '') + (delFee === 0 ? 'Free Delivery' : '₹' + delFee + ' Delivery') + '</div>' +
+          itemsHtml +
+          editToggleRow +
+          addItemBarHtml +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">' +
+            '<div style="font-size:13px;">Total: <strong>' + totalDisplay + '</strong></div>' +
+            '<select class="form-select" style="width:auto;padding:7px 10px;font-size:12.5px;" data-staff-status="' + esc(ord.orderId) + '">' + opts + '</select>' +
+          '</div>' +
+          buildAdminPhotoSectionHtml(ord) +
+          adminCancelBtn +
+        '</div>'
+      );
+    }).join('') +
+  '</div>';
+}
+
+function buildAdminCatalogHtml() {
+  var catOptions = state.catalog.map(function (c) {
+    return '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>';
+  }).join('');
+
+  var serviceOptions = ['Dry Clean', 'Steam Iron', 'Laundry', 'Charak', 'Upholstery', 'Footwear', 'Other'].map(function (s) {
+    return '<option value="' + s + '">' + s + '</option>';
+  }).join('');
+
+  var addForms =
+    '<div class="card card-royal" style="margin-bottom:14px;">' +
+      '<div style="font-size:14.5px;font-weight:800;margin-bottom:8px;">Add New Category or Item</div>' +
+      '<div style="display:flex;gap:6px;margin-bottom:12px;">' +
+        '<input id="admin-new-cat-name" class="form-input" style="padding:8px 10px;font-size:13px;" placeholder="New Category Name" />' +
+        '<button type="button" id="admin-add-cat-btn" class="btn btn-primary btn-sm">+ Category</button>' +
+      '</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">' +
+        '<select id="admin-new-item-cat" class="form-select" style="padding:8px;font-size:12.5px;">' + catOptions + '</select>' +
+        '<select id="admin-new-item-srv" class="form-select" style="padding:8px;font-size:12.5px;">' + serviceOptions + '</select>' +
+      '</div>' +
+      '<div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:6px;margin-bottom:8px;">' +
+        '<input id="admin-new-item-name" class="form-input" style="padding:8px;font-size:12.5px;" placeholder="Garment / Item Name" />' +
+        '<input id="admin-new-item-min" type="number" class="form-input" style="padding:8px;font-size:12.5px;" placeholder="Max ₹ (MRP)" />' +
+        '<input id="admin-new-item-max" type="number" class="form-input" style="padding:8px;font-size:12.5px;" placeholder="Base ₹ (opt)" />' +
+      '</div>' +
+      '<button type="button" id="admin-add-item-btn" class="btn btn-royal btn-block btn-sm">+ Add Item to Catalog</button>' +
+    '</div>';
+
+  var catsHtml = state.catalog.map(function (cat, cIdx) {
+    var rows = cat.items.map(function (it, iIdx) {
+      return (
+        '<div style="padding:9px 12px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:6px;">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+            '<input type="text" class="form-input" style="padding:5px 8px;font-size:12.5px;font-weight:700;" value="' + esc(it.name) + '" data-edit-item-name="' + esc(cat.id + '::' + it.id) + '" />' +
+            '<button type="button" class="btn btn-subtle btn-sm" style="padding:4px 8px;" data-move-item="' + esc(cat.id + '::' + iIdx + '::-1') + '">↑</button>' +
+            '<button type="button" class="btn btn-subtle btn-sm" style="padding:4px 8px;" data-move-item="' + esc(cat.id + '::' + iIdx + '::1') + '">↓</button>' +
+          '</div>' +
+          '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
+            '<input type="number" class="form-input" style="width:80px;padding:5px 7px;font-size:12px;" value="' + esc(it.minPrice) + '" data-edit-item-min="' + esc(cat.id + '::' + it.id) + '" title="Maximum Price (₹) — Staff decides discount" />' +
+            '<input type="number" class="form-input" style="width:82px;padding:5px 7px;font-size:12px;" value="' + (it.maxPrice != null ? esc(it.maxPrice) : '') + '" placeholder="Max ₹" data-edit-item-max="' + esc(cat.id + '::' + it.id) + '" title="Optional Max Price ₹" />' +
+            '<input type="text" class="form-input" style="width:92px;padding:5px 7px;font-size:12px;" value="' + esc(it.unitLabel || '') + '" placeholder="Unit (/ sq. ft.)" data-edit-item-unit="' + esc(cat.id + '::' + it.id) + '" title="Optional Unit Label" />' +
+            '<input type="text" class="form-input" style="width:118px;padding:5px 7px;font-size:12px;" value="' + esc(it.service || '') + '" placeholder="Tag (e.g. Dry Clean)" data-edit-item-srv="' + esc(cat.id + '::' + it.id) + '" title="Service / Category Tag" />' +
+          '</div>' +
+          '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
+            '<input type="text" class="form-input" style="flex:1;min-width:140px;padding:5px 8px;font-size:12px;" value="' + esc(it.customNote || '') + '" placeholder="Custom note tag (optional)" data-edit-item-note="' + esc(cat.id + '::' + it.id) + '" title="Custom Note Text" />' +
+            '<label style="font-size:11px;font-weight:700;display:inline-flex;align-items:center;gap:3px;"><input type="checkbox" ' + (it.showServiceTag !== false ? 'checked' : '') + ' data-edit-item-show-srv="' + esc(cat.id + '::' + it.id) + '" />Srv Tag</label>' +
+            '<label style="font-size:11px;font-weight:700;display:inline-flex;align-items:center;gap:3px;"><input type="checkbox" ' + (it.showPriceTag !== false ? 'checked' : '') + ' data-edit-item-show-prc="' + esc(cat.id + '::' + it.id) + '" />Price</label>' +
+            '<label style="font-size:11px;font-weight:700;display:inline-flex;align-items:center;gap:3px;"><input type="checkbox" ' + (it.showNoteTag !== false ? 'checked' : '') + ' data-edit-item-show-not="' + esc(cat.id + '::' + it.id) + '" />Note</label>' +
+            '<button type="button" class="btn btn-primary btn-sm" style="padding:5px 9px;" data-save-item="' + esc(cat.id + '::' + it.id) + '">Save</button>' +
+            '<button type="button" class="btn ' + (it.visible !== false ? 'btn-subtle' : 'btn-danger') + ' btn-sm" style="padding:5px 9px;" data-toggle-item-vis="' + esc(cat.id + '::' + it.id) + '">' + (it.visible !== false ? 'Visible' : 'Hidden') + '</button>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+
+    return (
+      '<div class="category-block">' +
+        '<div class="category-header" style="gap:6px;">' +
+          '<h3 style="flex:1;">' + esc(cat.name) + '</h3>' +
+          '<button type="button" class="btn btn-subtle btn-sm" style="padding:3px 7px;" data-move-cat="' + cIdx + '::-1">↑</button>' +
+          '<button type="button" class="btn btn-subtle btn-sm" style="padding:3px 7px;" data-move-cat="' + cIdx + '::1">↓</button>' +
+          '<button type="button" class="btn btn-royal btn-sm" style="padding:3px 8px;" data-toggle-cat-vis="' + esc(cat.id) + '">' + (cat.visible !== false ? 'Shown' : 'Hidden') + '</button>' +
+        '</div>' +
+        rows +
+      '</div>'
+    );
+  }).join('');
+
+  return addForms + catsHtml;
+}
+
+function buildAdminBrandingHtml() {
+  var fbActive = !!getFirebaseBaseUrl();
+  var rLang = state.settings.riderLang || 'hi';
+  var eLang = state.settings.employeeLang || 'hi';
+  return (
+    '<div class="card card-royal" style="margin-bottom:14px;">' +
+      '<div style="font-size:15px;font-weight:800;margin-bottom:4px;">🌐 Staff Portal Languages (Admin Control)</div>' +
+      '<div style="font-size:12px;color:var(--muted);margin-bottom:12px;">Choose Hindi or English for Rider &amp; Employee portals. Changes sync automatically.</div>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;background:var(--pearl);border:1px solid var(--border);border-radius:10px;margin-bottom:8px;">' +
+        '<div><div style="font-size:13px;font-weight:800;">🛵 Rider Portal</div><div style="font-size:11px;color:var(--muted);">Default: हिन्दी</div></div>' +
+        '<div class="theme-seg">' +
+          '<button type="button" class="theme-seg-btn' + (rLang === 'hi' ? ' active' : '') + '" data-set-portal-lang="rider::hi">हिन्दी</button>' +
+          '<button type="button" class="theme-seg-btn' + (rLang === 'en' ? ' active' : '') + '" data-set-portal-lang="rider::en">English</button>' +
+        '</div>' +
+      '</div>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;background:var(--pearl);border:1px solid var(--border);border-radius:10px;">' +
+        '<div><div style="font-size:13px;font-weight:800;">🧺 Employee Portal</div><div style="font-size:11px;color:var(--muted);">Default: हिन्दी</div></div>' +
+        '<div class="theme-seg">' +
+          '<button type="button" class="theme-seg-btn' + (eLang === 'hi' ? ' active' : '') + '" data-set-portal-lang="employee::hi">हिन्दी</button>' +
+          '<button type="button" class="theme-seg-btn' + (eLang === 'en' ? ' active' : '') + '" data-set-portal-lang="employee::en">English</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>' +
+
+    '<div class="card card-royal" style="margin-bottom:14px;">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
+        '<div><div style="font-size:15px;font-weight:800;">📢 Live Customer Offer / Notice Banner (Cloud CMS)</div>' +
+        '<div style="font-size:11.5px;color:var(--muted);">Show any festival offer, discount or notice live on Customer Home without updating app files.</div></div>' +
+        '<button type="button" class="duty-switch-btn' + (state.settings.promoBannerActive ? ' on' : '') + '" id="admin-toggle-promo-btn" aria-label="Toggle Offer Banner"><span class="duty-switch-knob">' + (state.settings.promoBannerActive ? '✓' : '✕') + '</span></button>' +
+      '</div>' +
+      '<div style="display:flex;gap:6px;margin-top:8px;">' +
+        '<input id="admin-promo-text-input" class="form-input" style="padding:8px 10px;font-size:12.5px;" placeholder="e.g. Winter Offer: Flat 15% OFF on Blankets & Coats!" value="' + esc(state.settings.promoBannerText || '') + '" />' +
+        '<button type="button" id="admin-save-promo-btn" class="btn btn-royal btn-sm" style="white-space:nowrap;">Publish</button>' +
+      '</div>' +
+    '</div>' +
+
+    '<div class="card card-royal" style="margin-bottom:14px;">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">' +
+        '<div style="font-size:15px;font-weight:800;">Global Brand Logo</div>' +
+        '<span class="royal-badge">' + (fbActive ? '☁️ Cloud Synced' : '📱 Local Only') + '</span>' +
+      '</div>' +
+      '<div style="display:flex;align-items:center;gap:14px;margin-bottom:12px;">' +
+        '<img data-sakura-logo src="' + esc(window.SAKURA_ACTIVE_LOGO) + '" alt="Sakura Logo" class="sakura-logo-img" style="width:72px;height:72px;" />' +
+        '<div style="font-size:12px;color:var(--muted);">Upload a custom logo to update splash screen, header, and staff portals.</div>' +
+      '</div>' +
+      '<input type="file" id="admin-logo-upload" accept="image/*" class="form-input" style="margin-bottom:8px;" />' +
+      '<button type="button" id="admin-reset-logo-btn" class="btn btn-subtle btn-sm">Reset to Default Cherry Blossom Logo</button>' +
+    '</div>' +
+
+    '<div class="card" style="margin-bottom:14px;">' +
+      '<div style="font-size:15px;font-weight:800;margin-bottom:10px;">Business &amp; WhatsApp Settings</div>' +
+      '<form id="admin-settings-form">' +
+        '<div class="form-group"><label class="form-label">WhatsApp Order Number (e.g. 919350726785)</label><input id="set-wa-num" class="form-input" value="' + esc(state.settings.whatsappNumber) + '" required /></div>' +
+        '<div class="form-group"><label class="form-label">Display Phone Number</label><input id="set-disp-phone" class="form-input" value="' + esc(state.settings.displayPhone) + '" required /></div>' +
+        '<div class="form-group"><label class="form-label">WhatsApp Handle</label><input id="set-wa-handle" class="form-input" value="' + esc(state.settings.whatsappHandle) + '" required /></div>' +
+        '<div class="form-group"><label class="form-label">Instagram Handle</label><input id="set-ig" class="form-input" value="' + esc(state.settings.instagram) + '" required /></div>' +
+        '<div class="form-group"><label class="form-label">Gmail Address</label><input id="set-gmail" class="form-input" value="' + esc(state.settings.gmail) + '" required /></div>' +
+        '<div class="form-group"><label class="form-label">Business Address</label><input id="set-addr" class="form-input" value="' + esc(state.settings.address) + '" required /></div>' +
+        '<div class="form-group"><label class="form-label">Express Delivery Surcharge (%)</label><input id="set-express-pct" type="number" min="0" max="200" class="form-input" value="' + esc(state.settings.expressSurchargePct) + '" required /></div>' +
+        '<div class="form-group"><label class="form-label">Direct .APK Download URL (hosted APK link, not ZIP)</label><input id="set-apk-url" type="url" class="form-input" placeholder="https://.../Sakura-Dry-Cleaners.apk" value="' + esc(state.settings.apkDownloadUrl || '') + '" /></div>' +
+        '<button type="submit" class="btn btn-royal btn-block">Save Business Settings</button>' +
+      '</form>' +
+    '</div>' +
+
+    '<div class="card card-royal">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">' +
+        '<div style="font-size:15px;font-weight:800;">Sakura Shop Location Pin &amp; Delivery Slabs</div>' +
+        '<button type="button" id="admin-gps-shop-btn" class="btn btn-royal btn-sm">📍 Pin My Current Shop GPS</button>' +
+      '</div>' +
+      '<div style="font-size:12px;color:var(--muted);margin-bottom:6px;">All customer pickup distances &amp; ₹15/km charges calculate automatically from this pinned shop location:</div>' +
+      '<div id="admin-shop-map-box" class="map-picker-box" style="height:190px;margin-bottom:10px;"></div>' +
+      '<form id="admin-shop-loc-form">' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">' +
+          '<div class="form-group" style="margin:0;"><label class="form-label">Shop Latitude</label><input id="set-shop-lat" type="number" step="any" class="form-input" value="' + esc(state.settings.shopLat) + '" required /></div>' +
+          '<div class="form-group" style="margin:0;"><label class="form-label">Shop Longitude</label><input id="set-shop-lng" type="number" step="any" class="form-input" value="' + esc(state.settings.shopLng) + '" required /></div>' +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:8px;margin-bottom:10px;">' +
+          '<div class="form-group" style="margin:0;"><label class="form-label">Free Up To (km)</label><input id="set-free-km" type="number" step="0.1" min="0" class="form-input" value="' + esc(state.settings.freeDeliveryKm) + '" required /></div>' +
+          '<div class="form-group" style="margin:0;"><label class="form-label">Rate After (₹/km)</label><input id="set-per-km-rate" type="number" min="0" class="form-input" value="' + esc(state.settings.perKmRate) + '" required /></div>' +
+          '<div class="form-group" style="margin:0;"><label class="form-label">Max Range (km)</label><input id="set-max-km" type="number" step="0.5" min="1" class="form-input" value="' + esc(state.settings.maxDeliveryKm != null ? state.settings.maxDeliveryKm : 10) + '" required /></div>' +
+        '</div>' +
+        '<button type="submit" class="btn btn-primary btn-block btn-sm">Save Shop Coordinates &amp; Delivery Rates</button>' +
+      '</form>' +
+    '</div>'
+  );
+}
+
+var RECOMMENDED_FB_RULES = JSON.stringify({
+  rules: {
+    sakura: {
+      config: { ".read": true, ".write": "auth != null" },
+      logo: { ".read": true, ".write": "auth != null" },
+      orders: {
+        ".read": true,
+        "$orderId": {
+          ".write": true,
+          ".validate": "newData.hasChildren(['orderId', 'customerPhone', 'status'])"
+        }
+      },
+      customers: {
+        ".read": "auth != null",
+        "$phone": { ".write": true }
+      },
+      orderPhotos: { ".read": true, "$orderId": { ".write": true } },
+      riderLive: { ".read": true, ".write": true },
+      referrals: { ".read": true, ".write": true },
+      notifications: { ".read": true, ".write": true }
+    }
+  }
+}, null, 2);
+
+function buildAdminCloudHtml() {
+  var fbUrl = getFirebaseBaseUrl();
+  var fbToken = getFirebaseAuthToken();
+  var bookingOpen = state.settings.bookingOpen !== false;
+  var custPhones = Object.keys(state.customers || {});
+  var refCodes = Object.keys(state.referrals || {});
+  var totalInvites = 0;
+
+  var refRowsHtml = refCodes.map(function (code) {
+    var entry = state.referrals[code] || {};
+    var cnt = Number(entry.count || 0);
+    totalInvites += cnt;
+    var listStr = (entry.invitedUsers || []).map(function (u) {
+      return esc((u.name || 'User') + ' (' + u.phone + ')');
+    }).join(', ');
+    return '<div style="padding:8px 10px;background:var(--pearl);border:1px solid var(--border);border-radius:8px;margin-top:6px;font-size:12px;">' +
+      '<strong>' + esc(code) + '</strong> — Referred: <strong>' + cnt + '</strong>' +
+      (listStr ? ('<div style="color:var(--muted);margin-top:2px;">' + listStr + '</div>') : '') +
+    '</div>';
+  }).join('');
+
+  var customerRowsHtml = custPhones.map(function (ph) {
+    var c = state.customers[ph];
+    if (!c) return '';
+    var addr = getActiveAddress(c);
+    var ordCount = (state.orders || []).filter(function (o) { return o && o.customerPhone === ph; }).length;
+    var cleanPh = String(ph).replace(/\D/g, '');
+    var waPh = cleanPh.length === 10 ? ('91' + cleanPh) : cleanPh;
+    var mapHref = (addr && addr.lat != null) ? ('https://maps.google.com/?q=' + addr.lat + ',' + addr.lng) : '';
+    return (
+      '<div style="padding:10px;background:var(--pearl);border:1px solid var(--border);border-radius:10px;margin-top:7px;">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+          '<strong style="font-size:13px;">' + esc(c.name || 'Customer') + '</strong>' +
+          '<span class="royal-badge">' + ordCount + ' orders</span>' +
+        '</div>' +
+        '<div style="font-size:12px;color:var(--muted);margin-top:2px;">📞 +91 ' + esc(ph) + (addr ? (' • 📍 ' + esc(addr.text)) : '') + '</div>' +
+        '<div style="display:flex;gap:6px;margin-top:7px;">' +
+          '<a href="tel:+91' + esc(cleanPh) + '" class="btn btn-primary btn-sm" style="padding:4px 9px;font-size:11px;">📞 Call</a>' +
+          '<a href="https://wa.me/' + esc(waPh) + '" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm" style="padding:4px 9px;font-size:11px;">💬 WhatsApp</a>' +
+          (mapHref ? '<a href="' + esc(mapHref) + '" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="padding:4px 9px;font-size:11px;">🗺️ Pin</a>' : '') +
+        '</div>' +
+      '</div>'
+    );
+  }).join('');
+
+  return (
+    '<div class="card card-royal" style="margin-bottom:14px;">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
+        '<div style="font-size:15px;font-weight:800;">🛡️ Firebase Security &amp; Cloud Sync</div>' +
+        '<span class="royal-badge">' + (fbUrl ? (fbToken ? '🔒 Auth Active' : '☁️ Connected') : 'Local Only') + '</span>' +
+      '</div>' +
+      '<div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Add your Firebase Database Secret / Auth Token to protect Admin config &amp; customer records.</div>' +
+      '<form id="admin-firebase-form">' +
+        '<div class="form-group">' +
+          '<label class="form-label">Firebase Database URL</label>' +
+          '<input id="fb-db-url-input" type="url" class="form-input" placeholder="https://your-project-default-rtdb.firebaseio.com" value="' + esc(fbUrl) + '" />' +
+        '</div>' +
+        '<div class="form-group">' +
+          '<label class="form-label">Database Secret / Auth Token (Recommended for Security)</label>' +
+          '<input id="fb-auth-token-input" type="password" class="form-input" placeholder="Optional Firebase Database Secret (kept on Admin device)" value="' + esc(fbToken) + '" />' +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">' +
+          '<button type="submit" class="btn btn-royal btn-sm">☁️ Save &amp; Push All</button>' +
+          '<button type="button" id="fb-pull-now-btn" class="btn btn-outline btn-sm">🔄 Pull Cloud</button>' +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
+          '<button type="button" id="fb-test-conn-btn" class="btn btn-subtle btn-sm">🧪 Test Connection</button>' +
+          '<button type="button" id="fb-flush-queue-btn" class="btn btn-subtle btn-sm">⚡ Sync Queue (' + syncQueue.length + ')</button>' +
+        '</div>' +
+        '<div id="fb-diag-box" style="display:none;margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--pearl);border:1px solid var(--royal-border);font-size:12px;font-weight:700;"></div>' +
+      '</form>' +
+    '</div>' +
+
+    '<div class="card card-royal" style="margin-bottom:14px;">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">' +
+        '<div>' +
+          '<div style="font-size:15px;font-weight:800;">🏪 Shop Booking Control (Live Remote)</div>' +
+          '<div style="font-size:11.5px;color:var(--muted);">Instantly pause or reopen customer pickup bookings across all phones.</div>' +
+        '</div>' +
+        '<button type="button" class="duty-switch-btn' + (bookingOpen ? ' on' : '') + '" id="admin-toggle-booking-btn" aria-label="Toggle Shop Bookings">' +
+          '<span class="duty-switch-knob">' + (bookingOpen ? '✓' : '⏸') + '</span>' +
+        '</button>' +
+      '</div>' +
+      '<div style="font-size:12px;font-weight:800;margin-bottom:6px;color:' + (bookingOpen ? 'var(--green)' : 'var(--red)') + ';">' +
+        (bookingOpen ? '🟢 Shop Bookings: OPEN (Accepting Pickups)' : '🔴 Shop Bookings: PAUSED (Browse Only Mode)') +
+      '</div>' +
+      '<div style="display:flex;gap:6px;">' +
+        '<input id="admin-closed-msg-input" class="form-input" style="padding:8px 10px;font-size:12px;" placeholder="Message shown when paused..." value="' + esc(state.settings.bookingClosedMsg || '') + '" />' +
+        '<button type="button" id="admin-save-closed-msg-btn" class="btn btn-primary btn-sm" style="white-space:nowrap;">Save Msg</button>' +
+      '</div>' +
+    '</div>' +
+
+    '<div class="card" style="margin-bottom:14px;">' +
+      '<div style="font-size:15px;font-weight:800;margin-bottom:4px;">💾 Full Business Backup &amp; Restore</div>' +
+      '<div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Download all Orders, Customers, Rate List &amp; Settings as a JSON backup or restore anytime.</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">' +
+        '<button type="button" id="admin-export-backup-btn" class="btn btn-royal btn-sm">⬇️ Download Backup</button>' +
+        '<label class="btn btn-outline btn-sm" style="margin:0;cursor:pointer;">⬆️ Restore JSON<input type="file" id="admin-import-backup-input" accept="application/json,.json" style="display:none;" /></label>' +
+      '</div>' +
+    '</div>' +
+
+    '<div class="card" style="margin-bottom:14px;">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">' +
+        '<div style="font-size:14.5px;font-weight:800;">🔐 Recommended Firebase Rules</div>' +
+        '<button type="button" id="fb-copy-rules-btn" class="btn btn-outline btn-sm" style="padding:4px 9px;font-size:11px;">📋 Copy Rules</button>' +
+      '</div>' +
+      '<div style="font-size:11.5px;color:var(--muted);">Paste in Firebase Console -> Realtime Database -> Rules to lock Admin config writes.</div>' +
+      '<pre class="rules-code-box">' + esc(RECOMMENDED_FB_RULES) + '</pre>' +
+    '</div>' +
+
+    '<div class="card" style="margin-bottom:14px;">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">' +
+        '<div style="font-size:14.5px;font-weight:800;">👥 Synced Customer Directory (' + custPhones.length + ')</div>' +
+        '<button type="button" class="btn btn-subtle btn-sm" style="padding:4px 9px;font-size:11px;" data-staff-pull-cloud="1">🔄 Refresh</button>' +
+      '</div>' +
+      (customerRowsHtml || '<div style="font-size:12px;color:var(--muted);margin-top:4px;">No customers synced yet.</div>') +
+    '</div>' +
+
+    '<div class="card">' +
+      '<div style="font-size:14.5px;font-weight:800;margin-bottom:4px;">Referral Tracking (Admin Only)</div>' +
+      '<div style="font-size:12.5px;color:var(--muted);margin-bottom:6px;">Total Referral Codes Used: <strong>' + refCodes.length + '</strong> • Total Referred Users: <strong>' + totalInvites + '</strong></div>' +
+      (refRowsHtml || '<div style="font-size:12px;color:var(--muted);">No referrals logged yet.</div>') +
+    '</div>'
+  );
+}
+
+function buildAdminSecurityHtml() {
+  return (
+    '<div class="card card-royal">' +
+      '<div style="font-size:15px;font-weight:800;margin-bottom:4px;">Change 6-Digit Role PINs</div>' +
+      '<div style="font-size:12px;color:var(--muted);margin-bottom:12px;">All PINs must be exact 6 numeric digits.</div>' +
+      '<form id="admin-pins-form">' +
+        '<div class="form-group"><label class="form-label">Admin PIN (6 digits)</label><input id="pin-set-admin" type="text" inputmode="numeric" pattern="\\d{6}" maxlength="6" class="form-input" value="' + esc(state.pins.admin) + '" required /></div>' +
+        '<div class="form-group"><label class="form-label">Employee PIN (6 digits)</label><input id="pin-set-employee" type="text" inputmode="numeric" pattern="\\d{6}" maxlength="6" class="form-input" value="' + esc(state.pins.employee) + '" required /></div>' +
+        '<div class="form-group"><label class="form-label">Rider PIN (6 digits)</label><input id="pin-set-rider" type="text" inputmode="numeric" pattern="\\d{6}" maxlength="6" class="form-input" value="' + esc(state.pins.rider) + '" required /></div>' +
+        '<button type="submit" class="btn btn-royal btn-block">Update All Role PINs</button>' +
+      '</form>' +
+    '</div>'
+  );
+}
+
+
+window.window.staffAccountOpen = false;
+
+var adminPowerPanelExpanded = false;
+
+function openStaffAccountView() {
+  window.staffAccountOpen = true;
+  adminPowerPanelExpanded = false;
+  var portalBody = document.getElementById('staff-portal-body');
+  var accPane = document.getElementById('staff-account-pane');
+  if (portalBody) portalBody.style.display = 'none';
+  if (!accPane) return;
+  accPane.style.display = 'block';
+  syncAdminBottomNavUI();
+  syncRiderBottomNavUI();
+  syncEmployeeBottomNavUI();
+
+  var roleName = (state.staffRole || 'STAFF').toUpperCase();
+  var pendingPhotosTotal = 0;
+  for (var i = 0; i < state.orders.length; i++) {
+    if (Array.isArray(state.orders[i].pendingPhotos)) {
+      pendingPhotosTotal += state.orders[i].pendingPhotos.length;
+    }
+  }
+  var activeOrdersCount = state.orders.filter(function (o) {
+    return o.status !== 'Delivered' && o.status !== 'Cancelled';
+  }).length;
+
+  var adminPowerHtml = '';
+  if (state.staffRole === 'admin') {
+    adminPowerHtml =
+      '<div class="card" style="margin-bottom:12px;padding:10px 12px;">' +
+        '<button type="button" id="toggle-admin-power-btn" class="btn btn-outline btn-block btn-sm" style="justify-content:space-between;">' +
+          '<span>⚡ Admin Power Controls</span>' +
+          '<span id="admin-power-arrow">▾</span>' +
+        '</button>' +
+        '<div id="admin-power-expand-box" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">' +
+          '<div style="font-size:12.5px;font-weight:800;margin-bottom:4px;">Select Role to Clear History</div>' +
+          '<div style="font-size:11.5px;color:var(--muted);margin-bottom:8px;line-height:1.4;">' +
+            'Sirf chune hue role (Admin, Rider ya Staff) ki history aur notifications delete hongi. <strong>Customers ka profile aur order data safe rahega.</strong>' +
+          '</div>' +
+          '<div style="display:flex;gap:8px;align-items:center;">' +
+            '<select id="admin-erase-role-select" class="form-select" style="padding:8px 10px;font-size:12.5px;flex:1;">' +
+              '<option value="rider">🛵 Rider History &amp; Logs</option>' +
+              '<option value="employee">🧺 Staff / Employee History</option>' +
+              '<option value="admin">🛡️ Admin Alerts &amp; Logs</option>' +
+            '</select>' +
+            '<button type="button" id="admin-acc-delete-role-history-btn" class="btn btn-danger btn-sm" style="white-space:nowrap;">🗑️ Delete</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+  }
+
+  accPane.innerHTML =
+    '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">' +
+      '<button type="button" id="staff-back-to-queue-btn" class="btn btn-subtle btn-sm">← Back to ' + esc(roleName) + '</button>' +
+      '<span class="royal-badge">' + esc(roleName) + ' ACCOUNT</span>' +
+    '</div>' +
+
+    '<div class="card card-royal" style="margin-bottom:12px;">' +
+      '<div style="display:flex;align-items:center;gap:12px;">' +
+        '<img data-sakura-logo src="' + esc(window.SAKURA_ACTIVE_LOGO) + '" alt="Sakura" class="sakura-logo-img" style="width:52px;height:52px;flex-shrink:0;" />' +
+        '<div style="min-width:0;flex:1;">' +
+          '<div style="font-size:16.5px;font-weight:900;">Sakura — ' + esc(roleName) + ' Account</div>' +
+          '<div style="font-size:12px;color:var(--muted);margin-top:2px;">📍 ' + esc(state.settings.address) + '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;">' +
+        '<div style="padding:10px;border-radius:10px;background:var(--pearl);border:1px solid var(--border);">' +
+          '<div style="font-size:17px;font-weight:900;color:var(--royal-deep);">' + activeOrdersCount + '</div>' +
+          '<div style="font-size:11px;color:var(--muted);font-weight:700;">Active Queue</div>' +
+        '</div>' +
+        '<div style="padding:10px;border-radius:10px;background:var(--pearl);border:1px solid var(--border);">' +
+          '<div style="font-size:17px;font-weight:900;color:var(--royal-deep);">' + pendingPhotosTotal + '</div>' +
+          '<div style="font-size:11px;color:var(--muted);font-weight:700;">Pending Photo Checks</div>' +
+        '</div>' +
+      '</div>' +
+    '</div>' +
+
+    '<div class="theme-switcher-card" style="margin-bottom:12px;padding:14px 16px;border-radius:var(--radius-lg);">' +
+      '<div>' +
+        '<div style="font-size:14.5px;font-weight:800;">Theme Mode</div>' +
+        '<div style="font-size:12px;color:var(--muted);">Switch Light &amp; Dark theme</div>' +
+      '</div>' +
+      '<div class="theme-seg">' +
+        '<button type="button" class="theme-seg-btn' + (state.theme !== 'dark' ? ' active' : '') + '" data-set-theme="light">☀️ Light</button>' +
+        '<button type="button" class="theme-seg-btn' + (state.theme === 'dark' ? ' active' : '') + '" data-set-theme="dark">🌙 Dark</button>' +
+      '</div>' +
+    '</div>' +
+
+    '<div class="card" style="margin-bottom:12px;display:flex;flex-direction:column;gap:8px;">' +
+      '<div style="font-size:14px;font-weight:800;">Quick Staff Controls</div>' +
+      '<button type="button" id="staff-acc-sync-btn" class="btn btn-outline btn-block btn-sm">🔄 Sync Orders &amp; Catalog Now</button>' +
+
+    '</div>' +
+
+    adminPowerHtml +
+
+    '<div class="card">' +
+      '<button type="button" id="staff-logout-btn" class="btn btn-danger btn-block">🚪 Logout Role</button>' +
+    '</div>';
+}
+
+function closeStaffAccountView() {
+  window.staffAccountOpen = false;
+  var portalBody = document.getElementById('staff-portal-body');
+  var accPane = document.getElementById('staff-account-pane');
+  if (accPane) accPane.style.display = 'none';
+  if (portalBody) portalBody.style.display = 'block';
+}
+
+var accIconBtn = document.getElementById('staff-account-icon-btn');
+if (accIconBtn) {
+  accIconBtn.addEventListener('click', function () {
+    if (window.staffAccountOpen) closeStaffAccountView();
+    else openStaffAccountView();
+  });
+}
+
+document.getElementById('screen-staff').addEventListener('click', function (e) {
+  var adminNavBtn = e.target.closest('[data-admin-nav]');
+  if (adminNavBtn && state.staffRole === 'admin') {
+    var nextPg = adminNavBtn.getAttribute('data-admin-nav') || 'home';
+    if (nextPg === 'home') state.adminHomeDetail = null;
+    state.adminPage = nextPg;
+    closeStaffAccountView();
+    renderAdminPortal();
+    scrollAppToTop();
+    return;
+  }
+
+  var homeCardBtn = e.target.closest('[data-admin-home-card]');
+  if (homeCardBtn && state.staffRole === 'admin') {
+    state.adminPage = 'home';
+    state.adminHomeDetail = homeCardBtn.getAttribute('data-admin-home-card') || 'total';
+    renderAdminPortal();
+    scrollAppToTop();
+    return;
+  }
+
+  if (e.target.closest('[data-admin-home-back]') && state.staffRole === 'admin') {
+    state.adminHomeDetail = null;
+    renderAdminPortal();
+    scrollAppToTop();
+    return;
+  }
+
+  var jumpOrdBtn = e.target.closest('[data-admin-jump-order]');
+  if (jumpOrdBtn && state.staffRole === 'admin') {
+    var targetOid = jumpOrdBtn.getAttribute('data-admin-jump-order');
+    state.adminPage = 'controls';
+    state.adminTab = 'orders';
+    renderAdminPortal();
+    setTimeout(function () {
+      var cardEl = document.getElementById('admin-ord-card-' + targetOid);
+      if (cardEl) {
+        cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        cardEl.style.boxShadow = '0 0 0 3px #2563EB';
+        setTimeout(function () { cardEl.style.boxShadow = ''; }, 2200);
+      }
+    }, 90);
+    return;
+  }
+
+  var openCtrlTabBtn = e.target.closest('[data-admin-open-controls-tab]');
+  if (openCtrlTabBtn && state.staffRole === 'admin') {
+    state.adminPage = 'controls';
+    state.adminTab = openCtrlTabBtn.getAttribute('data-admin-open-controls-tab') || 'orders';
+    renderAdminPortal();
+    scrollAppToTop();
+    return;
+  }
+
+  if (e.target.closest('[data-admin-ack-all]')) {
+    for (var i = 0; i < state.notifications.length; i++) {
+      if (state.notifications[i].targetRole === 'admin' || state.notifications[i].targetRole === 'all') {
+        state.notifications[i].acked = true;
+        state.notifications[i].ackedAt = new Date().toISOString();
+      }
+    }
+    writeJSON(NOTIF_LOG_KEY, state.notifications);
+    renderAdminPortal();
+    showToast('All admin notifications marked OK.');
+    return;
+  }
+
+  if (e.target.closest('#staff-back-to-queue-btn')) {
+    closeStaffAccountView();
+    syncAdminBottomNavUI();
+    syncRiderBottomNavUI();
+    syncEmployeeBottomNavUI();
+    if (state.staffRole === 'employee') renderEmployeePortal();
+    else if (state.staffRole === 'rider') renderRiderPortal();
+    else if (state.staffRole === 'admin') renderAdminPortal();
+    return;
+  }
+  if (e.target.closest('#staff-acc-sync-btn')) {
+    pullAllFromCloud(true);
+    return;
+  }
+  if (e.target.closest('#toggle-admin-power-btn')) {
+    adminPowerPanelExpanded = !adminPowerPanelExpanded;
+    var box = document.getElementById('admin-power-expand-box');
+    var arr = document.getElementById('admin-power-arrow');
+    if (box) box.style.display = adminPowerPanelExpanded ? 'block' : 'none';
+    if (arr) arr.textContent = adminPowerPanelExpanded ? '▴' : '▾';
+    return;
+  }
+  if (e.target.closest('#admin-acc-delete-role-history-btn')) {
+    var sel = document.getElementById('admin-erase-role-select');
+    var targetRole = sel ? sel.value : 'rider';
+    var roleLabels = {
+      rider: 'Rider',
+      employee: 'Staff / Employee',
+      admin: 'Admin'
+    };
+    var niceLabel = roleLabels[targetRole] || targetRole;
+    openRiderStepConfirmModal({
+      title: '🗑️ Clear ' + niceLabel + ' History?',
+      desc: 'Sirf <strong>' + esc(niceLabel) + '</strong> ki history aur logs delete honge. Customers ka data safe rahega.',
+      okLabel: '✓ Yes, Clear Now',
+      onConfirm: function () {
+        var remainingNotifs = [];
+        for (var nIdx = 0; nIdx < state.notifications.length; nIdx++) {
+          var nt = state.notifications[nIdx];
+          if (!nt) continue;
+          if (nt.targetRole === targetRole) {
+            if (nt.id) fbRequest('DELETE', 'notifications/' + encodeURIComponent(nt.id), null);
+          } else {
+            remainingNotifs.push(nt);
+          }
+        }
+        state.notifications = remainingNotifs;
+        writeJSON(NOTIF_LOG_KEY, state.notifications);
+
+        if (targetRole === 'rider') {
+          state.riderLive = {
+            active: false, lat: null, lng: null, speed: null, heading: null, accuracy: null,
+            riderId: 'RDR-01', orderId: '', arrivedOrderId: '', updatedAt: ''
+          };
+          writeJSON(RIDER_LIVE_KEY, state.riderLive);
+          fbRequest('PUT', 'riderLive', state.riderLive);
+
+          for (var k = 0; k < state.orders.length; k++) {
+            var ord = state.orders[k];
+            if (!ord) continue;
+            delete ord.riderAppointed;
+            delete ord.riderAppointedAt;
+            delete ord.riderArrivedAtLocation;
+            delete ord.riderArrivedAt;
+            delete ord.riderLastLat;
+            delete ord.riderLastLng;
+            delete ord.handoverPiecesDone;
+            delete ord.handoverConfirmed;
+            delete ord.handoverAt;
+            pushOrderToCloud(ord);
+          }
+        } else if (targetRole === 'employee') {
+          for (var k = 0; k < state.orders.length; k++) {
+            var ord = state.orders[k];
+            if (!ord) continue;
+            delete ord.assignedEmployeeId;
+            delete ord.handoverPiecesDone;
+            delete ord.handoverConfirmed;
+            delete ord.handoverAt;
+            ord.pendingPhotos = (ord.pendingPhotos || []).filter(function (p) {
+              return String(p.uploadedByRole || '').toLowerCase() !== 'employee';
+            });
+            pushOrderToCloud(ord);
+          }
+        } else if (targetRole === 'admin') {
+          state.adminUnlockedOrders = {};
+          for (var k = 0; k < state.orders.length; k++) {
+            var ord = state.orders[k];
+            if (!ord) continue;
+            ord.pendingPhotos = [];
+            if (ord.status === 'Delivered' || ord.status === 'Cancelled') {
+              ord.adminArchived = true;
+            }
+            pushOrderToCloud(ord);
+          }
+        }
+        writeJSON(KEYS.ORDERS, state.orders);
+        openStaffAccountView();
+        showToast(niceLabel + ' history cleared!');
+      }
+    });
+    return;
+  }
+  if (e.target.closest('#staff-logout-btn')) {
+    closeStaffAccountView();
+    state.staffRole = '';
+    localStorage.removeItem(KEYS.STAFF_ROLE);
+    var adminNav = document.getElementById('admin-bottom-nav');
+    if (adminNav) adminNav.style.display = 'none';
+    var riderNav = document.getElementById('rider-bottom-nav');
+    if (riderNav) riderNav.style.display = 'none';
+    var empNav = document.getElementById('employee-bottom-nav');
+    if (empNav) empNav.style.display = 'none';
+    if (getCurrentCustomer()) enterCustomerApp();
+    else { renderLoginScreen(); showScreen('screen-login'); }
+  }
+});
+
+var staffBody = document.getElementById('staff-portal-body');
+
+
+var pendingRiderConfirmAction = null;
+
+function openRiderStepConfirmModal(cfg) {
+  var modal = document.getElementById('modal-rider-confirm');
+  var tEl = document.getElementById('rider-confirm-title');
+  var dEl = document.getElementById('rider-confirm-desc');
+  var listEl = document.getElementById('rider-confirm-checklist-box');
+  var okBtn = document.getElementById('rider-confirm-ok-btn');
+  if (!modal || !okBtn) return;
+
+  if (tEl) tEl.textContent = cfg.title || 'Confirm Step';
+  if (dEl) dEl.innerHTML = cfg.desc || '';
+  if (listEl) {
+    if (cfg.checklistHtml) {
+      listEl.innerHTML = cfg.checklistHtml;
+      listEl.style.display = 'block';
+    } else {
+      listEl.innerHTML = '';
+      listEl.style.display = 'none';
+    }
+  }
+  okBtn.textContent = cfg.okLabel || '✓ OK, Confirm';
+  okBtn.disabled = !!cfg.requireAllChecked;
+  pendingRiderConfirmAction = cfg.onConfirm || null;
+
+  if (cfg.requireAllChecked && listEl) {
+    listEl.onchange = function () {
+      var boxes = listEl.querySelectorAll('input[type="checkbox"][data-hv-chk]');
+      var allOk = true;
+      for (var i = 0; i < boxes.length; i++) {
+        if (!boxes[i].checked) { allOk = false; break; }
+      }
+      okBtn.disabled = !allOk;
+    };
+  } else if (listEl) {
+    listEl.onchange = null;
+  }
+
+  openModal('modal-rider-confirm');
+}
+
+var riderModalOkBtn = document.getElementById('rider-confirm-ok-btn');
+if (riderModalOkBtn) {
+  riderModalOkBtn.addEventListener('click', function () {
+    if (riderModalOkBtn.disabled) return;
+    var fn = pendingRiderConfirmAction;
+    pendingRiderConfirmAction = null;
+    closeModal('modal-rider-confirm');
+    if (typeof fn === 'function') fn();
+  });
+}
+
+setInterval(tickAllExpressClocks, 1000);
+
+staffBody.addEventListener('click', function (e) {
+  var empFilterBtn = e.target.closest('[data-emp-filter]');
+  if (empFilterBtn) {
+    state.empQueueFilter = empFilterBtn.getAttribute('data-emp-filter') || 'pending';
+    renderEmployeePortal();
+    return;
+  }
+
+  var empWorkBtn = e.target.closest('[data-emp-work-state]');
+  if (empWorkBtn) {
+    var oid = empWorkBtn.getAttribute('data-order-id');
+    var nextSt = empWorkBtn.getAttribute('data-emp-work-state');
+    var updatedOrd = null;
+    for (var i = 0; i < state.orders.length; i++) {
+      if (state.orders[i].orderId === oid) {
+        state.orders[i].status = nextSt;
+        updatedOrd = state.orders[i];
+        break;
+      }
+    }
+    writeJSON(KEYS.ORDERS, state.orders);
+    if (updatedOrd) pushOrderToCloud(updatedOrd);
+    if (nextSt === 'Ready for Delivery') {
+      showRoleNotification('admin', 'Order Cleaned (' + oid + ')', 'Vendor marked order ' + oid + ' as Ready for Delivery.', { orderId: oid });
+    }
+    renderEmployeePortal();
+    showToast(nextSt === 'Ready for Delivery' ? (oid + ' marked Done / Saaf!') : (oid + ' marked Working!'));
+    return;
+  }
+
+  if (e.target.closest('[data-rider-start-live]')) {
+    startContinuousRiderLiveLocation((state.riderLive && state.riderLive.orderId) || '', 'RDR-01');
+    showToast('Live location started! Admin can track live.');
+    renderRiderPortal();
+    return;
+  }
+
+  var appBtn = e.target.closest('[data-rider-appoint-order]');
+  if (appBtn) {
+    var oid = appBtn.getAttribute('data-rider-appoint-order');
+    var ord = state.orders.find(function (o) { return o.orderId === oid; });
+    openRiderStepConfirmModal({
+      title: '🛵 Step 1: Appoint & Start Live?',
+      desc: 'Order <strong>' + esc(oid) + '</strong> (' + esc(ord ? ord.customerName : 'Customer') + ') ke liye rider appoint karke live GPS location start karni hai? OK dabane par customer ko notification jayega.',
+      okLabel: '✓ OK, Appoint Rider',
+      onConfirm: function () {
+        var targetOrd = state.orders.find(function (o) { return o.orderId === oid; });
+        if (targetOrd) {
+          targetOrd.riderAppointed = true;
+          targetOrd.riderAppointedAt = new Date().toISOString();
+          writeJSON(KEYS.ORDERS, state.orders);
+          pushOrderToCloud(targetOrd);
+        }
+        startContinuousRiderLiveLocation(oid, 'RDR-01');
+        showRoleNotification('customer', 'Rider Appointed (' + oid + ')', 'Rider has accepted your pickup and is on the way. Tap View below to track live.', { orderId: oid });
+        showRoleNotification('admin', 'Rider Active (' + oid + ')', 'Rider appointed & live location streaming.', { orderId: oid });
+        renderRiderPortal();
+        showToast('Rider appointed & live location started!');
+      }
+    });
+    return;
+  }
+
+  var arrBtn = e.target.closest('[data-rider-arrived-ok]');
+  if (arrBtn) {
+    var oid = arrBtn.getAttribute('data-rider-arrived-ok');
+    var ord = state.orders.find(function (o) { return o.orderId === oid; });
+    openRiderStepConfirmModal({
+      title: '📍 Step 2: Reached at Location?',
+      desc: 'Kya aap customer <strong>' + esc(ord ? ord.customerName : '') + '</strong> (' + esc(oid) + ') ki location par pahunch gaye hain? OK dabane par customer ko <strong>"Reached at your location"</strong> ka notification jayega.',
+      okLabel: '✓ OK, Reached Location',
+      onConfirm: function () {
+        acquireDeviceGpsOnce(
+          function (fix) {
+            var targetOrd = state.orders.find(function (o) { return o.orderId === oid; });
+            if (targetOrd) {
+              targetOrd.riderArrivedAtLocation = true;
+              targetOrd.riderArrivedAt = new Date().toISOString();
+              targetOrd.riderLastLat = fix.lat;
+              targetOrd.riderLastLng = fix.lng;
+              writeJSON(KEYS.ORDERS, state.orders);
+              pushOrderToCloud(targetOrd);
+            }
+            publishRiderLiveCoords(fix.lat, fix.lng, { orderId: oid, arrivedOrderId: oid, accuracy: fix.accuracy });
+            showRoleNotification('customer', 'Reached at your location (' + oid + ')', 'Rider has reached at your location for order ' + oid + '.', { orderId: oid });
+            showRoleNotification('admin', 'Rider at Location (' + oid + ')', 'Rider confirmed arrival OK for order ' + oid, { orderId: oid });
+            renderRiderPortal();
+            showToast('Location reached OK! Customer notified.');
+          },
+          function () {
+            var targetOrd = state.orders.find(function (o) { return o.orderId === oid; });
+            if (targetOrd) {
+              targetOrd.riderArrivedAtLocation = true;
+              targetOrd.riderArrivedAt = new Date().toISOString();
+              writeJSON(KEYS.ORDERS, state.orders);
+              pushOrderToCloud(targetOrd);
+            }
+            showRoleNotification('customer', 'Reached at your location (' + oid + ')', 'Rider has reached at your location for order ' + oid + '.', { orderId: oid });
+            showRoleNotification('admin', 'Rider at Location (' + oid + ')', 'Rider confirmed arrival OK for order ' + oid, { orderId: oid });
+            renderRiderPortal();
+            showToast('Arrival OK recorded! Customer notified.');
+          }
+        );
+      }
+    });
+    return;
+  }
+
+  var pieceBtn = e.target.closest('[data-toggle-handover-piece]');
+  if (pieceBtn) {
+    var raw = pieceBtn.getAttribute('data-toggle-handover-piece').split('::');
+    var oid = raw[0];
+    var pKey = raw.slice(1).join('::');
+    var ord = state.orders.find(function (o) { return o.orderId === oid; });
+    if (ord) {
+      ord.handoverPiecesDone = Array.isArray(ord.handoverPiecesDone) ? ord.handoverPiecesDone : [];
+      var idx = ord.handoverPiecesDone.indexOf(pKey);
+      if (idx === -1) ord.handoverPiecesDone.push(pKey);
+      else ord.handoverPiecesDone.splice(idx, 1);
+      writeJSON(KEYS.ORDERS, state.orders);
+      pushOrderToCloud(ord);
+      renderRiderPortal();
+      showToast('Piece handover status updated.');
+    }
+    return;
+  }
+
+  var hoBtn = e.target.closest('[data-confirm-employee-handover]');
+  if (hoBtn) {
+    var oid = hoBtn.getAttribute('data-confirm-employee-handover');
+    var empInp = staffBody.querySelector('[data-rider-emp-id="' + oid + '"]');
+    var empId = (empInp && empInp.value.trim()) ? empInp.value.trim().toUpperCase() : '';
+    if (!empId) {
+      showToast('Pehle Employee ID daalein (e.g. EMP-01).');
+      if (empInp) empInp.focus();
+      return;
+    }
+    var ord = state.orders.find(function (o) { return o.orderId === oid; });
+    var items = (ord && Array.isArray(ord.items)) ? ord.items : [];
+    var doneList = (ord && Array.isArray(ord.handoverPiecesDone)) ? ord.handoverPiecesDone : [];
+
+    if (items.length > 0 && doneList.length < items.length) {
+      showToast('Pehle upar saare ' + items.length + ' kapde "Check Piece" karke tick karein!');
+      return;
+    }
+
+    var checklistHtml = '';
+    if (items.length > 0) {
+      checklistHtml =
+        '<div style="font-size:12px;font-weight:800;margin-bottom:6px;color:var(--royal-deep);">Double-Check All Garments Before Giving to ' + esc(empId) + ':</div>' +
+        items.map(function (it, idx) {
+          return (
+            '<label style="display:flex;align-items:center;gap:8px;padding:6px 4px;font-size:12.5px;font-weight:700;cursor:pointer;border-bottom:1px dashed var(--border);">' +
+              '<input type="checkbox" data-hv-chk="1" style="width:17px;height:17px;accent-color:var(--royal);" />' +
+              '<span>' + (idx + 1) + '. ' + esc(it.name) + ' × ' + it.qty + ' (' + esc(it.service) + ')</span>' +
+            '</label>'
+          );
+        }).join('') +
+        '<label style="display:flex;align-items:center;gap:8px;padding:8px 4px 2px;font-size:12.5px;font-weight:800;color:var(--black);cursor:pointer;">' +
+          '<input type="checkbox" data-hv-chk="1" style="width:17px;height:17px;accent-color:var(--royal);" />' +
+          '<span>Maine saare kapde ginti karke Employee ID <strong>' + esc(empId) + '</strong> ko de diye hain.</span>' +
+        '</label>';
+    } else {
+      checklistHtml =
+        '<label style="display:flex;align-items:center;gap:8px;padding:6px 4px;font-size:12.5px;font-weight:800;cursor:pointer;">' +
+          '<input type="checkbox" data-hv-chk="1" style="width:17px;height:17px;accent-color:var(--royal);" />' +
+          '<span>Maine Instant Pickup bag double-check karke Employee ID <strong>' + esc(empId) + '</strong> ko handover kar diya hai.</span>' +
+        '</label>';
+    }
+
+    openRiderStepConfirmModal({
+      title: '🤝 Step 4: Double-Verification Handover',
+      desc: 'Order <strong>' + esc(oid) + '</strong> ko Employee <strong>' + esc(empId) + '</strong> ko handover karne se pehle neeche sabhi checkboxes tick karke double-verify karein:',
+      checklistHtml: checklistHtml,
+      requireAllChecked: true,
+      okLabel: '✓ Double-Verified & Handover OK',
+      onConfirm: function () {
+        var targetOrd = state.orders.find(function (o) { return o.orderId === oid; });
+        if (targetOrd) {
+          targetOrd.assignedEmployeeId = empId;
+          targetOrd.handoverConfirmed = true;
+          targetOrd.handoverAt = new Date().toISOString();
+          if (targetOrd.items && targetOrd.items.length) {
+            targetOrd.handoverPiecesDone = targetOrd.items.map(function (it, i) { return it.name + '::' + i; });
+          }
+          writeJSON(KEYS.ORDERS, state.orders);
+          pushOrderToCloud(targetOrd);
+        }
+        showRoleNotification('employee', 'Handover Double-Verified (' + oid + ')', 'Order ' + oid + ' double-checked & handed over under Employee ID: ' + empId, { orderId: oid, employeeId: empId });
+        showRoleNotification('admin', 'Rider -> Employee Handover (' + oid + ')', 'Double-verified handover completed to ' + empId + ' for order ' + oid, { orderId: oid, employeeId: empId });
+        renderRiderPortal();
+        showToast('Double-verified handover done to ' + empId + '!');
+      }
+    });
+    return;
+  }
+});
+
+staffBody.addEventListener('click', function (e) {
+  var upBtn = e.target.closest('[data-upload-order-photo]');
+  if (upBtn) {
+    var oid = upBtn.getAttribute('data-upload-order-photo');
+    var roleLbl = upBtn.getAttribute('data-photo-role') || state.staffRole || 'employee';
+    var capEl = staffBody.querySelector('[data-order-photo-cap="' + oid + '"]');
+    var capVal = capEl ? capEl.value.trim() : '';
+    var draft = pendingOrderPhotoDrafts[oid];
+    if (!draft || !draft.dataUrl) {
+      showToast('Please choose/capture a garment photo first.');
+      return;
+    }
+    var ok = addPhotoToOrder(oid, draft.dataUrl, capVal || draft.caption || '', roleLbl);
+    if (ok) {
+      delete pendingOrderPhotoDrafts[oid];
+      if (String(roleLbl).toLowerCase() === 'admin') {
+        renderAdminPortal();
+        showToast('Photo added & approved for customer view!');
+      } else {
+        if (state.staffRole === 'employee') renderEmployeePortal();
+        else if (state.staffRole === 'rider') renderRiderPortal();
+        showToast('Sent to Admin for approval! Customer sees it only after Admin accepts.');
+      }
+    }
+    return;
+  }
+
+  var appBtn = e.target.closest('[data-approve-photo]');
+  if (appBtn) {
+    var parts = appBtn.getAttribute('data-approve-photo').split('::');
+    if (approvePendingPhoto(parts[0], parts[1])) {
+      renderAdminPortal();
+      showToast('Photo accepted! Now visible to customer.');
+    }
+    return;
+  }
+
+  var rejBtn = e.target.closest('[data-reject-photo]');
+  if (rejBtn) {
+    var parts = rejBtn.getAttribute('data-reject-photo').split('::');
+    if (rejectPendingPhoto(parts[0], parts[1])) {
+      renderAdminPortal();
+      showToast('Pending photo rejected.');
+    }
+    return;
+  }
+
+  var remBtn = e.target.closest('[data-remove-approved-photo]');
+  if (remBtn) {
+    var parts = remBtn.getAttribute('data-remove-approved-photo').split('::');
+    if (removeApprovedPhoto(parts[0], parts[1])) {
+      renderAdminPortal();
+      showToast('Photo removed.');
+    }
+    return;
+  }
+});
+staffBody.addEventListener('change', function (e) {
+  var photoInput = e.target.closest('[data-order-photo-file]');
+  if (photoInput) {
+    var oid = photoInput.getAttribute('data-order-photo-file');
+    var f = photoInput.files && photoInput.files[0];
+    if (!f || !oid) return;
+    var existingCapEl = staffBody.querySelector('[data-order-photo-cap="' + oid + '"]');
+    var existingCap = existingCapEl ? existingCapEl.value : '';
+    showToast('Processing photo...');
+    compressOrderPhotoFile(f, function (dataUrl) {
+      if (!dataUrl) { showToast('Could not read photo.'); return; }
+      pendingOrderPhotoDrafts[oid] = Object.assign({}, pendingOrderPhotoDrafts[oid] || {}, { dataUrl: dataUrl, caption: existingCap });
+      if (state.staffRole === 'employee') renderEmployeePortal();
+      else if (state.staffRole === 'rider') renderRiderPortal();
+      else if (state.staffRole === 'admin') renderAdminPortal();
+      showToast('Photo ready! Tap Send / Add Photo.');
+    });
+    return;
+  }
+
+  var statusSel = e.target.closest('[data-staff-status]');
+  if (statusSel) {
+    var orderId = statusSel.getAttribute('data-staff-status');
+    var updatedOrd = null;
+    for (var i = 0; i < state.orders.length; i++) {
+      if (state.orders[i].orderId === orderId) {
+        state.orders[i].status = statusSel.value;
+        updatedOrd = state.orders[i];
+        break;
+      }
+    }
+    writeJSON(KEYS.ORDERS, state.orders);
+    if (updatedOrd) pushOrderToCloud(updatedOrd);
+    showToast('Order ' + orderId + ' updated to ' + statusSel.value);
+    return;
+  }
+
+  if (e.target.id === 'admin-import-backup-input') {
+    var bFile = e.target.files && e.target.files[0];
+    if (!bFile) return;
+    var rdr = new FileReader();
+    rdr.onload = function (ev) {
+      try {
+        var parsed = JSON.parse(String(ev.target.result || '{}'));
+        if (parsed.settings && typeof parsed.settings === 'object') {
+          state.settings = Object.assign({}, DEFAULT_SETTINGS, parsed.settings);
+          writeJSON(KEYS.SETTINGS, state.settings);
+        }
+        if (Array.isArray(parsed.catalog) && parsed.catalog.length) {
+          state.catalog = normalizeCatalog(parsed.catalog);
+          writeJSON(KEYS.CATALOG, state.catalog);
+        }
+        if (Array.isArray(parsed.orders)) {
+          state.orders = parsed.orders;
+          writeJSON(KEYS.ORDERS, state.orders);
+        }
+        if (parsed.customers && typeof parsed.customers === 'object') {
+          state.customers = Object.assign({}, state.customers, parsed.customers);
+          writeJSON(KEYS.CUSTOMERS, state.customers);
+        }
+        if (parsed.referrals && typeof parsed.referrals === 'object') {
+          state.referrals = Object.assign({}, state.referrals, parsed.referrals);
+          writeJSON(KEYS.REFERRALS, state.referrals);
+        }
+        if (parsed.pins && typeof parsed.pins === 'object') {
+          state.pins = Object.assign({}, DEFAULT_PINS, parsed.pins);
+          writeJSON(KEYS.PINS, state.pins);
+        }
+        pushAllToCloud(function () {
+          renderAdminPortal();
+          showToast('Backup restored & pushed to Firebase!');
+        });
+      } catch (err) {
+        showToast('Invalid backup JSON file.');
+      }
+    };
+    rdr.readAsText(bFile);
+    return;
+  }
+
+  if (e.target.id === 'admin-logo-upload') {
+    var file = e.target.files && e.target.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function (ev) {
+      var img = new Image();
+      img.onload = function () {
+        var maxDim = 512, w = img.width, h = img.height;
+        if (w > maxDim || h > maxDim) {
+          if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+          else { w = Math.round((w * maxDim) / h); h = maxDim; }
+        }
+        var canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        var ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        var dataUrl = canvas.toDataURL('image/png');
+        syncAllLogos(dataUrl, false);
+        pushLogoToCloud(dataUrl, function (ok) {
+          showToast(ok ? 'Logo updated & pushed to cloud!' : 'Logo saved locally (connect Firebase URL to sync across phones).');
+        });
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+});
+
+staffBody.addEventListener('click', function (e) {
+  if (e.target.closest('[data-staff-pull-cloud]')) {
+    pullAllFromCloud(true);
+    return;
+  }
+
+  if (e.target.id === 'admin-gps-shop-btn') {
+    showToast('Fetching Shop GPS...');
+    acquireDeviceGpsOnce(
+      function (fix) {
+        var inst = mapInstances['admin-shop-map-box'];
+        if (inst && inst.setPin) inst.setPin(fix.lat, fix.lng, true);
+        var latInp = document.getElementById('set-shop-lat');
+        var lngInp = document.getElementById('set-shop-lng');
+        if (latInp) latInp.value = fix.lat;
+        if (lngInp) lngInp.value = fix.lng;
+        showToast('Current shop GPS pinned—click Save below.');
+      },
+      function () { showToast('Unable to fetch GPS. Tap on the shop map to pin.'); },
+      { allowNetworkFallback: true }
+    );
+    return;
+  }
+
+  var adminCancelBtn = e.target.closest('[data-admin-cancel-order]');
+  if (adminCancelBtn) {
+    var oid = adminCancelBtn.getAttribute('data-admin-cancel-order');
+    if (cancelOrderById(oid, 'Admin')) {
+      renderAdminPortal();
+      showToast('Order ' + oid + ' cancelled.');
+    }
+    return;
+  }
+
+  var adminDelBtn = e.target.closest('[data-admin-delete-order]');
+  if (adminDelBtn) {
+    var oid = adminDelBtn.getAttribute('data-admin-delete-order');
+    if (deleteOrderEverywhereById(oid)) {
+      renderAdminPortal();
+      showToast('Order ' + oid + ' deleted.');
+    }
+    return;
+  }
+
+  if (e.target.closest('[data-admin-delete-old-orders]')) {
+    var toDelete = state.orders.filter(function (o) {
+      return o && (o.status === 'Cancelled' || o.status === 'Delivered');
+    });
+    for (var dIdx = 0; dIdx < toDelete.length; dIdx++) {
+      deleteOrderEverywhereById(toDelete[dIdx].orderId);
+    }
+    renderAdminPortal();
+    showToast(toDelete.length + ' old/cancelled order(s) deleted.');
+    return;
+  }
+
+  var staffCancelBtn = e.target.closest('[data-staff-cancel-order]');
+  if (staffCancelBtn) {
+    var oid = staffCancelBtn.getAttribute('data-staff-cancel-order');
+    var actor = state.staffRole === 'rider' ? 'Rider' : (state.staffRole === 'employee' ? 'Employee' : 'Admin');
+    if (cancelOrderById(oid, actor)) {
+      if (state.staffRole === 'rider') renderRiderPortal();
+      else if (state.staffRole === 'employee') renderEmployeePortal();
+      else renderAdminPortal();
+      showToast('Order ' + oid + ' cancelled.');
+    }
+    return;
+  }
+
+  var staffDelBtn = e.target.closest('[data-staff-delete-order]');
+  if (staffDelBtn) {
+    var oid = staffDelBtn.getAttribute('data-staff-delete-order');
+    if (deleteOrderEverywhereById(oid)) {
+      if (state.staffRole === 'rider') renderRiderPortal();
+      else if (state.staffRole === 'employee') renderEmployeePortal();
+      else renderAdminPortal();
+      showToast('Order ' + oid + ' deleted.');
+    }
+    return;
+  }
+
+  var riderBtn = e.target.closest('[data-rider-status]');
+  if (riderBtn) {
+    var oid = riderBtn.getAttribute('data-order-id');
+    var st = riderBtn.getAttribute('data-rider-status');
+    var ord = state.orders.find(function (o) { return o.orderId === oid; });
+    var stepTitle = st === 'Picked Up' ? '📦 Step 3: Confirm Mark Picked Up?' : '✅ Step 5: Confirm Mark Delivered?';
+    var stepDesc = st === 'Picked Up'
+      ? ('Kya aapne customer <strong>' + esc(ord ? ord.customerName : '') + '</strong> (' + esc(oid) + ') se saare kapde pickup kar liye hain? OK dabane par order <strong>Picked Up</strong> mark ho jayega.')
+      : ('Kya aapne order <strong>' + esc(oid) + '</strong> (' + esc(ord ? ord.customerName : '') + ') ke saare kapde deliver kar diye hain? OK dabane par order <strong>Delivered</strong> mark ho jayega.');
+    var okBtnText = st === 'Picked Up' ? '✓ OK, Mark Picked Up' : '✓ OK, Mark Delivered';
+
+    openRiderStepConfirmModal({
+      title: stepTitle,
+      desc: stepDesc,
+      okLabel: okBtnText,
+      onConfirm: function () {
+        var updatedOrd = null;
+        for (var i = 0; i < state.orders.length; i++) {
+          if (state.orders[i].orderId === oid) {
+            state.orders[i].status = st;
+            if (st === 'Picked Up') state.orders[i].pickedUpAt = new Date().toISOString();
+            if (st === 'Delivered') state.orders[i].deliveredAt = new Date().toISOString();
+            updatedOrd = state.orders[i];
+            break;
+          }
+        }
+        writeJSON(KEYS.ORDERS, state.orders);
+        if (updatedOrd) pushOrderToCloud(updatedOrd);
+        showRoleNotification('customer', 'Order ' + st + ' (' + oid + ')', 'Your order ' + oid + ' is now marked as ' + st + '.', { orderId: oid });
+        showRoleNotification('admin', 'Order ' + st + ' (' + oid + ')', 'Rider marked order ' + oid + ' as ' + st + '.', { orderId: oid });
+        renderRiderPortal();
+        showToast(oid + ' marked ' + st + '!');
+      }
+    });
+    return;
+  }
+
+  var adminTabBtn = e.target.closest('[data-admin-tab]');
+  if (adminTabBtn) {
+    state.adminTab = adminTabBtn.getAttribute('data-admin-tab');
+    renderAdminPortal();
+    scrollAppToTop();
+    return;
+  }
+
+
+  var editOrdBtn = e.target.closest('[data-admin-toggle-edit]');
+  if (editOrdBtn) {
+    var oid = editOrdBtn.getAttribute('data-admin-toggle-edit');
+    state.adminUnlockedOrders = state.adminUnlockedOrders || {};
+    state.adminUnlockedOrders[oid] = !state.adminUnlockedOrders[oid];
+    renderAdminPortal();
+    showToast(state.adminUnlockedOrders[oid] ? ('Edit mode unlocked for ' + oid) : ('Edit mode locked for ' + oid));
+    return;
+  }
+
+  var qtyBtn = e.target.closest('[data-admin-ord-qty]');
+  if (qtyBtn) {
+    var oid = qtyBtn.getAttribute('data-order-id');
+    if (!state.adminUnlockedOrders || !state.adminUnlockedOrders[oid]) {
+      showToast('Pehle "Edit Items" par tap karein.');
+      return;
+    }
+    var delta = Number(qtyBtn.getAttribute('data-admin-ord-qty'));
+    var idx = Number(qtyBtn.getAttribute('data-item-idx'));
+    var ord = state.orders.find(function (o) { return o.orderId === oid; });
+    if (ord && ord.items && ord.items[idx]) {
+      ord.items[idx].qty += delta;
+      if (ord.items[idx].qty <= 0) ord.items.splice(idx, 1);
+      writeJSON(KEYS.ORDERS, state.orders);
+      pushOrderToCloud(ord);
+      renderAdminPortal();
+    }
+    return;
+  }
+
+  var lockBtn = e.target.closest('[data-save-confirmed-price]');
+  if (lockBtn) {
+    var key = lockBtn.getAttribute('data-save-confirmed-price');
+    var parts = key.split('::');
+    var oid = parts[0], idx = Number(parts[1]);
+    var inp = staffBody.querySelector('[data-confirm-price-input="' + key + '"]');
+    var val = inp ? Number(inp.value) : 0;
+    var ord = state.orders.find(function (o) { return o.orderId === oid; });
+    if (ord && ord.items && ord.items[idx] && val > 0) {
+      ord.items[idx].confirmedUnitPrice = val;
+      writeJSON(KEYS.ORDERS, state.orders);
+      pushOrderToCloud(ord);
+      renderAdminPortal();
+      showToast('Final price ₹' + val + ' confirmed!');
+    } else {
+      showToast('Enter a valid amount in ₹.');
+    }
+    return;
+  }
+
+  var addOrdItemBtn = e.target.closest('[data-admin-add-item-btn]');
+  if (addOrdItemBtn) {
+    var oid = addOrdItemBtn.getAttribute('data-admin-add-item-btn');
+    if (!state.adminUnlockedOrders || !state.adminUnlockedOrders[oid]) {
+      showToast('Pehle "Edit Items" par tap karein.');
+      return;
+    }
+    var sel = staffBody.querySelector('[data-admin-add-select="' + oid + '"]');
+    var itemId = sel ? sel.value : '';
+    var found = findCatalogItem(itemId);
+    var ord = state.orders.find(function (o) { return o.orderId === oid; });
+    if (ord && found) {
+      ord.items = ord.items || [];
+      var existingIdx = ord.items.findIndex(function (x) { return x.itemId === itemId; });
+      if (existingIdx >= 0) ord.items[existingIdx].qty += 1;
+      else {
+        var isRange = found.item.maxPrice != null && Number(found.item.maxPrice) > Number(found.item.minPrice);
+        ord.items.push({
+          itemId: found.item.id,
+          name: found.item.name,
+          categoryName: found.category.name,
+          service: found.item.service,
+          unitLabel: found.item.unitLabel || '',
+          qty: 1,
+          minPrice: Number(found.item.minPrice),
+          maxPrice: isRange ? Number(found.item.maxPrice) : null,
+          confirmedUnitPrice: null
+        });
+      }
+      writeJSON(KEYS.ORDERS, state.orders);
+      pushOrderToCloud(ord);
+      renderAdminPortal();
+      showToast('Item added to order.');
+    }
+    return;
+  }
+
+  if (e.target.id === 'admin-add-cat-btn') {
+    var catName = document.getElementById('admin-new-cat-name').value.trim();
+    if (!catName) return;
+    state.catalog.push({ id: 'cat_' + Date.now(), name: catName, visible: true, items: [] });
+    writeJSON(KEYS.CATALOG, state.catalog);
+    pushConfigToCloud();
+    renderAdminPortal();
+    showToast('Category added & synced.');
+    return;
+  }
+
+  if (e.target.id === 'admin-add-item-btn') {
+    var catSel = document.getElementById('admin-new-item-cat');
+    var srvSel = document.getElementById('admin-new-item-srv');
+    var nameInp = document.getElementById('admin-new-item-name');
+    var minInp = document.getElementById('admin-new-item-min');
+    var maxInp = document.getElementById('admin-new-item-max');
+    var cId = catSel ? catSel.value : '';
+    var srv = srvSel ? srvSel.value : 'Dry Clean';
+    var iName = nameInp ? nameInp.value.trim() : '';
+    var rawPrice = minInp ? Number(minInp.value) : 0;
+    var maxRaw = maxInp ? maxInp.value.trim() : '';
+    var maxP = maxRaw ? Number(maxRaw) : null;
+
+    if (!cId) { showToast('Please select a category first.'); return; }
+    if (!iName || !(rawPrice > 0)) { showToast('Enter item name and valid price (₹).'); return; }
+    var cat = state.catalog.find(function (c) { return c.id === cId; });
+    if (cat) {
+      // Store price as maximum / rate reference with discount note support
+      cat.items.push({
+        id: 'itm_' + Date.now(),
+        name: iName,
+        minPrice: rawPrice,
+        maxPrice: (maxP && maxP > rawPrice) ? maxP : null,
+        priceIsMax: true,
+        service: srv,
+        visible: true
+      });
+      if (nameInp) nameInp.value = '';
+      if (minInp) minInp.value = '';
+      if (maxInp) maxInp.value = '';
+      writeJSON(KEYS.CATALOG, state.catalog);
+      pushConfigToCloud();
+      renderAdminPortal();
+      showToast('Item added & synced! Staff will confirm final discounted price.');
+    }
+    return;
+  }
+
+  var saveItmBtn = e.target.closest('[data-save-item]');
+  if (saveItmBtn) {
+    var key = saveItmBtn.getAttribute('data-save-item');
+    var parts = key.split('::');
+    var cat = state.catalog.find(function (c) { return c.id === parts[0]; });
+    var item = cat && cat.items.find(function (it) { return it.id === parts[1]; });
+    if (item) {
+      var nInp = staffBody.querySelector('[data-edit-item-name="' + key + '"]');
+      var minInp = staffBody.querySelector('[data-edit-item-min="' + key + '"]');
+      var maxInp = staffBody.querySelector('[data-edit-item-max="' + key + '"]');
+      var unitInp = staffBody.querySelector('[data-edit-item-unit="' + key + '"]');
+      var srvInp = staffBody.querySelector('[data-edit-item-srv="' + key + '"]');
+      var noteInp = staffBody.querySelector('[data-edit-item-note="' + key + '"]');
+      var showSrvCb = staffBody.querySelector('[data-edit-item-show-srv="' + key + '"]');
+      var showPrcCb = staffBody.querySelector('[data-edit-item-show-prc="' + key + '"]');
+      var showNotCb = staffBody.querySelector('[data-edit-item-show-not="' + key + '"]');
+
+      if (nInp && nInp.value.trim()) item.name = nInp.value.trim();
+      if (minInp && Number(minInp.value) > 0) item.minPrice = Number(minInp.value);
+      var mx = maxInp && maxInp.value.trim() ? Number(maxInp.value) : null;
+      item.maxPrice = (mx && mx > item.minPrice) ? mx : null;
+      item.unitLabel = unitInp ? unitInp.value.trim() : '';
+      if (srvInp) item.service = srvInp.value.trim() || 'Other';
+      item.customNote = noteInp ? noteInp.value.trim() : '';
+      item.showServiceTag = showSrvCb ? !!showSrvCb.checked : true;
+      item.showPriceTag = showPrcCb ? !!showPrcCb.checked : true;
+      item.showNoteTag = showNotCb ? !!showNotCb.checked : true;
+
+      writeJSON(KEYS.CATALOG, state.catalog);
+      pushConfigToCloud(function (ok) {
+        showToast(ok ? 'Saved & synced to cloud!' : 'Saved locally—connect Firebase URL to sync across phones.');
+      });
+    }
+    return;
+  }
+
+  var togItmBtn = e.target.closest('[data-toggle-item-vis]');
+  if (togItmBtn) {
+    var parts = togItmBtn.getAttribute('data-toggle-item-vis').split('::');
+    var cat = state.catalog.find(function (c) { return c.id === parts[0]; });
+    var item = cat && cat.items.find(function (it) { return it.id === parts[1]; });
+    if (item) {
+      item.visible = item.visible === false ? true : false;
+      writeJSON(KEYS.CATALOG, state.catalog);
+      pushConfigToCloud();
+      renderAdminPortal();
+    }
+    return;
+  }
+
+  var togCatBtn = e.target.closest('[data-toggle-cat-vis]');
+  if (togCatBtn) {
+    var cid = togCatBtn.getAttribute('data-toggle-cat-vis');
+    var cat = state.catalog.find(function (c) { return c.id === cid; });
+    if (cat) {
+      cat.visible = cat.visible === false ? true : false;
+      writeJSON(KEYS.CATALOG, state.catalog);
+      pushConfigToCloud();
+      renderAdminPortal();
+    }
+    return;
+  }
+
+  var moveCatBtn = e.target.closest('[data-move-cat]');
+  if (moveCatBtn) {
+    var p = moveCatBtn.getAttribute('data-move-cat').split('::');
+    var idx = Number(p[0]), dir = Number(p[1]), targetIdx = idx + dir;
+    if (targetIdx >= 0 && targetIdx < state.catalog.length) {
+      var temp = state.catalog[idx];
+      state.catalog[idx] = state.catalog[targetIdx];
+      state.catalog[targetIdx] = temp;
+      writeJSON(KEYS.CATALOG, state.catalog);
+      pushConfigToCloud();
+      renderAdminPortal();
+    }
+    return;
+  }
+
+  var moveItmBtn = e.target.closest('[data-move-item]');
+  if (moveItmBtn) {
+    var p = moveItmBtn.getAttribute('data-move-item').split('::');
+    var cat = state.catalog.find(function (c) { return c.id === p[0]; });
+    var idx = Number(p[1]), dir = Number(p[2]);
+    if (cat) {
+      var tIdx = idx + dir;
+      if (tIdx >= 0 && tIdx < cat.items.length) {
+        var tmp = cat.items[idx];
+        cat.items[idx] = cat.items[tIdx];
+        cat.items[tIdx] = tmp;
+        writeJSON(KEYS.CATALOG, state.catalog);
+        pushConfigToCloud();
+        renderAdminPortal();
+      }
+    }
+    return;
+  }
+
+  if (e.target.id === 'admin-reset-logo-btn') {
+    state.seasonalPreset = 'none';
+    try { localStorage.setItem(KEYS.SEASONAL_PRESET, 'none'); } catch (err) {}
+    syncAllLogos('', false);
+    pushLogoToCloud('');
+    pushConfigToCloud();
+    renderAdminPortal();
+    showToast('Logo reset to default Cherry Blossom logo.');
+    return;
+  }
+
+  if (e.target.id === 'fb-pull-now-btn') {
+    pullAllFromCloud(true);
+    return;
+  }
+
+  if (e.target.id === 'fb-test-conn-btn') {
+    var diag = document.getElementById('fb-diag-box');
+    if (diag) { diag.style.display = 'block'; diag.textContent = 'Testing Firebase connection...'; }
+    var t0 = Date.now();
+    sendDirectFirebase('GET', 'config', null, function (data, ok, errMsg) {
+      var ms = Date.now() - t0;
+      if (diag) {
+        diag.style.display = 'block';
+        diag.style.color = ok ? 'var(--green)' : 'var(--red)';
+        diag.textContent = ok
+          ? ('✅ Connected in ' + ms + 'ms • Orders: ' + state.orders.length + ' • Customers: ' + Object.keys(state.customers || {}).length + ' • Queue: ' + syncQueue.length)
+          : ('❌ Failed (' + ms + 'ms): ' + (errMsg || 'Check URL / Auth Token / Rules'));
+      }
+    });
+    return;
+  }
+
+  if (e.target.id === 'fb-flush-queue-btn') {
+    if (!syncQueue.length) {
+      showToast('Sync queue is already empty!');
+      return;
+    }
+    flushSyncQueue(function (ok) {
+      renderAdminPortal();
+      showToast(ok ? 'All queued changes synced!' : 'Some items still pending—check connection.');
+    });
+    return;
+  }
+
+  if (e.target.id === 'fb-copy-rules-btn') {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(RECOMMENDED_FB_RULES).then(function () {
+        showToast('Recommended Firebase Rules copied!');
+      }).catch(function () {
+        showToast('Select & copy rules from the box below.');
+      });
+    } else {
+      showToast('Select & copy rules from the box below.');
+    }
+    return;
+  }
+
+  if (e.target.closest('#admin-toggle-booking-btn')) {
+    state.settings.bookingOpen = (state.settings.bookingOpen === false) ? true : false;
+    writeJSON(KEYS.SETTINGS, state.settings);
+    pushConfigToCloud();
+    renderAdminPortal();
+    showToast(state.settings.bookingOpen ? 'Shop bookings OPENED!' : 'Shop bookings PAUSED!');
+    return;
+  }
+
+  if (e.target.closest('#admin-toggle-promo-btn')) {
+    state.settings.promoBannerActive = !state.settings.promoBannerActive;
+    writeJSON(KEYS.SETTINGS, state.settings);
+    var pBtn = document.getElementById('admin-toggle-promo-btn');
+    if (pBtn) {
+      pBtn.classList.toggle('on', !!state.settings.promoBannerActive);
+      var kn = pBtn.querySelector('.duty-switch-knob');
+      if (kn) kn.textContent = state.settings.promoBannerActive ? '✓' : '✕';
+    }
+    pushConfigToCloud();
+    showToast(state.settings.promoBannerActive ? 'Customer Offer Banner ON & Synced!' : 'Offer Banner Hidden!');
+    return;
+  }
+
+  if (e.target.id === 'admin-save-promo-btn') {
+    var pInp = document.getElementById('admin-promo-text-input');
+    if (pInp) state.settings.promoBannerText = pInp.value.trim();
+    if (state.settings.promoBannerText) state.settings.promoBannerActive = true;
+    writeJSON(KEYS.SETTINGS, state.settings);
+    pushConfigToCloud();
+    var pBtn2 = document.getElementById('admin-toggle-promo-btn');
+    if (pBtn2) {
+      pBtn2.classList.toggle('on', !!state.settings.promoBannerActive);
+      var kn2 = pBtn2.querySelector('.duty-switch-knob');
+      if (kn2) kn2.textContent = state.settings.promoBannerActive ? '✓' : '✕';
+    }
+    showToast('Offer Banner published live to all phones!');
+    return;
+  }
+
+  if (e.target.id === 'admin-save-closed-msg-btn') {
+    var mInp = document.getElementById('admin-closed-msg-input');
+    if (mInp) state.settings.bookingClosedMsg = mInp.value.trim();
+    writeJSON(KEYS.SETTINGS, state.settings);
+    pushConfigToCloud();
+    showToast('Paused message saved & synced!');
+    return;
+  }
+
+  if (e.target.id === 'admin-export-backup-btn') {
+    try {
+      var backup = {
+        app: 'Sakura Dry Cleaners',
+        exportedAt: new Date().toISOString(),
+        settings: state.settings,
+        catalog: state.catalog,
+        orders: state.orders,
+        customers: state.customers,
+        referrals: state.referrals,
+        pins: state.pins
+      };
+      var blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'Sakura-Backup-' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { try { URL.revokeObjectURL(url); } catch (er) {} }, 2000);
+      showToast('Backup JSON downloaded!');
+    } catch (err) {
+      showToast('Backup export failed.');
+    }
+    return;
+  }
+});
+
+staffBody.addEventListener('submit', function (e) {
+  if (e.target.id === 'admin-shop-loc-form') {
+    e.preventDefault();
+    var sLat = Number(document.getElementById('set-shop-lat').value);
+    var sLng = Number(document.getElementById('set-shop-lng').value);
+    var fKm = Number(document.getElementById('set-free-km').value);
+    var pRate = Number(document.getElementById('set-per-km-rate').value);
+    var mKm = Number(document.getElementById('set-max-km').value);
+    if (isNaN(sLat) || isNaN(sLng)) { showToast('Enter valid shop coordinates.'); return; }
+    state.settings.shopLat = sLat;
+    state.settings.shopLng = sLng;
+    state.settings.freeDeliveryKm = isNaN(fKm) ? 1.0 : fKm;
+    state.settings.perKmRate = isNaN(pRate) ? 15 : pRate;
+    state.settings.maxDeliveryKm = (isNaN(mKm) || mKm <= 0) ? 10 : mKm;
+    writeJSON(KEYS.SETTINGS, state.settings);
+    pushConfigToCloud();
+    showToast('Shop coordinates & delivery slabs saved!');
+    return;
+  }
+
+  if (e.target.id === 'admin-firebase-form') {
+    e.preventDefault();
+    var rawUrl = document.getElementById('fb-db-url-input').value.trim();
+    var authInp = document.getElementById('fb-auth-token-input');
+    if (authInp) setFirebaseAuthToken(authInp.value.trim());
+    var savedUrl = setFirebaseBaseUrl(rawUrl);
+    if (!savedUrl) {
+      showToast('Firebase URL cleared (local mode).');
+      renderAdminPortal();
+      return;
+    }
+    pushAllToCloud(function (ok) {
+      renderAdminPortal();
+      showToast(ok ? 'Firebase connected & synced!' : 'Saved URL—verify Firebase Realtime Database rules.');
+    });
+    return;
+  }
+
+  if (e.target.id === 'admin-settings-form') {
+    e.preventDefault();
+    state.settings.whatsappNumber = document.getElementById('set-wa-num').value.trim();
+    state.settings.displayPhone = document.getElementById('set-disp-phone').value.trim();
+    state.settings.whatsappHandle = document.getElementById('set-wa-handle').value.trim();
+    state.settings.instagram = document.getElementById('set-ig').value.trim();
+    state.settings.gmail = document.getElementById('set-gmail').value.trim();
+    state.settings.address = document.getElementById('set-addr').value.trim();
+    state.settings.expressSurchargePct = Number(document.getElementById('set-express-pct').value || 0);
+    var apkUrlEl = document.getElementById('set-apk-url');
+    if (apkUrlEl) state.settings.apkDownloadUrl = apkUrlEl.value.trim();
+    writeJSON(KEYS.SETTINGS, state.settings);
+    pushConfigToCloud();
+    showToast('Business settings saved.');
+    return;
+  }
+
+  if (e.target.id === 'admin-pins-form') {
+    e.preventDefault();
+    var aPin = document.getElementById('pin-set-admin').value.trim();
+    var ePin = document.getElementById('pin-set-employee').value.trim();
+    var rPin = document.getElementById('pin-set-rider').value.trim();
+    if (!/^\d{6}$/.test(aPin) || !/^\d{6}$/.test(ePin) || !/^\d{6}$/.test(rPin)) {
+      showToast('All 3 PINs must be exact 6-digit numbers.');
+      return;
+    }
+    state.pins = { admin: aPin, employee: ePin, rider: rPin };
+    writeJSON(KEYS.PINS, state.pins);
+    pushConfigToCloud();
+    showToast('All 3 role PINs updated.');
+  }
+});
+
+// Top-Level Staff Portal Language Switch, Rider Bottom Nav, Duty Switch & Guided Rider Flow
+document.addEventListener('click', function (e) {
+  var rNavBtn = e.target.closest('[data-rider-nav]');
+  if (rNavBtn && state.staffRole === 'rider') {
+    state.riderPage = rNavBtn.getAttribute('data-rider-nav') || 'queue';
+    closeStaffAccountView();
+    renderRiderPortal();
+    scrollAppToTop();
+    return;
+  }
+
+  var eNavBtn = e.target.closest('[data-emp-nav]');
+  if (eNavBtn && state.staffRole === 'employee') {
+    state.empQueueFilter = eNavBtn.getAttribute('data-emp-nav') || 'pending';
+    closeStaffAccountView();
+    renderEmployeePortal();
+    scrollAppToTop();
+    return;
+  }
+
+  var langBtn = e.target.closest('[data-set-portal-lang]');
+  if (langBtn) {
+    var parts = langBtn.getAttribute('data-set-portal-lang').split('::');
+    var targetP = parts[0];
+    var chosenL = parts[1] === 'en' ? 'en' : 'hi';
+    if (targetP === 'rider') state.settings.riderLang = chosenL;
+    if (targetP === 'employee') state.settings.employeeLang = chosenL;
+    writeJSON(KEYS.SETTINGS, state.settings);
+    // Instant zero-reload highlight update (does NOT destroy/reload map or freeze touch!)
+    var segWrap = langBtn.parentElement;
+    if (segWrap) {
+      var sibs = segWrap.querySelectorAll('[data-set-portal-lang]');
+      for (var sIdx = 0; sIdx < sibs.length; sIdx++) {
+        sibs[sIdx].classList.toggle('active', sibs[sIdx] === langBtn);
+      }
+    }
+    pushConfigToCloud();
+    showToast((targetP === 'rider' ? 'Rider' : 'Employee') + ' language set to ' + (chosenL === 'en' ? 'English' : 'हिन्दी') + '!');
+    return;
+  }
+
+  var dutyBtn = e.target.closest('[data-rider-toggle-duty]');
+  if (dutyBtn) {
+    toggleRiderDutySwitch();
+    return;
+  }
+
+  var flowBtn = e.target.closest('[data-open-rider-flow]');
+  if (flowBtn) {
+    openRiderFlowModal(flowBtn.getAttribute('data-open-rider-flow'));
+    return;
+  }
+
+  var dmgModeBtn = e.target.closest('[data-rider-dmg-mode]');
+  if (dmgModeBtn) {
+    var oid = dmgModeBtn.getAttribute('data-order-id');
+    riderFlowDamageMode[oid] = dmgModeBtn.getAttribute('data-rider-dmg-mode') || 'none';
+    renderRiderFlowModalContent();
+    return;
+  }
+
+  var noDmgBtn = e.target.closest('[data-rider-confirm-nodmg]');
+  if (noDmgBtn) {
+    var oid = noDmgBtn.getAttribute('data-rider-confirm-nodmg');
+    var ord = state.orders.find(function (o) { return o.orderId === oid; });
+    if (ord) {
+      ord.riderDamageChecked = true;
+      ord.riderDamageNote = 'No Damage';
+      writeJSON(KEYS.ORDERS, state.orders);
+      pushOrderToCloud(ord);
+    }
+    renderRiderFlowModalContent();
+    return;
+  }
+
+  var upFlowPhoto = e.target.closest('[data-rider-flow-upload-photo]');
+  if (upFlowPhoto) {
+    var oid = upFlowPhoto.getAttribute('data-rider-flow-upload-photo');
+    var draft = pendingOrderPhotoDrafts[oid];
+    if (!draft || !draft.dataUrl) {
+      showToast(state.settings.riderLang === 'en' ? 'Please capture or select a photo first.' : 'पहले नुकसान की फोटो चुनें / क्लिक करें।');
+      return;
+    }
+    var capEl = document.querySelector('[data-rider-flow-photo-cap="' + oid + '"]');
+    var capVal = capEl ? capEl.value.trim() : '';
+    addPhotoToOrder(oid, draft.dataUrl, capVal || 'Damage Photo', 'rider');
+    delete pendingOrderPhotoDrafts[oid];
+    var ord = state.orders.find(function (o) { return o.orderId === oid; });
+    if (ord) {
+      ord.riderDamageChecked = true;
+      writeJSON(KEYS.ORDERS, state.orders);
+      pushOrderToCloud(ord);
+    }
+    showToast(state.settings.riderLang === 'en' ? 'Photo sent to Admin!' : 'फोटो एडमिन को भेज दी गई!');
+    renderRiderFlowModalContent();
+    return;
+  }
+});
+
+document.addEventListener('change', function (e) {
+  var fInp = e.target.closest('[data-rider-flow-photo-file]');
+  if (!fInp) return;
+  var oid = fInp.getAttribute('data-rider-flow-photo-file');
+  var file = fInp.files && fInp.files[0];
+  if (!file || !oid) return;
+  var rCapEl = document.querySelector('[data-rider-flow-photo-cap="' + oid + '"]');
+  var rCap = rCapEl ? rCapEl.value : '';
+  showToast('फोटो तैयार हो रही है...');
+  compressOrderPhotoFile(file, function (dataUrl) {
+    if (!dataUrl) { showToast('Photo error—please try again.'); return; }
+    pendingOrderPhotoDrafts[oid] = Object.assign({}, pendingOrderPhotoDrafts[oid] || {}, { dataUrl: dataUrl, caption: rCap });
+    renderRiderFlowModalContent();
+  });
+});
+
+var riderFlowBodyEl = document.getElementById('rider-flow-body');
+if (riderFlowBodyEl) {
+  riderFlowBodyEl.addEventListener('click', function (e) {
+    var appBtn = e.target.closest('[data-rider-appoint-order]');
+    if (appBtn) {
+      var oid = appBtn.getAttribute('data-rider-appoint-order');
+      var ord = state.orders.find(function (o) { return o.orderId === oid; });
+      if (ord) {
+        ord.riderAppointed = true;
+        ord.riderAppointedAt = new Date().toISOString();
+        writeJSON(KEYS.ORDERS, state.orders);
+        pushOrderToCloud(ord);
+      }
+      startContinuousRiderLiveLocation(oid, 'RDR-01');
+      showRoleNotification('customer', 'Rider on the way (' + oid + ')', 'Sakura rider is heading to your location for pickup.', { orderId: oid });
+      showRoleNotification('admin', 'Rider Dispatched (' + oid + ')', 'Rider started pickup for ' + oid + '.', { orderId: oid });
+      renderRiderFlowModalContent();
+      renderRiderPortal();
+      return;
+    }
+
+    var arrBtn = e.target.closest('[data-rider-arrived-ok]');
+    if (arrBtn) {
+      var oid = arrBtn.getAttribute('data-rider-arrived-ok');
+      var ord = state.orders.find(function (o) { return o.orderId === oid; });
+      if (ord) {
+        ord.riderArrivedAtLocation = true;
+        ord.riderArrivedAt = new Date().toISOString();
+        writeJSON(KEYS.ORDERS, state.orders);
+        pushOrderToCloud(ord);
+      }
+      showRoleNotification('customer', 'Rider Arrived (' + oid + ')', 'Sakura rider has reached your doorstep.', { orderId: oid });
+      showRoleNotification('admin', 'Rider Reached (' + oid + ')', 'Rider reached doorstep for ' + oid + '.', { orderId: oid });
+      renderRiderFlowModalContent();
+      renderRiderPortal();
+      return;
+    }
+
+    var stBtn = e.target.closest('[data-rider-status]');
+    if (stBtn) {
+      var oid = stBtn.getAttribute('data-order-id');
+      var st = stBtn.getAttribute('data-rider-status');
+      var ord = state.orders.find(function (o) { return o.orderId === oid; });
+      if (ord) {
+        ord.status = st;
+        if (st === 'Picked Up') ord.pickedUpAt = new Date().toISOString();
+        if (st === 'Delivered') ord.deliveredAt = new Date().toISOString();
+        writeJSON(KEYS.ORDERS, state.orders);
+        pushOrderToCloud(ord);
+      }
+      showRoleNotification('customer', 'Order ' + st + ' (' + oid + ')', 'Your order ' + oid + ' is now ' + st + '.', { orderId: oid });
+      showRoleNotification('admin', 'Order ' + st + ' (' + oid + ')', 'Rider marked ' + oid + ' as ' + st + '.', { orderId: oid });
+      renderRiderFlowModalContent();
+      renderRiderPortal();
+      showToast(oid + ' • ' + st);
+      return;
+    }
+
+    var pBtn = e.target.closest('[data-toggle-handover-piece]');
+    if (pBtn) {
+      var raw = pBtn.getAttribute('data-toggle-handover-piece').split('::');
+      var oid = raw[0];
+      var pKey = raw.slice(1).join('::');
+      var ord = state.orders.find(function (o) { return o.orderId === oid; });
+      if (ord) {
+        ord.handoverPiecesDone = Array.isArray(ord.handoverPiecesDone) ? ord.handoverPiecesDone : [];
+        var idx = ord.handoverPiecesDone.indexOf(pKey);
+        if (idx === -1) ord.handoverPiecesDone.push(pKey);
+        else ord.handoverPiecesDone.splice(idx, 1);
+        writeJSON(KEYS.ORDERS, state.orders);
+        pushOrderToCloud(ord);
+        renderRiderFlowModalContent();
+      }
+      return;
+    }
+
+    var hoBtn = e.target.closest('[data-confirm-employee-handover]');
+    if (hoBtn) {
+      var oid = hoBtn.getAttribute('data-confirm-employee-handover');
+      var empInp = riderFlowBodyEl.querySelector('[data-rider-emp-id="' + oid + '"]');
+      var empId = (empInp && empInp.value.trim()) ? empInp.value.trim().toUpperCase() : '';
+      var isEn = state.settings && state.settings.riderLang === 'en';
+      if (!empId) {
+        showToast(isEn ? 'Enter Employee ID first (e.g. EMP-01).' : 'पहले Employee ID डालें (e.g. EMP-01)।');
+        return;
+      }
+      var ord = state.orders.find(function (o) { return o.orderId === oid; });
+      var items = (ord && Array.isArray(ord.items)) ? ord.items : [];
+      var doneList = (ord && Array.isArray(ord.handoverPiecesDone)) ? ord.handoverPiecesDone : [];
+      if (items.length > 0 && doneList.length < items.length) {
+        showToast(isEn ? ('Please check all ' + items.length + ' garments first!') : ('पहले सभी ' + items.length + ' कपड़ों को चेक करें!'));
+        return;
+      }
+      var checklistHtml = (items.length > 0)
+        ? items.map(function (it, idx) {
+            return '<label style="display:flex;align-items:center;gap:8px;padding:6px 4px;font-size:13px;font-weight:700;"><input type="checkbox" data-hv-chk="1" style="width:18px;height:18px;accent-color:var(--royal);" /><span>' + (idx + 1) + '. ' + esc(it.name) + ' × ' + it.qty + '</span></label>';
+          }).join('') +
+          '<label style="display:flex;align-items:center;gap:8px;padding:8px 4px;font-size:13px;font-weight:800;"><input type="checkbox" data-hv-chk="1" style="width:18px;height:18px;accent-color:var(--royal);" /><span>' + (isEn ? ('Counted & handed all garments to ' + esc(empId) + '.') : ('सभी कपड़े गिनती करके ' + esc(empId) + ' को सौंप दिए।')) + '</span></label>'
+        : '<label style="display:flex;align-items:center;gap:8px;padding:6px 4px;font-size:13px;font-weight:800;"><input type="checkbox" data-hv-chk="1" style="width:18px;height:18px;accent-color:var(--royal);" /><span>' + (isEn ? ('Double-checked & handed bag to ' + esc(empId) + '.') : ('बैग डबल चेक करके ' + esc(empId) + ' को सौंप दिया।')) + '</span></label>';
+
+      openRiderStepConfirmModal({
+        title: isEn ? '🤝 Double-Verification Handover' : '🤝 डबल वेरिफिकेशन हैंडओवर',
+        desc: isEn
+          ? ('Tick all boxes to confirm handover of <strong>' + esc(oid) + '</strong> to <strong>' + esc(empId) + '</strong>:')
+          : ('ऑर्डर <strong>' + esc(oid) + '</strong> को <strong>' + esc(empId) + '</strong> को सौंपने से पहले सभी बॉक्स टिक करें:'),
+        checklistHtml: checklistHtml,
+        requireAllChecked: true,
+        okLabel: isEn ? '✓ Confirm Handover' : '✓ हाँ, हैंडओवर पक्का करें',
+        onConfirm: function () {
+          var targetOrd = state.orders.find(function (o) { return o.orderId === oid; });
+          if (targetOrd) {
+            targetOrd.assignedEmployeeId = empId;
+            targetOrd.handoverConfirmed = true;
+            targetOrd.handoverAt = new Date().toISOString();
+            writeJSON(KEYS.ORDERS, state.orders);
+            pushOrderToCloud(targetOrd);
+          }
+          showRoleNotification('employee', 'Handover Confirmed (' + oid + ')', 'Rider handed over ' + oid + ' to ' + empId + '.', { orderId: oid });
+          showRoleNotification('admin', 'Handover Done (' + oid + ')', 'Rider handed over ' + oid + ' to ' + empId + '.', { orderId: oid });
+          renderRiderFlowModalContent();
+          renderRiderPortal();
+          showToast(isEn ? 'Handover confirmed!' : 'हैंडओवर पूरा हो गया!');
+        }
+      });
+    }
+  });
+}
+
+window.__SAKURA_STAFF_LOADED = true;
