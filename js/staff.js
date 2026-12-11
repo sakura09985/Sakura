@@ -1,4 +1,4 @@
-/* Sakura Dry Cleaners — Lazy-Loaded Staff Portal Module (Admin, Employee, Rider) */
+/* Sakura Dry Cleaners — Lazy Staff Module */
 'use strict';
 
 function syncAdminBottomNavUI() {
@@ -218,9 +218,7 @@ function buildAdminPhotoSectionHtml(ord) {
   var approvedList = Array.isArray(ord.photos) ? ord.photos : [];
   if ((!pendingList.length && Number(ord.pendingPhotoCount || 0) > 0) || (!approvedList.length && Number(ord.photoCount || 0) > 0)) {
     fetchOrderPhotosFromCloud(ord.orderId, function (ok) {
-      if (ok && state.staffRole === 'admin' && state.adminPage === 'controls' && state.adminTab === 'orders') {
-        renderAdminPortal();
-      }
+      if (ok && state.staffRole === 'admin' && state.adminPage === 'controls' && state.adminTab === 'orders') renderAdminPortal();
     });
   }
   var draft = pendingOrderPhotoDrafts[ord.orderId] || {};
@@ -2933,7 +2931,6 @@ staffBody.addEventListener('click', function (e) {
     showToast(state.settings.promoBannerActive ? 'Customer Offer Banner ON & Synced!' : 'Offer Banner Hidden!');
     return;
   }
-
   if (e.target.id === 'admin-save-promo-btn') {
     var pInp = document.getElementById('admin-promo-text-input');
     if (pInp) state.settings.promoBannerText = pInp.value.trim();
@@ -2949,7 +2946,6 @@ staffBody.addEventListener('click', function (e) {
     showToast('Offer Banner published live to all phones!');
     return;
   }
-
   if (e.target.id === 'admin-save-closed-msg-btn') {
     var mInp = document.getElementById('admin-closed-msg-input');
     if (mInp) state.settings.bookingClosedMsg = mInp.value.trim();
@@ -3301,5 +3297,4 @@ if (riderFlowBodyEl) {
     }
   });
 }
-
 window.__SAKURA_STAFF_LOADED = true;

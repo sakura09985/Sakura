@@ -1,4 +1,4 @@
-/* Sakura Dry Cleaners — Customer Portal Module (Home, Weather, Catalog, Bag, Orders, Account) */
+/* Sakura Dry Cleaners — Customer Module */
 'use strict';
 
 (function initTermsGate() {

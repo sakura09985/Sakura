@@ -1,7 +1,6 @@
 /* Sakura Dry Cleaners — App Bootloader & Lazy Staff Loader */
 'use strict';
 
-/* Lazy-load js/staff.js ONLY when Admin, Employee, or Rider logs in (keeps Customer phones 100% light!) */
 var __staffLoadQueue = [];
 var __staffLoadingNow = false;
 
@@ -31,11 +30,9 @@ function ensureStaffModuleLoaded(onReady) {
   document.body.appendChild(sc);
 }
 
-// Normalize saved cart once customer.js is loaded
 state.cart = normalizeCartState(readJSON(KEYS.CART, {}));
 writeJSON(KEYS.CART, state.cart);
 
-// If device is already logged in as Admin/Employee/Rider, preload staff.js immediately during splash!
 if (state.staffRole && (state.staffRole === 'admin' || state.staffRole === 'employee' || state.staffRole === 'rider')) {
   ensureStaffModuleLoaded();
 }

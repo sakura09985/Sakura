@@ -1,4 +1,4 @@
-/* Sakura Dry Cleaners — Core Engine (Firebase Cloud-First, Maps, GPS, Shared Helpers) */
+/* Sakura Dry Cleaners — Core Engine */
 'use strict';
 
 function purgeHostingBadges() {
@@ -334,7 +334,7 @@ var state = {
 if (!readJSON(KEYS.CATALOG, null)) {
   writeJSON(KEYS.CATALOG, state.catalog);
 }
-// Cart normalized on boot in js/app.js after js/customer.js loads
+// Cart normalized in app.js
 
 function applyThemeMode(mode) {
   var resolved = mode === 'dark' ? 'dark' : 'light';
@@ -811,9 +811,7 @@ function pushLogoToCloud(logoSrc, onDone) {
   });
 }
 
-// Separate lightweight /sakura/orders/{orderId} + heavy /sakura/orderPhotos/{orderId} node
 var orderPhotosFetchedMap = {};
-
 function stripHeavyPhotosForOrderNode(orderObj) {
   var copy = Object.assign({}, orderObj);
   var ap = Array.isArray(orderObj.photos) ? orderObj.photos : [];
@@ -824,7 +822,6 @@ function stripHeavyPhotosForOrderNode(orderObj) {
   delete copy.pendingPhotos;
   return copy;
 }
-
 function pushOrderPhotosToCloud(orderObj, onDone) {
   if (!orderObj || !orderObj.orderId || !getFirebaseBaseUrl()) { if (onDone) onDone(false); return; }
   var payload = {
@@ -839,7 +836,6 @@ function pushOrderPhotosToCloud(orderObj, onDone) {
     if (onDone) onDone(ok);
   });
 }
-
 function fetchOrderPhotosFromCloud(orderId, onDone) {
   if (!orderId || !getFirebaseBaseUrl()) { if (onDone) onDone(false); return; }
   var nowMs = Date.now();
@@ -867,8 +863,6 @@ function fetchOrderPhotosFromCloud(orderId, onDone) {
     if (onDone) onDone(ok);
   });
 }
-
-// Direct-first lightweight order write (NEVER uploads heavy base64 images inside /orders!)
 function pushOrderToCloud(orderObj, onDone) {
   if (!orderObj || !orderObj.orderId || !getFirebaseBaseUrl()) { if (onDone) onDone(false); return; }
   markOrderUpdatedLocally(orderObj.orderId);
@@ -1005,12 +999,8 @@ function pullAllFromCloud(showFeedback, onComplete) {
             mergedById[o.orderId] = localById[o.orderId];
           } else {
             if (localById[o.orderId]) {
-              if (!Array.isArray(o.photos) && Array.isArray(localById[o.orderId].photos)) {
-                o.photos = localById[o.orderId].photos;
-              }
-              if (!Array.isArray(o.pendingPhotos) && Array.isArray(localById[o.orderId].pendingPhotos)) {
-                o.pendingPhotos = localById[o.orderId].pendingPhotos;
-              }
+              if (!Array.isArray(o.photos) && Array.isArray(localById[o.orderId].photos)) o.photos = localById[o.orderId].photos;
+              if (!Array.isArray(o.pendingPhotos) && Array.isArray(localById[o.orderId].pendingPhotos)) o.pendingPhotos = localById[o.orderId].pendingPhotos;
             }
             mergedById[o.orderId] = o;
           }
@@ -2246,4 +2236,3 @@ if (shareRefWaBtnEl) shareRefWaBtnEl.addEventListener('click', function () {
 });
 
 var ARCHIVED_PROFILES_KEY = 'sakura_archived_profiles_v1';
-
