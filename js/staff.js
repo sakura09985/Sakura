@@ -1450,6 +1450,472 @@ function buildAdminOrdersHtml() {
   '</div>';
 }
 
+
+/* =========================================================
+   HITECH BILLSOFT EXCEL (.XLSX / .CSV / PASTE) IMPORT & EXPORT
+   Lazy-loads SheetJS ONLY on Admin device (0 KB on Customer phones)
+   ========================================================= */
+var hitechImportPreview = null;
+var __xlsxLoadQueue = [];
+var __xlsxLoadingNow = false;
+
+function ensureXlsxLibLoaded(onReady) {
+  if (typeof window.XLSX !== 'undefined') {
+    if (onReady) onReady(true);
+    return;
+  }
+  if (onReady) __xlsxLoadQueue.push(onReady);
+  if (__xlsxLoadingNow) return;
+  __xlsxLoadingNow = true;
+
+  var cdns = [
+    'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
+    'https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js'
+  ];
+
+  function finish(ok) {
+    __xlsxLoadingNow = false;
+    var q = __xlsxLoadQueue.slice();
+    __xlsxLoadQueue = [];
+    for (var i = 0; i < q.length; i++) {
+      try { q[i](ok); } catch (e) {}
+    }
+  }
+
+  function tryIdx(idx) {
+    if (typeof window.XLSX !== 'undefined') { finish(true); return; }
+    if (idx >= cdns.length) { finish(false); return; }
+    var sc = document.createElement('script');
+    sc.src = cdns[idx];
+    sc.onload = function () {
+      if (typeof window.XLSX !== 'undefined') finish(true);
+      else tryIdx(idx + 1);
+    };
+    sc.onerror = function () { tryIdx(idx + 1); };
+    document.head.appendChild(sc);
+  }
+  tryIdx(0);
+}
+
+// RFC-4180 multi-line TSV/CSV parser (handles Excel multi-line quoted headers cleanly!)
+function parseDelimitedSheetText(rawText) {
+  var text = String(rawText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+  if (!text) return [];
+  // Detect delimiter: Excel copy-paste uses Tab; CSV uses comma
+  var firstChunk = text.slice(0, 600);
+  var tabCount = (firstChunk.match(/\t/g) || []).length;
+  var commaCount = (firstChunk.match(/,/g) || []).length;
+  var delim = tabCount >= 2 ? '\t' : (commaCount >= 2 ? ',' : '\t');
+
+  var rows = [];
+  var row = [];
+  var cell = '';
+  var inQuotes = false;
+
+  for (var i = 0; i < text.length; i++) {
+    var ch = text[i];
+    var nxt = text[i + 1];
+    if (inQuotes) {
+      if (ch === '"' && nxt === '"') {
+        cell += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cell += ch;
+      }
+    } else {
+      if (ch === '"' && cell === '') {
+        inQuotes = true;
+      } else if (ch === delim) {
+        row.push(cell);
+        cell = '';
+      } else if (ch === '\n') {
+        row.push(cell);
+        rows.push(row);
+        row = [];
+        cell = '';
+      } else {
+        cell += ch;
+      }
+    }
+  }
+  row.push(cell);
+  if (row.some(function (v) { return String(v || '').trim() !== ''; })) rows.push(row);
+  return rows;
+}
+
+function normSheetHeader(h) {
+  return String(h || '').toLowerCase().replace(/\s+/g, ' ').replace(/\*/g, '').trim();
+}
+
+function detectHitechService(rawName, groupName) {
+  var txt = (String(rawName || '') + ' ' + String(groupName || '')).toLowerCase();
+  if (txt.indexOf('steam iron') !== -1 || txt.indexOf('steam-iron') !== -1) return 'Steam Iron';
+  if (txt.indexOf('charak') !== -1) return 'Charak';
+  if (txt.indexOf('laundry') !== -1) return 'Laundry';
+  if (txt.indexOf('shoe') !== -1 || txt.indexOf('footwear') !== -1) return 'Footwear';
+  if (txt.indexOf('upholstery') !== -1 || txt.indexOf('sofa') !== -1 || txt.indexOf('mattress') !== -1 || txt.indexOf('carpet') !== -1 || txt.indexOf('headboard') !== -1) return 'Upholstery';
+  if (/\biron\b/.test(txt)) return 'Steam Iron';
+  if (txt.indexOf('dry clean') !== -1 || txt.indexOf('dryclean') !== -1) return 'Dry Clean';
+  return 'Dry Clean';
+}
+
+function cleanHitechItemName(rawName, doClean) {
+  var s = String(rawName || '').replace(/\s+/g, ' ').trim();
+  if (!doClean) return s;
+  // Convert "Premium - Shoe Clean" -> "Premium Shoe Cleaning" cleanly
+  if (/\s*[-–—]\s*shoe\s*clean$/i.test(s)) {
+    return s.replace(/\s*[-–—]\s*shoe\s*clean$/i, ' Shoe Cleaning').trim();
+  }
+  var cleaned = s.replace(/\s*[-–—]\s*(dry\s*clean|steam\s*iron|laundry|charak|iron)\b/ig, '').replace(/\s{2,}/g, ' ').trim();
+  return cleaned.length >= 2 ? cleaned : s;
+}
+
+function parseNumericPrice(val) {
+  if (val == null || val === '') return 0;
+  var n = Number(String(val).replace(/[^0-9.]/g, ''));
+  return (!isNaN(n) && n > 0) ? Math.round(n * 100) / 100 : 0;
+}
+
+function convertHitechRowsToCatalog(rows, opts) {
+  opts = opts || {};
+  var doClean = opts.cleanSuffix !== false;
+  if (!Array.isArray(rows) || rows.length < 2) {
+    return { error: 'Sheet mein header + kam se kam 1 item row honi chahiye.' };
+  }
+
+  // Locate header row in first 6 rows
+  var hdrIdx = -1;
+  var colMap = { group: -1, name: -1, printName: -1, price: -1, minPrice: -1, mrp: -1, unit: -1, desc: -1, notForSale: -1, discount: -1 };
+  for (var r = 0; r < Math.min(6, rows.length); r++) {
+    var row = rows[r] || [];
+    var tmp = { group: -1, name: -1, printName: -1, price: -1, minPrice: -1, mrp: -1, unit: -1, desc: -1, notForSale: -1, discount: -1 };
+    for (var c = 0; c < row.length; c++) {
+      var h = normSheetHeader(row[c]);
+      if (!h) continue;
+      if (tmp.group === -1 && (h.indexOf('group') === 0 || h.indexOf('category') === 0)) tmp.group = c;
+      else if (tmp.name === -1 && (h.indexOf('product name') === 0 || h.indexOf('item name') === 0 || h === 'name')) tmp.name = c;
+      else if (tmp.printName === -1 && h.indexOf('print name') === 0) tmp.printName = c;
+      else if (tmp.minPrice === -1 && h.indexOf('min. sale price') === 0) tmp.minPrice = c;
+      else if (tmp.price === -1 && (h.indexOf('sale price') === 0 && h.indexOf('sale price 2') === -1 && h.indexOf('sale price 3') === -1 || h === 'price' || h === 'rate')) tmp.price = c;
+      else if (tmp.mrp === -1 && (h.indexOf('m.r.p') === 0 || h === 'mrp')) tmp.mrp = c;
+      else if (tmp.unit === -1 && h.indexOf('unit') === 0) tmp.unit = c;
+      else if (tmp.desc === -1 && h.indexOf('description') === 0 && h.indexOf('print') === -1) tmp.desc = c;
+      else if (tmp.notForSale === -1 && h.indexOf('not for sale') === 0) tmp.notForSale = c;
+      else if (tmp.discount === -1 && h.indexOf('sale discount') === 0) tmp.discount = c;
+    }
+    if ((tmp.name !== -1 || tmp.printName !== -1) && tmp.price !== -1) {
+      hdrIdx = r;
+      colMap = tmp;
+      break;
+    }
+  }
+
+  // Fallback for simple 3-column paste: Group | Item Name | Price
+  if (hdrIdx === -1) {
+    var firstRow = rows[0] || [];
+    if (firstRow.length >= 3) {
+      hdrIdx = (parseNumericPrice(firstRow[2]) > 0) ? -1 : 0;
+      colMap = { group: 0, name: 1, printName: -1, price: 2, minPrice: -1, mrp: -1, unit: -1, desc: -1, notForSale: -1, discount: -1 };
+    } else {
+      return { error: 'Hitech BillSoft columns (Group, Product Name, Sale Price) detect nahi hue. Poori sheet headers ke saath select/upload karein.' };
+    }
+  }
+
+  var groupsOrder = [];
+  var groupsByKey = {};
+  var totalItems = 0;
+  var skipped = 0;
+  var stamp = Date.now();
+
+  for (var i = hdrIdx + 1; i < rows.length; i++) {
+    var cur = rows[i];
+    if (!cur || !cur.length) continue;
+    var rawGrp = colMap.group !== -1 ? String(cur[colMap.group] || '').trim() : 'General';
+    if (!rawGrp) rawGrp = 'General';
+    var rawName = colMap.name !== -1 ? String(cur[colMap.name] || '').trim() : '';
+    if (!rawName && colMap.printName !== -1) rawName = String(cur[colMap.printName] || '').trim();
+    var saleP = colMap.price !== -1 ? parseNumericPrice(cur[colMap.price]) : 0;
+
+    if (!rawName || saleP <= 0) {
+      if (rawName || saleP > 0) skipped++;
+      continue;
+    }
+
+    var minSaleP = colMap.minPrice !== -1 ? parseNumericPrice(cur[colMap.minPrice]) : 0;
+    var mrpP = colMap.mrp !== -1 ? parseNumericPrice(cur[colMap.mrp]) : 0;
+    var finalMin = saleP;
+    var finalMax = null;
+    if (minSaleP > 0 && saleP > minSaleP) {
+      finalMin = minSaleP;
+      finalMax = saleP;
+    } else if (mrpP > saleP) {
+      finalMin = saleP;
+      finalMax = mrpP;
+    }
+
+    var srv = detectHitechService(rawName, rawGrp);
+    var displayName = cleanHitechItemName(rawName, doClean);
+    var unitRaw = colMap.unit !== -1 ? String(cur[colMap.unit] || '').trim() : '';
+    var unitLbl = '';
+    if (unitRaw && !/^(nos|no|pcs|pc|piece|pieces|unit|na|-)$/i.test(unitRaw)) {
+      unitLbl = '/ ' + unitRaw.toLowerCase();
+    } else if (displayName.toLowerCase().indexOf('carpet') !== -1 && finalMin <= 100) {
+      unitLbl = '/ sq. ft.';
+    }
+
+    var descVal = colMap.desc !== -1 ? String(cur[colMap.desc] || '').trim() : '';
+    var nfsVal = colMap.notForSale !== -1 ? String(cur[colMap.notForSale] || '').trim().toUpperCase() : 'N';
+    var discVal = colMap.discount !== -1 ? parseNumericPrice(cur[colMap.discount]) : 0;
+
+    var gKey = rawGrp.toLowerCase();
+    if (!groupsByKey[gKey]) {
+      var slug = gKey.replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || ('grp_' + groupsOrder.length);
+      groupsByKey[gKey] = {
+        id: 'cat_ht_' + slug,
+        name: rawGrp,
+        visible: true,
+        items: []
+      };
+      groupsOrder.push(groupsByKey[gKey]);
+    }
+
+    totalItems++;
+    var itemObj = {
+      id: 'itm_ht_' + stamp + '_' + totalItems,
+      name: displayName,
+      billSoftName: rawName,
+      minPrice: finalMin,
+      maxPrice: finalMax,
+      service: srv,
+      visible: nfsVal.indexOf('Y') !== 0
+    };
+    if (unitLbl) itemObj.unitLabel = unitLbl;
+    if (descVal) itemObj.customNote = descVal;
+    if (discVal > 0) itemObj.billSoftDiscountPct = discVal;
+
+    groupsByKey[gKey].items.push(itemObj);
+  }
+
+  if (!totalItems) {
+    return { error: 'Koi valid item with price > ₹0 nahi mila.' };
+  }
+
+  return {
+    catalog: groupsOrder,
+    groupCount: groupsOrder.length,
+    itemCount: totalItems,
+    skipped: skipped,
+    cleanSuffix: doClean
+  };
+}
+
+function mergeImportedCatalog(existingCatalog, importedCatalog) {
+  var out = JSON.parse(JSON.stringify(existingCatalog || []));
+  var catByKey = {};
+  for (var i = 0; i < out.length; i++) {
+    catByKey[String(out[i].name || '').trim().toLowerCase()] = out[i];
+  }
+  var updated = 0, added = 0;
+  for (var j = 0; j < importedCatalog.length; j++) {
+    var impCat = importedCatalog[j];
+    var gKey = String(impCat.name || '').trim().toLowerCase();
+    var targetCat = catByKey[gKey];
+    if (!targetCat) {
+      targetCat = { id: impCat.id, name: impCat.name, visible: true, items: [] };
+      out.push(targetCat);
+      catByKey[gKey] = targetCat;
+    }
+    var itemByName = {};
+    for (var k = 0; k < targetCat.items.length; k++) {
+      var ek = String(targetCat.items[k].billSoftName || targetCat.items[k].name || '').trim().toLowerCase();
+      itemByName[ek] = targetCat.items[k];
+      itemByName[String(targetCat.items[k].name || '').trim().toLowerCase()] = targetCat.items[k];
+    }
+    for (var m = 0; m < impCat.items.length; m++) {
+      var impIt = impCat.items[m];
+      var match = itemByName[String(impIt.billSoftName || '').trim().toLowerCase()] || itemByName[String(impIt.name || '').trim().toLowerCase()];
+      if (match) {
+        match.minPrice = impIt.minPrice;
+        match.maxPrice = impIt.maxPrice;
+        match.service = impIt.service;
+        match.visible = impIt.visible;
+        if (impIt.unitLabel) match.unitLabel = impIt.unitLabel;
+        if (impIt.customNote) match.customNote = impIt.customNote;
+        if (impIt.billSoftName) match.billSoftName = impIt.billSoftName;
+        updated++;
+      } else {
+        targetCat.items.push(impIt);
+        added++;
+      }
+    }
+  }
+  return { catalog: out, updated: updated, added: added };
+}
+
+function exportCatalogToHitechBillSoft() {
+  var headers = [
+    'Type* \n(Product / Service)',
+    'Group*\n(Max. 50 Chars)',
+    'Brand*\n(Max. 50 Chars)',
+    'Item Code\n(Max. 50 Chars)',
+    'Product Name*\n(Max. 50 Chars)',
+    'Print Name\n(Max. 50 Chars)',
+    'Unit\n(Max. 10 Chars)',
+    'Opening Stock\n(Max. 5 Chars)\n(Numeric)',
+    'Opening Stock Value\n(Max. 10 Chars)\n(Numeric)',
+    'Purchase Price*\n(Max. 10 Chars)\n(Numeric)',
+    'Sale Price*\n(Max. 10 Chars)\n(Numeric)',
+    'Min. Sale Price\n(Max. 10 Chars)\n(Numeric)',
+    'M.R.P.\n(Max. 10 Chars)\n(Numeric)',
+    'HSN/SAC\n(Max. 8 Chars)\n(Numeric)',
+    'GST Rate (%)*\n(Max. 5 Chars)\n(Numeric)',
+    'Sale Discount (%)\n(Max. 5 Chars)\n(Numeric)',
+    'Reorder Level\n(Max. 5 Chars)\n(Numeric)',
+    'Description\n(Max. 250 Chars)',
+    'Print Description\n(Y/N)',
+    'One Click Sale\n(Y/N)',
+    'Enable Tracking \n(Y/N)',
+    'Print Serial \n(Y/N)',
+    'Not For Sale \n(Y/N)',
+    'Product Type\n(General/Apparel\n/Footwear)',
+    'Cess Rate\n (Max. 5 Chars)\n(Numeric)',
+    'Print Expiry Date \n(Y/N)',
+    'Sale Price 2\n(Max. 10 Chars)\n(Numeric)',
+    'Sale Price 3\n(Max. 10 Chars)\n(Numeric)',
+    'Serial No / Barcode\n(Max. 20 Chars)\n'
+  ];
+
+  var aoa = [headers];
+  for (var c = 0; c < state.catalog.length; c++) {
+    var cat = state.catalog[c];
+    if (!cat || !Array.isArray(cat.items)) continue;
+    for (var i = 0; i < cat.items.length; i++) {
+      var it = cat.items[i];
+      if (!it) continue;
+      var pName = it.billSoftName || (it.service ? (it.name + ' - ' + it.service) : it.name);
+      var saleP = (it.maxPrice != null && Number(it.maxPrice) > Number(it.minPrice)) ? Number(it.maxPrice) : Number(it.minPrice || 0);
+      var minP = (it.maxPrice != null && Number(it.maxPrice) > Number(it.minPrice)) ? Number(it.minPrice || 0) : '';
+      aoa.push([
+        'Service',
+        cat.name,
+        '',
+        '',
+        pName,
+        pName,
+        'NOS',
+        '',
+        '',
+        '',
+        saleP,
+        minP,
+        '',
+        '',
+        0,
+        it.billSoftDiscountPct || '',
+        '',
+        it.customNote || '',
+        'N',
+        'N',
+        'N',
+        'N',
+        it.visible === false ? 'Y' : 'N',
+        'General',
+        0,
+        'N',
+        '',
+        '',
+        ''
+      ]);
+    }
+  }
+
+  var dateTag = new Date().toISOString().slice(0, 10);
+  showToast('Preparing Hitech BillSoft Excel...');
+  ensureXlsxLibLoaded(function (ok) {
+    if (ok && typeof window.XLSX !== 'undefined') {
+      try {
+        var wb = window.XLSX.utils.book_new();
+        var ws = window.XLSX.utils.aoa_to_sheet(aoa);
+        window.XLSX.utils.book_append_sheet(wb, ws, 'Item Import');
+        window.XLSX.writeFile(wb, 'Sakura-Hitech-BillSoft-' + dateTag + '.xlsx');
+        showToast('Hitech BillSoft Excel (.xlsx) downloaded!');
+        return;
+      } catch (err) {}
+    }
+    // Offline fallback: clean CSV download
+    var csvLines = aoa.map(function (r) {
+      return r.map(function (cell) {
+        var s = String(cell == null ? '' : cell);
+        return (s.indexOf(',') !== -1 || s.indexOf('"') !== -1 || s.indexOf('\n') !== -1)
+          ? ('"' + s.replace(/"/g, '""') + '"')
+          : s;
+      }).join(',');
+    }).join('\r\n');
+    var blob = new Blob([csvLines], { type: 'text/csv;charset=utf-8;' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'Sakura-Hitech-BillSoft-' + dateTag + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} }, 2000);
+    showToast('Hitech BillSoft CSV downloaded!');
+  });
+}
+
+function buildHitechImportExportCardHtml() {
+  var previewHtml = '';
+  if (hitechImportPreview && hitechImportPreview.catalog) {
+    var pv = hitechImportPreview;
+    var chipsHtml = pv.catalog.map(function (g) {
+      return '<span class="royal-badge" style="font-size:10.5px;">' + esc(g.name) + ' (' + g.items.length + ')</span>';
+    }).join('');
+    previewHtml =
+      '<div style="margin-top:10px;padding:10px;background:var(--pearl);border:1.5px solid var(--green);border-radius:10px;">' +
+        '<div style="font-size:13px;font-weight:900;color:var(--green);margin-bottom:4px;">✅ Ready to Upload: ' + pv.groupCount + ' Groups • ' + pv.itemCount + ' Items' + (pv.skipped ? (' (' + pv.skipped + ' skipped)') : '') + '</div>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px;">' + chipsHtml + '</div>' +
+        '<div style="margin-bottom:8px;">' +
+          '<label class="form-label" style="font-size:11.5px;margin-bottom:4px;">Import Mode</label>' +
+          '<select id="hitech-import-mode" class="form-select" style="padding:7px 9px;font-size:12px;">' +
+            '<option value="replace">Replace Full Rate List (Exact Hitech BillSoft Sheet)</option>' +
+            '<option value="merge">Merge / Update Matching Prices Only</option>' +
+          '</select>' +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:2fr 1fr;gap:6px;">' +
+          '<button type="button" id="hitech-confirm-upload-btn" class="btn btn-royal btn-sm">☁️ Confirm &amp; Upload to Firebase</button>' +
+          '<button type="button" id="hitech-cancel-preview-btn" class="btn btn-subtle btn-sm">✕ Cancel</button>' +
+        '</div>' +
+      '</div>';
+  }
+
+  return (
+    '<div class="card card-royal" style="margin-bottom:14px;">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">' +
+        '<div style="font-size:15px;font-weight:900;">📊 Hitech BillSoft Excel Sync</div>' +
+        '<span class="royal-badge">☁️ Separate Cloud Node</span>' +
+      '</div>' +
+      '<div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Upload Hitech BillSoft <strong>.xlsx / .csv</strong> file OR direct paste from Excel — auto-groups items &amp; stores heavy catalog in Firebase without slowing app.</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">' +
+        '<label class="btn btn-royal btn-sm" style="margin:0;cursor:pointer;text-align:center;">⬆️ Upload .xlsx / .csv<input type="file" id="hitech-excel-file-input" accept=".xlsx,.xls,.csv,.tsv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" style="display:none;" /></label>' +
+        '<button type="button" id="hitech-export-excel-btn" class="btn btn-outline btn-sm">⬇️ Export BillSoft .xlsx</button>' +
+      '</div>' +
+      '<label style="display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;color:var(--text-secondary);margin-bottom:8px;cursor:pointer;">' +
+        '<input type="checkbox" id="hitech-clean-names-cb" checked style="width:16px;height:16px;accent-color:var(--royal);" />' +
+        '<span>Clean &quot;- Dry Clean / - Steam Iron&quot; suffix from display names (cleaner customer menu)</span>' +
+      '</label>' +
+      '<details style="border:1px dashed var(--royal-border);border-radius:10px;padding:8px 10px;background:var(--pearl);">' +
+        '<summary style="font-size:12px;font-weight:800;color:var(--royal-deep);cursor:pointer;">📋 Or Copy-Paste Directly From Excel (Tap to Open)</summary>' +
+        '<textarea id="hitech-paste-box" class="form-textarea" rows="4" style="margin-top:8px;font-size:11.5px;padding:8px;" placeholder="Excel mein Ctrl+A, Ctrl+C karke yahan Paste karein (headers ke saath)..."></textarea>' +
+        '<button type="button" id="hitech-parse-paste-btn" class="btn btn-primary btn-block btn-sm" style="margin-top:6px;">🔍 Preview Pasted Sheet</button>' +
+      '</details>' +
+      previewHtml +
+    '</div>'
+  );
+}
+
 function buildAdminCatalogHtml() {
   var catOptions = state.catalog.map(function (c) {
     return '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>';
@@ -1518,7 +1984,7 @@ function buildAdminCatalogHtml() {
     );
   }).join('');
 
-  return addForms + catsHtml;
+  return buildHitechImportExportCardHtml() + addForms + catsHtml;
 }
 
 function buildAdminBrandingHtml() {
@@ -1612,6 +2078,7 @@ var RECOMMENDED_FB_RULES = JSON.stringify({
   rules: {
     sakura: {
       config: { ".read": true, ".write": "auth != null" },
+      catalog: { ".read": true, ".write": "auth != null" },
       logo: { ".read": true, ".write": "auth != null" },
       orders: {
         ".read": true,
@@ -2426,6 +2893,55 @@ staffBody.addEventListener('change', function (e) {
     return;
   }
 
+  if (e.target.id === 'hitech-excel-file-input') {
+    var xFile = e.target.files && e.target.files[0];
+    if (!xFile) return;
+    var cleanCb = document.getElementById('hitech-clean-names-cb');
+    var doClean = cleanCb ? !!cleanCb.checked : true;
+    var fName = String(xFile.name || '').toLowerCase();
+
+    if (fName.slice(-4) === '.csv' || fName.slice(-4) === '.tsv') {
+      var tr = new FileReader();
+      tr.onload = function (ev) {
+        var rows = parseDelimitedSheetText(ev.target.result);
+        var res = convertHitechRowsToCatalog(rows, { cleanSuffix: doClean });
+        if (res.error) { showToast(res.error); return; }
+        hitechImportPreview = res;
+        renderAdminPortal();
+        showToast('Preview ready: ' + res.groupCount + ' groups, ' + res.itemCount + ' items!');
+      };
+      tr.readAsText(xFile);
+      return;
+    }
+
+    showToast('Reading Excel file...');
+    ensureXlsxLibLoaded(function (ok) {
+      if (!ok || typeof window.XLSX === 'undefined') {
+        showToast('Excel reader offline. Save sheet as .CSV or use Copy-Paste box below.');
+        return;
+      }
+      var fr = new FileReader();
+      fr.onload = function (ev) {
+        try {
+          var data = new Uint8Array(ev.target.result);
+          var wb = window.XLSX.read(data, { type: 'array' });
+          var sheetName = wb.SheetNames.indexOf('Item Import') !== -1 ? 'Item Import' : wb.SheetNames[0];
+          var ws = wb.Sheets[sheetName];
+          var rows = window.XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+          var res = convertHitechRowsToCatalog(rows, { cleanSuffix: doClean });
+          if (res.error) { showToast(res.error); return; }
+          hitechImportPreview = res;
+          renderAdminPortal();
+          showToast('Preview ready: ' + res.groupCount + ' groups, ' + res.itemCount + ' items!');
+        } catch (err) {
+          showToast('Could not read Excel file. Try Copy-Paste from Excel.');
+        }
+      };
+      fr.readAsArrayBuffer(xFile);
+    });
+    return;
+  }
+
   if (e.target.id === 'admin-import-backup-input') {
     var bFile = e.target.files && e.target.files[0];
     if (!bFile) return;
@@ -2712,12 +3228,60 @@ staffBody.addEventListener('click', function (e) {
     return;
   }
 
+  if (e.target.id === 'hitech-export-excel-btn') {
+    exportCatalogToHitechBillSoft();
+    return;
+  }
+
+  if (e.target.id === 'hitech-parse-paste-btn') {
+    var pasteEl = document.getElementById('hitech-paste-box');
+    var rawTxt = pasteEl ? pasteEl.value : '';
+    var cleanCb = document.getElementById('hitech-clean-names-cb');
+    var doClean = cleanCb ? !!cleanCb.checked : true;
+    var rows = parseDelimitedSheetText(rawTxt);
+    var res = convertHitechRowsToCatalog(rows, { cleanSuffix: doClean });
+    if (res.error) { showToast(res.error); return; }
+    hitechImportPreview = res;
+    renderAdminPortal();
+    showToast('Preview ready: ' + res.groupCount + ' groups, ' + res.itemCount + ' items!');
+    return;
+  }
+
+  if (e.target.id === 'hitech-cancel-preview-btn') {
+    hitechImportPreview = null;
+    renderAdminPortal();
+    return;
+  }
+
+  if (e.target.id === 'hitech-confirm-upload-btn') {
+    if (!hitechImportPreview || !hitechImportPreview.catalog) return;
+    var modeEl = document.getElementById('hitech-import-mode');
+    var mode = modeEl ? modeEl.value : 'replace';
+    var msg = '';
+    if (mode === 'merge') {
+      var merged = mergeImportedCatalog(state.catalog, hitechImportPreview.catalog);
+      state.catalog = merged.catalog;
+      msg = 'Merged! Updated ' + merged.updated + ', Added ' + merged.added + ' items -> Syncing to Firebase...';
+    } else {
+      state.catalog = hitechImportPreview.catalog;
+      msg = 'Replaced with ' + hitechImportPreview.groupCount + ' groups & ' + hitechImportPreview.itemCount + ' items -> Syncing to Firebase...';
+    }
+    hitechImportPreview = null;
+    writeJSON(KEYS.CATALOG, state.catalog);
+    showToast(msg);
+    pushCatalogToCloud(function (ok) {
+      renderAdminPortal();
+      showToast(ok ? '✅ Catalog uploaded to Firebase /sakura/catalog!' : 'Saved locally—check Firebase Auth/Rules.');
+    });
+    return;
+  }
+
   if (e.target.id === 'admin-add-cat-btn') {
     var catName = document.getElementById('admin-new-cat-name').value.trim();
     if (!catName) return;
     state.catalog.push({ id: 'cat_' + Date.now(), name: catName, visible: true, items: [] });
     writeJSON(KEYS.CATALOG, state.catalog);
-    pushConfigToCloud();
+    pushCatalogToCloud();
     renderAdminPortal();
     showToast('Category added & synced.');
     return;
@@ -2754,7 +3318,7 @@ staffBody.addEventListener('click', function (e) {
       if (minInp) minInp.value = '';
       if (maxInp) maxInp.value = '';
       writeJSON(KEYS.CATALOG, state.catalog);
-      pushConfigToCloud();
+      pushCatalogToCloud();
       renderAdminPortal();
       showToast('Item added & synced! Staff will confirm final discounted price.');
     }
@@ -2790,7 +3354,7 @@ staffBody.addEventListener('click', function (e) {
       item.showNoteTag = showNotCb ? !!showNotCb.checked : true;
 
       writeJSON(KEYS.CATALOG, state.catalog);
-      pushConfigToCloud(function (ok) {
+      pushCatalogToCloud(function (ok) {
         showToast(ok ? 'Saved & synced to cloud!' : 'Saved locally—connect Firebase URL to sync across phones.');
       });
     }
@@ -2805,7 +3369,7 @@ staffBody.addEventListener('click', function (e) {
     if (item) {
       item.visible = item.visible === false ? true : false;
       writeJSON(KEYS.CATALOG, state.catalog);
-      pushConfigToCloud();
+      pushCatalogToCloud();
       renderAdminPortal();
     }
     return;
@@ -2818,7 +3382,7 @@ staffBody.addEventListener('click', function (e) {
     if (cat) {
       cat.visible = cat.visible === false ? true : false;
       writeJSON(KEYS.CATALOG, state.catalog);
-      pushConfigToCloud();
+      pushCatalogToCloud();
       renderAdminPortal();
     }
     return;
@@ -2833,7 +3397,7 @@ staffBody.addEventListener('click', function (e) {
       state.catalog[idx] = state.catalog[targetIdx];
       state.catalog[targetIdx] = temp;
       writeJSON(KEYS.CATALOG, state.catalog);
-      pushConfigToCloud();
+      pushCatalogToCloud();
       renderAdminPortal();
     }
     return;
@@ -2851,7 +3415,7 @@ staffBody.addEventListener('click', function (e) {
         cat.items[idx] = cat.items[tIdx];
         cat.items[tIdx] = tmp;
         writeJSON(KEYS.CATALOG, state.catalog);
-        pushConfigToCloud();
+        pushCatalogToCloud();
         renderAdminPortal();
       }
     }

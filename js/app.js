@@ -13,7 +13,7 @@ function ensureStaffModuleLoaded(onReady) {
   if (__staffLoadingNow) return;
   __staffLoadingNow = true;
   var sc = document.createElement('script');
-  sc.src = './js/staff.js?v=16-3';
+  sc.src = './js/staff.js?v=16-4';
   sc.onload = function () {
     __staffLoadingNow = false;
     var q = __staffLoadQueue.slice();

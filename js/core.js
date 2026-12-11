@@ -22,6 +22,7 @@ var KEYS = {
   CART: 'sakura_cart_v1',
   ORDERS: 'sakura_orders_v1',
   CATALOG: 'sakura_catalog_v1',
+  CATALOG_VER: 'sakura_catalog_ver_v1',
   SETTINGS: 'sakura_settings_v1',
   PINS: 'sakura_pins_v1',
   STAFF_ROLE: 'sakura_staff_role_v1',
@@ -72,7 +73,33 @@ var CATEGORY_ICONS = {
 };
 
 function getCategoryIcon(catId) {
-  return CATEGORY_ICONS[catId] || '🌸';
+  if (CATEGORY_ICONS[catId]) return CATEGORY_ICONS[catId];
+  var name = '';
+  if (typeof state !== 'undefined' && Array.isArray(state.catalog)) {
+    for (var i = 0; i < state.catalog.length; i++) {
+      if (state.catalog[i] && state.catalog[i].id === catId) {
+        name = String(state.catalog[i].name || '').toLowerCase();
+        break;
+      }
+    }
+  }
+  if (!name) name = String(catId || '').toLowerCase();
+  if (name.indexOf('ladies') !== -1 || name.indexOf('women') !== -1) return '👗';
+  if (name.indexOf('men') !== -1) return '👔';
+  if (name.indexOf('kid') !== -1) return '🧸';
+  if (name.indexOf('unisex') !== -1) return '🧥';
+  if (name.indexOf('winter') !== -1) return '❄️';
+  if (name.indexOf('steam') !== -1) return '💨';
+  if (name.indexOf('iron') !== -1) return '🔥';
+  if (name.indexOf('laundry') !== -1) return '🧺';
+  if (name.indexOf('charak') !== -1) return '✨';
+  if (name.indexOf('upholstery') !== -1 || name.indexOf('sofa') !== -1 || name.indexOf('mattress') !== -1) return '🛋️';
+  if (name.indexOf('house') !== -1 || name.indexOf('home') !== -1) return '🏡';
+  if (name.indexOf('bag') !== -1 || name.indexOf('trolley') !== -1) return '🧳';
+  if (name.indexOf('foot') !== -1 || name.indexOf('shoe') !== -1) return '👟';
+  if (name.indexOf('curtain') !== -1) return '🪟';
+  if (name.indexOf('blanket') !== -1 || name.indexOf('quilt') !== -1) return '🛏️';
+  return '🌸';
 }
 
 function buildDefaultCatalog() {
@@ -842,11 +869,22 @@ function fbRequest(method, subPath, bodyObj, onResult) {
   if (onResult) onResult(null, true, '');
 }
 
+var lastLocalCatalogWriteAt = 0;
+
+function getLocalCatalogVer() {
+  try { return String(localStorage.getItem(KEYS.CATALOG_VER) || ''); } catch (e) { return ''; }
+}
+
+function setLocalCatalogVer(ver) {
+  try { if (ver) localStorage.setItem(KEYS.CATALOG_VER, String(ver)); } catch (e) {}
+}
+
+// Lightweight /sakura/config (does NOT resend heavy catalog on every settings change!)
 function pushConfigToCloud(onDone) {
   if (!getFirebaseBaseUrl()) { if (onDone) onDone(false); return; }
   lastLocalConfigWriteAt = Date.now();
   var payload = {
-    catalog: state.catalog,
+    catalogUpdatedAt: getLocalCatalogVer() || new Date().toISOString(),
     settings: state.settings,
     pins: state.pins,
     deletedOrderIds: Object.keys(deletedOrdersMap || {}).slice(-150),
@@ -855,6 +893,25 @@ function pushConfigToCloud(onDone) {
   sendDirectFirebase('PUT', 'config', payload, function (_, ok) {
     if (!ok) enqueueCloudWrite('PUT', 'config', payload);
     if (onDone) onDone(ok);
+  });
+}
+
+// Heavy Rate List / Hitech BillSoft Excel Data goes to its own dedicated /sakura/catalog node!
+function pushCatalogToCloud(onDone) {
+  if (!getFirebaseBaseUrl()) { if (onDone) onDone(false); return; }
+  lastLocalCatalogWriteAt = Date.now();
+  var ver = new Date().toISOString();
+  setLocalCatalogVer(ver);
+  var catPayload = {
+    catalog: state.catalog,
+    updatedAt: ver
+  };
+  sendDirectFirebase('PUT', 'catalog', catPayload, function (_, ok) {
+    if (!ok) enqueueCloudWrite('PUT', 'catalog', catPayload);
+    // Notify all phones via tiny catalogUpdatedAt timestamp inside /sakura/config
+    pushConfigToCloud(function (okCfg) {
+      if (onDone) onDone(ok && okCfg);
+    });
   });
 }
 
@@ -953,7 +1010,7 @@ function pushReferralToCloud(code, refEntry) {
 function pushAllToCloud(onDone) {
   if (!getFirebaseBaseUrl()) { if (onDone) onDone(false, 'No URL'); return; }
   var isCustom = window.SAKURA_ACTIVE_LOGO && window.SAKURA_ACTIVE_LOGO !== window.SAKURA_DEFAULT_LOGO;
-  pushConfigToCloud(function (okCfg) {
+  pushCatalogToCloud(function (okCfg) {
     pushLogoToCloud(isCustom ? window.SAKURA_ACTIVE_LOGO : '', function (okLogo) {
       var recent = (state.orders || []).slice(0, 80);
       var ordersMap = {};
@@ -973,7 +1030,7 @@ function computeStateFingerprint() {
   try {
     return JSON.stringify({
       s: state.settings,
-      cLen: (state.catalog || []).length,
+      cLen: (state.catalog || []).length, cVer: getLocalCatalogVer(),
       o: (state.orders || []).map(function (x) {
         return [x.orderId, x.status, x.hiddenForCustomer, x.riderAppointed, x.riderArrivedAtLocation, x.riderDamageChecked, x.handoverConfirmed, (x.items || []).length, Number(x.photoCount || (x.photos || []).length), Number(x.pendingPhotoCount || (x.pendingPhotos || []).length)];
       }),
@@ -998,9 +1055,19 @@ function pullAllFromCloud(showFeedback, onComplete) {
   var beforeFp = lastCloudFingerprint || computeStateFingerprint();
   var configProtected = (Date.now() - lastLocalConfigWriteAt) < 10000;
 
+  var catalogProtected = (Date.now() - lastLocalCatalogWriteAt) < 10000;
+
   sendDirectFirebase('GET', 'config', null, function (cfg, ok) {
+    var shouldFetchCatalogNode = false;
+    var remoteCatVer = '';
     if (ok && cfg && typeof cfg === 'object' && !configProtected) {
-      if (Array.isArray(cfg.catalog) && cfg.catalog.length > 0) {
+      remoteCatVer = String(cfg.catalogUpdatedAt || '');
+      if (remoteCatVer && !catalogProtected) {
+        if (remoteCatVer !== getLocalCatalogVer() || showFeedback) {
+          shouldFetchCatalogNode = true;
+        }
+      } else if (Array.isArray(cfg.catalog) && cfg.catalog.length > 0 && !catalogProtected) {
+        // Backwards compatibility with older single-node config
         state.catalog = normalizeCatalog(cfg.catalog);
         writeJSON(KEYS.CATALOG, state.catalog);
       }
@@ -1018,6 +1085,17 @@ function pullAllFromCloud(showFeedback, onComplete) {
         }
         writeJSON(KEYS.DELETED_ORDERS, deletedOrdersMap);
       }
+    }
+
+    if (shouldFetchCatalogNode) {
+      sendDirectFirebase('GET', 'catalog', null, function (catDoc, okCat) {
+        if (okCat && catDoc && Array.isArray(catDoc.catalog) && catDoc.catalog.length > 0) {
+          state.catalog = normalizeCatalog(catDoc.catalog);
+          writeJSON(KEYS.CATALOG, state.catalog);
+          setLocalCatalogVer(catDoc.updatedAt || remoteCatVer);
+          rerenderActiveViews();
+        }
+      });
     }
 
     sendDirectFirebase('GET', 'logo', null, function (logoDoc, okLogo) {
