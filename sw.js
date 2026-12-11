@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sakura-dry-cleaners-v16-2';
+const CACHE_NAME = 'sakura-dry-cleaners-v16-3';
 const ASSETS = [
   './',
   './index.html',
@@ -6,10 +6,10 @@ const ASSETS = [
   './manifest.json',
   './icon-192.png?v=16',
   './icon-512.png?v=16',
-  './js/core.js?v=16',
+  './js/core.js?v=16-3',
   './js/weather.js?v=16-2',
   './js/customer.js?v=16',
-  './js/app.js?v=16'
+  './js/app.js?v=16-3'
 ];
 
 self.addEventListener('install', (event) => {
@@ -30,31 +30,18 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-  const url = event.request.url || '';
-  if (
-    url.includes('firebasedatabase.app') ||
-    url.includes('firebaseio.com') ||
-    url.includes('open-meteo.com') ||
-    url.includes('ipwho.is') ||
-    event.request.headers.get('accept') === 'text/event-stream'
-  ) {
+
+  // NEVER intercept external domains (Map tiles, Leaflet CDN, Firebase, Weather, IP lookup)
+  try {
+    const reqUrl = new URL(event.request.url);
+    if (reqUrl.origin !== self.location.origin) {
+      return;
+    }
+  } catch (e) {
     return;
   }
-  if (url.includes('unpkg.com/leaflet') || url.includes('tile.openstreetmap.org') || url.includes('basemaps.cartocdn.com')) {
-    event.respondWith(
-      caches.match(event.request).then((cached) => {
-        if (cached) return cached;
-        return fetch(event.request).then((res) => {
-          if (res && res.ok) {
-            const clone = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(event.request, clone)).catch(() => {});
-          }
-          return res;
-        }).catch(() => cached);
-      })
-    );
-    return;
-  }
+
+  // Same-origin app shell: network-first with safe cache fallback
   event.respondWith(
     fetch(event.request)
       .then((res) => {
@@ -64,6 +51,8 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(event.request))
+      .catch(() =>
+        caches.match(event.request).then((cached) => cached || new Response('', { status: 503 }))
+      )
   );
 });
