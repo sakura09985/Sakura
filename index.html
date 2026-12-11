@@ -4602,9 +4602,32 @@ function acquireDeviceGpsOnce(onSuccess, onFail, opts) {
     if (onFail) onFail(err);
   }
 
-  // 1. Optional native Android WebView bridge check if injected by APK wrapper
+  // 1. Native Android APK Bridge (Blinkit-style GPS Auto-ON Popup + FusedLocation)
   try {
     var bridge = window.SakuraAndroid || window.Android || window.AndroidInterface;
+    if (bridge && typeof bridge.ensureGpsAndFetch === 'function' && opts.userInitiated) {
+      var nativeTimer = setTimeout(function () {
+        if (!settled) startWebGeolocationFallback();
+      }, 15000);
+      window.__sakuraNativeGpsCallback = function (ok, lat, lng, errMsg) {
+        clearTimeout(nativeTimer);
+        window.__sakuraNativeGpsCallback = null;
+        if (ok && lat != null && lng != null && !isNaN(Number(lat)) && !isNaN(Number(lng))) {
+          finishOk({
+            lat: Number(Number(lat).toFixed(7)),
+            lng: Number(Number(lng).toFixed(7)),
+            accuracy: 15,
+            source: 'android_native_gps'
+          });
+        } else if (ok) {
+          startWebGeolocationFallback();
+        } else {
+          finishErr({ code: 1, message: errMsg || 'GPS turned off or permission denied.' });
+        }
+      };
+      bridge.ensureGpsAndFetch();
+      return;
+    }
     if (bridge && typeof bridge.getLastKnownLocation === 'function') {
       var raw = bridge.getLastKnownLocation();
       var parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
@@ -4619,6 +4642,8 @@ function acquireDeviceGpsOnce(onSuccess, onFail, opts) {
       }
     }
   } catch (e) {}
+
+  function startWebGeolocationFallback() {
 
   if (!navigator.geolocation) {
     if (!opts.strictGpsOnly) {
@@ -4668,6 +4693,8 @@ function acquireDeviceGpsOnce(onSuccess, onFail, opts) {
     },
     { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
   );
+  }
+  startWebGeolocationFallback();
 }
 
 function handleMandatoryLocationRequest() {
@@ -4696,7 +4723,7 @@ function handleMandatoryLocationRequest() {
       }
       showToast('Please enable Location/GPS to continue.');
     },
-    { allowNetworkFallback: false }
+    { allowNetworkFallback: false, userInitiated: true }
   );
 }
 
@@ -5580,7 +5607,7 @@ document.getElementById('login-gps-btn').addEventListener('click', function () {
       st.textContent = reason;
       showToast('Tap directly on map to drop pin if GPS is off.');
     },
-    { allowNetworkFallback: true }
+    { allowNetworkFallback: true, userInitiated: true }
   );
 });
 
@@ -6756,7 +6783,7 @@ document.getElementById('modal-gps-btn').addEventListener('click', function () {
       st.textContent = reason;
       showToast('Tap directly on map to drop pin if GPS is off.');
     },
-    { allowNetworkFallback: true }
+    { allowNetworkFallback: true, userInitiated: true }
   );
 });
 
@@ -6955,7 +6982,7 @@ document.getElementById('topbar-weather-pill').addEventListener('click', functio
         showToast('Location pinned!');
       }, function () {
         showToast('Tap on the map to set pin.');
-      }, { allowNetworkFallback: true });
+      }, { allowNetworkFallback: true, userInitiated: true });
     });
   }
 
@@ -7700,7 +7727,7 @@ function toggleRiderDutySwitch() {
     function () {
       showToast('लोकेशन (GPS) चालू किए बिना ड्यूटी ON नहीं हो सकती। कृपया GPS ON करें।');
     },
-    { allowNetworkFallback: false, strictGpsOnly: false }
+    { allowNetworkFallback: false, strictGpsOnly: false, userInitiated: true }
   );
 }
 
@@ -10125,7 +10152,7 @@ staffBody.addEventListener('click', function (e) {
         showToast('Current shop GPS pinned—click Save below.');
       },
       function () { showToast('Unable to fetch GPS. Tap on the shop map to pin.'); },
-      { allowNetworkFallback: true }
+      { allowNetworkFallback: true, userInitiated: true }
     );
     return;
   }
@@ -11238,6 +11265,28 @@ document.addEventListener('click', function (e) {
     );
   }
 });
+
+
+window.__sakuraOnNativeGpsResult = function (ok, lat, lng, errMsg) {
+  if (typeof window.__sakuraNativeGpsCallback === 'function') {
+    window.__sakuraNativeGpsCallback(!!ok, lat, lng, errMsg || '');
+  }
+};
+
+document.addEventListener('click', function (ev) {
+  try {
+    var tgt = ev.target;
+    if (!tgt) return;
+    var isPhotoTrigger = (tgt.tagName === 'INPUT' && tgt.type === 'file') ||
+      !!(tgt.closest && tgt.closest('label.photo-picker-btn, [data-order-photo-file], [data-rider-flow-photo-file], #admin-logo-upload'));
+    if (isPhotoTrigger) {
+      var br = window.SakuraAndroid || window.Android || window.AndroidInterface;
+      if (br && typeof br.ensureCameraAndGalleryPermissions === 'function') {
+        br.ensureCameraAndGalleryPermissions();
+      }
+    }
+  } catch (e) {}
+}, true);
 
 applyThemeMode(state.theme);
 syncAllLogos(window.SAKURA_ACTIVE_LOGO, true);
