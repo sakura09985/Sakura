@@ -1,15 +1,10 @@
-const CACHE_NAME = 'sakura-dry-cleaners-v16-4';
+const CACHE_NAME = 'sakura-dry-cleaners-v16-5';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=16',
   './manifest.json',
-  './icon-192.png?v=16',
-  './icon-512.png?v=16',
-  './js/core.js?v=16-4',
-  './js/weather.js?v=16-2',
-  './js/customer.js?v=16',
-  './js/app.js?v=16-4'
+  './icon-192.png',
+  './icon-512.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -31,7 +26,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
-  // NEVER intercept external domains (Map tiles, Leaflet CDN, Firebase, Weather, IP lookup)
+  // NEVER intercept external domains (Map tiles, Leaflet CDN, Firebase, Weather, SheetJS)
   try {
     const reqUrl = new URL(event.request.url);
     if (reqUrl.origin !== self.location.origin) {
@@ -41,7 +36,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin app shell: network-first with safe cache fallback
   event.respondWith(
     fetch(event.request)
       .then((res) => {
