@@ -26,8 +26,9 @@ jobs:
       - name: Prepare www folder automatically
         run: |
           mkdir -p www
-          cp -f index.html manifest.json sw.js www/ 2>/dev/null || true
+          cp -f index.html manifest.json sw.js styles.css www/ 2>/dev/null || true
           cp -f icon-*.png screenshot-*.png www/ 2>/dev/null || true
+          if [ -d "js" ]; then cp -rf js www/; fi
 
       - name: Install dependencies
         run: |
@@ -49,60 +50,38 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Configure AndroidManifest Permissions
+      - name: Configure Android Permissions, GPS Auto-ON & Camera/Gallery Native Bridge
         run: |
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-          if [ -f "$MANIFEST" ]; then
-            for perm in \
-              "android.permission.ACCESS_FINE_LOCATION" \
-              "android.permission.ACCESS_COARSE_LOCATION" \
-              "android.permission.POST_NOTIFICATIONS"
-            do
-              if ! grep -q "$perm" "$MANIFEST"; then
-                sed -i "s|<application|<uses-permission android:name=\"$perm\" />\n    <application|" "$MANIFEST"
-              fi
-            done
-          fi
+          python3 - << 'PYEOF'
+          import os, re, glob
 
-      - name: Update Android Launcher Icons
-        run: |
-          SRC_ICON=""
-          for f in icon-512.png icon-192.png www/icon-512.png www/icon-192.png; do
-            if [ -f "$f" ]; then
-              SRC_ICON="$f"
-              break
-            fi
-          done
+          # 1. Patch AndroidManifest.xml (Location + Camera + Gallery + Android 11+ Camera Queries)
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          with open(manifest_path, "r", encoding="utf-8") as f:
+              m = f.read()
 
-          if [ -n "$SRC_ICON" ]; then
-            for dir in android/app/src/main/res/mipmap-*; do
-              if [ -d "$dir" ]; then
-                for target in "$dir"/ic_launcher*.png; do
-                  [ -e "$target" ] && cp -f "$SRC_ICON" "$target"
-                done
-              fi
-            done
-          fi
+          perms = [
+              '<uses-permission android:name="android.permission.INTERNET" />',
+              '<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />',
+              '<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />',
+              '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />',
+              '<uses-permission android:name="android.permission.CAMERA" />',
+              '<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />',
+              '<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />',
+              '<uses-feature android:name="android.hardware.camera" android:required="false" />',
+              '<uses-feature android:name="android.hardware.location.gps" android:required="false" />'
+          ]
+          for tag in perms:
+              key_m = re.search(r'android:name="([^"]+)"', tag)
+              if key_m and key_m.group(1) not in m:
+                  m = m.replace("<application", "    " + tag + "\n    <application", 1)
 
-      - name: Build Debug APK & Release AAB
-        working-directory: android
-        run: |
-          if [ ! -f "gradlew" ]; then
-            echo "gradlew still missing after cap add android"
-            exit 1
-          fi
-          chmod +x gradlew
-          ./gradlew assembleDebug
-          ./gradlew bundleRelease
-
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: sakura-android-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-
-      - name: Upload Play Store AAB Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: sakura-playstore-aab
-          path: android/app/build/outputs/bundle/release/app-release.aab
+          if "android.media.action.IMAGE_CAPTURE" not in m:
+              queries_block = (
+                  "    <queries>\n"
+                  "        <intent>\n"
+                  "            <action android:name=\"android.media.action.IMAGE_CAPTURE\" />\n"
+                  "        </intent>\n"
+                  "        <intent>\n"
+                  "            <action android:name=\"android.intent.action.GET_CONTENT\" />\n"
+                  
