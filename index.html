@@ -4287,6 +4287,12 @@ function pullAllFromCloud(showFeedback, onComplete) {
           writeJSON(KEYS.CUSTOMERS, state.customers);
         }
 
+        sendDirectFirebase('GET', 'notifications', null, function (notifMap, okNtf) {
+          if (okNtf && notifMap && typeof notifMap === 'object') {
+            processIncomingCloudNotifications(notifMap);
+          }
+        });
+
         sendDirectFirebase('GET', 'referrals', null, function (refMap) {
           isPullingCloud = false;
           if (refMap && typeof refMap === 'object') {
@@ -4887,49 +4893,57 @@ state.riderLive = readJSON(RIDER_LIVE_KEY, {
   updatedAt: ''
 });
 
-function requestNotificationPermissionSilent() {
+var SAKURA_DEVICE_ID_KEY = 'sakura_device_id_v1';
+var SAKURA_SEEN_NOTIFS_KEY = 'sakura_seen_notif_ids_v1';
+var SAKURA_NOTIF_SEEDED_KEY = 'sakura_notif_boot_seeded_v1';
+
+function getDeviceNotifId() {
   try {
-    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-      Notification.requestPermission().catch(function () {});
+    var id = localStorage.getItem(SAKURA_DEVICE_ID_KEY);
+    if (!id) {
+      id = 'dev_' + Date.now() + '_' + Math.floor(Math.random() * 1000000);
+      localStorage.setItem(SAKURA_DEVICE_ID_KEY, id);
     }
-  } catch (e) {}
+    return id;
+  } catch (e) {
+    return 'dev_mem';
+  }
 }
 
-function showRoleNotification(targetRole, title, body, opts) {
-  opts = opts || {};
-  var nObj = {
-    id: 'ntf_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
-    targetRole: String(targetRole || 'customer').toLowerCase(),
-    title: String(title || 'Sakura Update'),
-    body: String(body || ''),
-    orderId: opts.orderId || '',
-    employeeId: opts.employeeId || '',
-    createdAt: new Date().toISOString(),
-    acked: false
-  };
-  state.notifications.unshift(nObj);
-  state.notifications = state.notifications.slice(0, 120);
-  writeJSON(NOTIF_LOG_KEY, state.notifications);
-  fbRequest('PUT', 'notifications/' + encodeURIComponent(nObj.id), nObj);
+function getSeenNotifMap() {
+  var map = readJSON(SAKURA_SEEN_NOTIFS_KEY, {});
+  return (map && typeof map === 'object') ? map : {};
+}
 
-  // System/OS notification only — no in-app notification box
-
+function isNotifAlreadySeen(notifId) {
+  if (!notifId) return true;
+  var map = getSeenNotifMap();
+  if (map[notifId]) return true;
   try {
-    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      if (navigator.serviceWorker && navigator.serviceWorker.ready) {
-        navigator.serviceWorker.ready.then(function (reg) {
-          if (reg && reg.showNotification) {
-            reg.showNotification(nObj.title, {
-              body: nObj.body,
-              icon: window.SAKURA_ACTIVE_LOGO || './icon-192.png',
-              tag: nObj.orderId || nObj.id,
-              renotify: true
-            });
-          }
-        }).catch(function () {});
-      } else {
-        new Notification(nObj.title, { body: nObj.body });
-      }
+    var br = window.SakuraAndroid || window.Android || window.AndroidInterface;
+    if (br && typeof br.isNotificationSeen === 'function' && br.isNotificationSeen(String(notifId))) {
+      map[notifId] = Date.now();
+      writeJSON(SAKURA_SEEN_NOTIFS_KEY, map);
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
+function markNotifSeenEverywhere(notifId) {
+  if (!notifId) return;
+  var map = getSeenNotifMap();
+  map[notifId] = Date.now();
+  var keys = Object.keys(map);
+  if (keys.length > 250) {
+    keys.sort(function (a, b) { return Number(map[a] || 0) - Number(map[b] || 0); });
+    for (var i = 0; i < keys.length - 250; i++) delete map[keys[i]];
+  }
+  writeJSON(SAKURA_SEEN_NOTIFS_KEY, map);
+  try {
+    var br = window.SakuraAndroid || window.Android || window.AndroidInterface;
+    if (br && typeof br.markNotificationSeen === 'function') {
+      br.markNotificationSeen(String(notifId));
     }
   } catch (e) {}
 }
@@ -4939,7 +4953,266 @@ function getCurrentActiveRoleForNotif() {
   if (staffScr && staffScr.classList.contains('active')) {
     return String(state.staffRole || 'admin').toLowerCase();
   }
-  return 'customer';
+  if (state.staffRole && (state.staffRole === 'admin' || state.staffRole === 'employee' || state.staffRole === 'rider')) {
+    return String(state.staffRole).toLowerCase();
+  }
+  var custScr = document.getElementById('screen-customer');
+  if ((custScr && custScr.classList.contains('active')) || state.activePhone) {
+    return 'customer';
+  }
+  return '';
+}
+
+function syncNativeNotificationConfig() {
+  try {
+    var br = window.SakuraAndroid || window.Android || window.AndroidInterface;
+    if (!br) return;
+    if (typeof br.configureNotificationSync === 'function') {
+      var fbUrl = getFirebaseBaseUrl() || '';
+      var fbAuth = (state.firebase && state.firebase.authToken) ? String(state.firebase.authToken).trim() : '';
+      var activeRole = getCurrentActiveRoleForNotif();
+      var custPhone = activeRole === 'customer' ? normalizeIndianPhone10(state.activePhone || '') : '';
+      br.configureNotificationSync(fbUrl, fbAuth, activeRole, custPhone, getDeviceNotifId());
+    }
+  } catch (e) {}
+}
+
+function requestNotificationPermissionSilent() {
+  try {
+    var br = window.SakuraAndroid || window.Android || window.AndroidInterface;
+    if (br && typeof br.ensureNotificationPermission === 'function') {
+      br.ensureNotificationPermission();
+    }
+    syncNativeNotificationConfig();
+  } catch (e) {}
+  try {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      Notification.requestPermission().catch(function () {});
+    }
+  } catch (e) {}
+}
+
+function shouldCurrentDeviceReceiveNotif(nObj) {
+  if (!nObj || !nObj.targetRole) return false;
+  var activeRole = getCurrentActiveRoleForNotif();
+  if (!activeRole) return false;
+  var tRole = String(nObj.targetRole || '').toLowerCase();
+  if (tRole !== activeRole && tRole !== 'all') return false;
+  if (activeRole === 'customer') {
+    var myPhone = normalizeIndianPhone10(state.activePhone || '');
+    var targetPh = normalizeIndianPhone10(nObj.targetPhone || '');
+    if (!myPhone || !targetPh || myPhone !== targetPh) return false;
+  }
+  return true;
+}
+
+function fireSingleBeepDeviceNotification(nObj) {
+  if (!nObj || !nObj.id) return;
+  if (isNotifAlreadySeen(nObj.id)) return;
+  markNotifSeenEverywhere(nObj.id);
+
+  // 1. Native Android APK Notification (Single Beep + Heads-up + Tap-to-Open)
+  try {
+    var br = window.SakuraAndroid || window.Android || window.AndroidInterface;
+    if (br && typeof br.showNativeNotification === 'function') {
+      br.showNativeNotification(
+        String(nObj.title || 'Sakura Dry Cleaners'),
+        String(nObj.body || ''),
+        String(nObj.id),
+        String(nObj.targetRole || ''),
+        String(nObj.orderId || '')
+      );
+      return;
+    }
+  } catch (e) {}
+
+  // 2. PWA / Browser System Notification (Single Beep + Tap-to-Open via Service Worker)
+  try {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      var swOpts = {
+        body: String(nObj.body || ''),
+        icon: window.SAKURA_ACTIVE_LOGO || './icon-192.png',
+        badge: './icon-192.png',
+        tag: String(nObj.id),
+        renotify: false,
+        silent: false,
+        data: {
+          targetRole: String(nObj.targetRole || ''),
+          orderId: String(nObj.orderId || '')
+        }
+      };
+      if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+        navigator.serviceWorker.ready.then(function (reg) {
+          if (reg && reg.showNotification) {
+            reg.showNotification(String(nObj.title || 'Sakura Dry Cleaners'), swOpts);
+          }
+        }).catch(function () {});
+      } else {
+        var n = new Notification(String(nObj.title || 'Sakura Dry Cleaners'), { body: swOpts.body, icon: swOpts.icon, tag: swOpts.tag });
+        n.onclick = function () {
+          try { window.focus(); } catch (er) {}
+          handleSakuraNotificationTap(nObj.targetRole, nObj.orderId);
+        };
+      }
+    }
+  } catch (e) {}
+}
+
+function handleSakuraNotificationTap(targetRole, orderId) {
+  var role = String(targetRole || '').toLowerCase();
+  var oid = String(orderId || '').trim();
+  var activeRole = getCurrentActiveRoleForNotif();
+
+  if (role === 'rider' && activeRole === 'rider') {
+    closeStaffAccountView();
+    state.riderPage = 'queue';
+    renderRiderPortal();
+    if (oid && oid !== '__RIDER_DUTY__') {
+      var hasOrd = state.orders.some(function (o) { return o && o.orderId === oid; });
+      if (hasOrd) {
+        openRiderFlowModal(oid);
+      } else {
+        pullAllFromCloud(false, function () {
+          renderRiderPortal();
+          if (state.orders.some(function (o) { return o && o.orderId === oid; })) {
+            openRiderFlowModal(oid);
+          }
+        });
+      }
+    }
+    return;
+  }
+
+  if (role === 'customer' && activeRole === 'customer') {
+    showScreen('screen-customer');
+    switchCustomerTab('orders');
+    renderCustomerOrders();
+    return;
+  }
+
+  if (role === 'admin' && activeRole === 'admin') {
+    closeStaffAccountView();
+    if (oid === '__RIDER_DUTY__') {
+      state.adminPage = 'rider';
+    } else {
+      state.adminPage = 'controls';
+      state.adminTab = 'orders';
+    }
+    renderAdminPortal();
+    return;
+  }
+
+  if (role === 'employee' && activeRole === 'employee') {
+    closeStaffAccountView();
+    state.empQueueFilter = 'pending';
+    renderEmployeePortal();
+  }
+}
+
+window.__sakuraOnNotificationTap = function (targetRole, orderId) {
+  try { handleSakuraNotificationTap(targetRole, orderId); } catch (e) {}
+};
+
+function consumePendingAndroidNotifTap() {
+  try {
+    var br = window.SakuraAndroid || window.Android || window.AndroidInterface;
+    if (br && typeof br.consumePendingNotificationTap === 'function') {
+      var raw = String(br.consumePendingNotificationTap() || '').trim();
+      if (raw && raw.indexOf('|') !== -1) {
+        var parts = raw.split('|');
+        handleSakuraNotificationTap(parts[0], parts.slice(1).join('|'));
+      }
+    }
+  } catch (e) {}
+}
+
+function processIncomingCloudNotifications(notifMap) {
+  if (!notifMap || typeof notifMap !== 'object') return;
+  var nowMs = Date.now();
+  var isSeeded = false;
+  try { isSeeded = localStorage.getItem(SAKURA_NOTIF_SEEDED_KEY) === 'true'; } catch (e) {}
+
+  var arr = [];
+  var keys = Object.keys(notifMap);
+  for (var i = 0; i < keys.length; i++) {
+    var item = notifMap[keys[i]];
+    if (item && item.id) arr.push(item);
+  }
+  arr.sort(function (a, b) {
+    return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+  });
+
+  var byId = {};
+  for (var j = 0; j < arr.length; j++) byId[arr[j].id] = arr[j];
+  for (var k = 0; k < (state.notifications || []).length; k++) {
+    var loc = state.notifications[k];
+    if (loc && loc.id && !byId[loc.id]) byId[loc.id] = loc;
+  }
+  state.notifications = Object.keys(byId).map(function (id) { return byId[id]; }).sort(function (a, b) {
+    return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+  }).slice(0, 120);
+  writeJSON(NOTIF_LOG_KEY, state.notifications);
+
+  var myDev = getDeviceNotifId();
+  for (var m = arr.length - 1; m >= 0; m--) {
+    var n = arr[m];
+    if (!n || !n.id) continue;
+    var ageMs = nowMs - (Date.parse(n.createdAt || '') || 0);
+    if (!isSeeded && ageMs > 120000) {
+      markNotifSeenEverywhere(n.id);
+      continue;
+    }
+    if (ageMs > 20 * 60 * 1000) {
+      markNotifSeenEverywhere(n.id);
+      continue;
+    }
+    if (isNotifAlreadySeen(n.id)) continue;
+    if (n.senderDeviceId && n.senderDeviceId === myDev) {
+      markNotifSeenEverywhere(n.id);
+      continue;
+    }
+    if (shouldCurrentDeviceReceiveNotif(n)) {
+      fireSingleBeepDeviceNotification(n);
+    }
+  }
+
+  if (!isSeeded) {
+    try { localStorage.setItem(SAKURA_NOTIF_SEEDED_KEY, 'true'); } catch (e) {}
+  }
+  if (typeof syncAdminBottomNavUI === 'function') syncAdminBottomNavUI();
+}
+
+function showRoleNotification(targetRole, title, body, opts) {
+  opts = opts || {};
+  var tRole = String(targetRole || 'customer').toLowerCase();
+  var targetPhone = opts.targetPhone ? normalizeIndianPhone10(opts.targetPhone) : '';
+  if (tRole === 'customer' && !targetPhone && opts.orderId) {
+    var foundOrd = (state.orders || []).find(function (o) { return o && o.orderId === opts.orderId; });
+    if (foundOrd && foundOrd.customerPhone) targetPhone = normalizeIndianPhone10(foundOrd.customerPhone);
+  }
+  var nObj = {
+    id: 'ntf_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
+    targetRole: tRole,
+    targetPhone: targetPhone,
+    title: String(title || 'Sakura Update'),
+    body: String(body || ''),
+    orderId: opts.orderId || '',
+    employeeId: opts.employeeId || '',
+    eventType: opts.eventType || '',
+    senderDeviceId: getDeviceNotifId(),
+    createdAt: new Date().toISOString(),
+    acked: false
+  };
+  state.notifications.unshift(nObj);
+  state.notifications = state.notifications.slice(0, 120);
+  writeJSON(NOTIF_LOG_KEY, state.notifications);
+  fbRequest('PUT', 'notifications/' + encodeURIComponent(nObj.id), nObj);
+
+  if (opts.fireLocally && shouldCurrentDeviceReceiveNotif(nObj)) {
+    fireSingleBeepDeviceNotification(nObj);
+  } else {
+    markNotifSeenEverywhere(nObj.id);
+  }
 }
 
 function ackNotificationById(notifId) {
@@ -6233,6 +6506,9 @@ function enterCustomerApp() {
   showScreen('screen-customer');
   switchCustomerTab('home');
   refreshCustomerUI();
+  requestNotificationPermissionSilent();
+  syncNativeNotificationConfig();
+  setTimeout(consumePendingAndroidNotifTap, 350);
   scrollAppToTop();
   setTimeout(scrollAppToTop, 60);
   setTimeout(scrollAppToTop, 220);
@@ -6892,9 +7168,9 @@ function createAndDispatchOrder(isInstantPickup, noteText) {
   state.orders.unshift(orderObj);
   writeJSON(KEYS.ORDERS, state.orders);
   pushOrderToCloud(orderObj);
-  showRoleNotification('admin', 'New Order ' + orderId, cust.name + ' booked ' + orderObj.deliveryType + ' pickup.', { orderId: orderId });
-  showRoleNotification('rider', 'New Pickup ' + orderId, 'Address: ' + addr.text, { orderId: orderId });
-  showRoleNotification('employee', 'Order Logged ' + orderId, orderObj.deliveryType + ' order added to queue.', { orderId: orderId });
+  showRoleNotification('customer', '✅ Order Confirmed (' + orderId + ')', 'Aapka ' + orderObj.deliveryType + ' pickup order confirm ho gaya hai.', { orderId: orderId, targetPhone: cust.phone, eventType: 'order_placed', fireLocally: true });
+  showRoleNotification('admin', '🆕 New Order (' + orderId + ')', cust.name + ' (' + cust.phone + ') • ' + orderObj.deliveryType + ' • ' + addr.text, { orderId: orderId, eventType: 'order_placed' });
+  showRoleNotification('rider', '🆕 New Pickup (' + orderId + ')', cust.name + ' (' + cust.phone + ') • ' + addr.text, { orderId: orderId, eventType: 'new_pickup' });
   updateFloatingRiderTrackerBar();
 
   if (snapshotItems.length > 0) {
@@ -6936,6 +7212,14 @@ function cancelOrderById(orderId, actorLabel) {
   if (!updatedOrd) return false;
   writeJSON(KEYS.ORDERS, state.orders);
   pushOrderToCloud(updatedOrd);
+  if (actorLabel === 'Customer') {
+    showRoleNotification('admin', '❌ Order Cancelled by Customer (' + orderId + ')', (updatedOrd.customerName || 'Customer') + ' cancelled order ' + orderId + '.', { orderId: orderId, eventType: 'order_cancelled' });
+  } else {
+    showRoleNotification('customer', '❌ Order Cancelled (' + orderId + ')', 'Aapka order ' + orderId + ' cancel kar diya gaya hai.', { orderId: orderId, targetPhone: updatedOrd.customerPhone, eventType: 'order_cancelled' });
+    if (actorLabel !== 'Admin') {
+      showRoleNotification('admin', '❌ Order Cancelled by ' + actorLabel + ' (' + orderId + ')', actorLabel + ' cancelled order ' + orderId + '.', { orderId: orderId, eventType: 'order_cancelled' });
+    }
+  }
   updateFloatingRiderTrackerBar();
   return true;
 }
@@ -7608,6 +7892,7 @@ document.getElementById('topbar-weather-pill').addEventListener('click', functio
 
   function handleSwitchLogoutAction() {
     state.activePhone = '';
+    syncNativeNotificationConfig();
     try { localStorage.removeItem(KEYS.ACTIVE_PHONE); } catch (e) {}
     renderLoginScreen();
     showScreen('screen-login');
@@ -7710,6 +7995,9 @@ function enterStaffRole(role) {
   syncAdminBottomNavUI();
   syncRiderBottomNavUI();
   syncEmployeeBottomNavUI();
+  requestNotificationPermissionSilent();
+  syncNativeNotificationConfig();
+  setTimeout(consumePendingAndroidNotifTap, 350);
   ensureMandatoryLocationPermission(role.toUpperCase());
 }
 
@@ -7784,6 +8072,10 @@ function addPhotoToOrder(orderId, dataUrl, caption, actorRole) {
   writeJSON(KEYS.ORDERS, state.orders);
   pushOrderPhotosToCloud(ord);
   pushOrderToCloud(ord);
+  if (String(actorRole || '').toLowerCase() !== 'admin') {
+    var whoCap = String(actorRole || 'Staff').toLowerCase() === 'rider' ? 'Rider' : 'Employee';
+    showRoleNotification('admin', '📷 ' + whoCap + ' Uploaded Photo (' + orderId + ')', (entry.caption ? entry.caption : (whoCap + ' uploaded a garment photo for approval.')), { orderId: orderId, eventType: 'photo_uploaded' });
+  }
   return true;
 }
 
@@ -8092,7 +8384,8 @@ function renderEmployeePortal() {
   var empFilter = state.empQueueFilter || 'pending';
 
   var validOrders = (state.orders || []).filter(function (o) {
-    return o && o.status !== 'Cancelled';
+    if (!o || o.status === 'Cancelled') return false;
+    return !!(o.handoverConfirmed || o.status === 'In Processing' || o.status === 'Ready for Delivery' || o.status === 'Delivered');
   });
 
   var pendingOrders = validOrders.filter(function (o) {
@@ -8256,6 +8549,7 @@ function toggleRiderDutySwitch() {
   var isOn = !!(state.riderLive && state.riderLive.active);
   if (isOn) {
     stopRiderLiveLocation();
+    showRoleNotification('admin', '🔴 Rider Duty OFF', 'Rider (RDR-01) duty se offline ho gaya hai.', { orderId: '__RIDER_DUTY__', eventType: 'rider_duty_off' });
     renderRiderPortal();
     showToast(tRider('r_duty_off'));
     return;
@@ -8265,6 +8559,7 @@ function toggleRiderDutySwitch() {
     function (fix) {
       publishRiderLiveCoords(fix.lat, fix.lng, { accuracy: fix.accuracy, speed: fix.speed });
       startContinuousRiderLiveLocation((state.riderLive && state.riderLive.orderId) || '', 'RDR-01');
+      showRoleNotification('admin', '🟢 Rider Duty ON', 'Rider (RDR-01) ab duty par online aa gaya hai.', { orderId: '__RIDER_DUTY__', eventType: 'rider_duty_on' });
       triggerRiderDutyGreenFlash();
       renderRiderPortal();
     },
@@ -8294,6 +8589,30 @@ function renderRiderFlowModalContent() {
   if (!ord) { closeModal('modal-rider-flow'); return; }
 
   if (title) title.textContent = '🛵 ' + ord.orderId + ' • ' + ord.customerName;
+
+  var rCleanPh = String(ord.customerPhone || '').replace(/\D/g, '');
+  var rWaPh = rCleanPh.length === 10 ? ('91' + rCleanPh) : rCleanPh;
+  var rMapTarget = ord.mapsUrl || ((ord.lat != null && ord.lng != null) ? ('https://maps.google.com/?q=' + ord.lat + ',' + ord.lng) : 'https://maps.google.com');
+  var rItemsSummary = (ord.items && ord.items.length)
+    ? ord.items.map(function (it) { return esc(it.name) + ' ×' + it.qty; }).join(', ')
+    : 'Instant Doorstep Pickup';
+  var custDetailBannerHtml =
+    '<div style="padding:10px 12px;border-radius:12px;background:var(--pearl);border:1.5px solid var(--royal-border);margin-bottom:12px;">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:3px;">' +
+        '<strong style="font-size:14.5px;color:var(--black);">' + esc(ord.customerName) + '</strong>' +
+        renderStaffDeliveryBadge(ord.deliveryType, ord.createdAt) +
+      '</div>' +
+      renderFirstOrderBadgeHtml(ord, state.settings.riderLang !== 'en') +
+      '<div style="font-size:12.5px;color:var(--text-secondary);margin-bottom:2px;">📞 +91 ' + esc(rCleanPh) + '</div>' +
+      '<div style="font-size:12.5px;color:var(--muted);margin-bottom:4px;">📍 ' + esc(ord.addressText || '') + '</div>' +
+      '<div style="font-size:11.5px;color:var(--royal-deep);font-weight:700;margin-bottom:8px;">🧺 ' + rItemsSummary + '</div>' +
+      (ord.note ? '<div style="font-size:11.5px;color:#B45309;font-weight:700;margin-bottom:8px;">📝 ' + esc(ord.note) + '</div>' : '') +
+      '<div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:6px;">' +
+        '<a href="tel:+91' + esc(rCleanPh) + '" class="btn btn-primary btn-sm">' + esc(tRider('r_call')) + '</a>' +
+        '<a href="https://wa.me/' + esc(rWaPh) + '" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm">' + esc(tRider('r_wa')) + '</a>' +
+        '<a href="' + esc(rMapTarget) + '" target="_blank" rel="noopener" class="btn btn-outline btn-sm">' + esc(tRider('r_map')) + '</a>' +
+      '</div>' +
+    '</div>';
 
   var isAppointed = !!ord.riderAppointed;
   var arrivedOk = !!ord.riderArrivedAtLocation;
@@ -8370,7 +8689,7 @@ function renderRiderFlowModalContent() {
       '<button type="button" class="btn btn-royal rider-step-big-btn" data-rider-status="Delivered" data-order-id="' + esc(ord.orderId) + '">' + esc(tRider('r_step_6_btn')) + '</button>';
   }
 
-  body.innerHTML = stepHtml;
+  body.innerHTML = custDetailBannerHtml + stepHtml;
 }
 
 function renderRiderPortal() {
@@ -10320,8 +10639,13 @@ staffBody.addEventListener('click', function (e) {
     }
     writeJSON(KEYS.ORDERS, state.orders);
     if (updatedOrd) pushOrderToCloud(updatedOrd);
-    if (nextSt === 'Ready for Delivery') {
-      showRoleNotification('admin', 'Order Cleaned (' + oid + ')', 'Vendor marked order ' + oid + ' as Ready for Delivery.', { orderId: oid });
+    var cPhoneEmp = updatedOrd ? updatedOrd.customerPhone : '';
+    if (nextSt === 'In Processing') {
+      showRoleNotification('admin', '🧼 Employee Started Work (' + oid + ')', 'Employee marked order ' + oid + ' as In Processing.', { orderId: oid, eventType: 'emp_working' });
+      showRoleNotification('customer', '🧼 Order In Processing (' + oid + ')', 'Aapke kapdon par cleaning shuru ho gayi hai.', { orderId: oid, targetPhone: cPhoneEmp, eventType: 'status_changed' });
+    } else if (nextSt === 'Ready for Delivery') {
+      showRoleNotification('admin', '✅ Employee Work Done (' + oid + ')', 'Employee marked order ' + oid + ' as Ready for Delivery.', { orderId: oid, eventType: 'emp_done' });
+      showRoleNotification('customer', '✨ Order Ready for Delivery (' + oid + ')', 'Aapka order ' + oid + ' ready hai — jald delivery hogi!', { orderId: oid, targetPhone: cPhoneEmp, eventType: 'status_changed' });
     }
     renderEmployeePortal();
     showToast(nextSt === 'Ready for Delivery' ? (oid + ' marked Done / Saaf!') : (oid + ' marked Working!'));
@@ -10352,8 +10676,7 @@ staffBody.addEventListener('click', function (e) {
           pushOrderToCloud(targetOrd);
         }
         startContinuousRiderLiveLocation(oid, 'RDR-01');
-        showRoleNotification('customer', 'Rider Appointed (' + oid + ')', 'Rider has accepted your pickup and is on the way. Tap View below to track live.', { orderId: oid });
-        showRoleNotification('admin', 'Rider Active (' + oid + ')', 'Rider appointed & live location streaming.', { orderId: oid });
+        showRoleNotification('admin', '🛵 Rider Started Pickup (' + oid + ')', 'Rider appointed & heading to customer for ' + oid + '.', { orderId: oid, eventType: 'rider_appoint' });
         renderRiderPortal();
         showToast('Rider appointed & live location started!');
       }
@@ -10382,7 +10705,7 @@ staffBody.addEventListener('click', function (e) {
               pushOrderToCloud(targetOrd);
             }
             publishRiderLiveCoords(fix.lat, fix.lng, { orderId: oid, arrivedOrderId: oid, accuracy: fix.accuracy });
-            showRoleNotification('customer', 'Reached at your location (' + oid + ')', 'Rider has reached at your location for order ' + oid + '.', { orderId: oid });
+            showRoleNotification('customer', '🛵 Rider Gate Par Pahunch Gaya! (' + oid + ')', 'Sakura Rider aapki location ke bahar khada hai.', { orderId: oid, eventType: 'rider_arrived' });
             showRoleNotification('admin', 'Rider at Location (' + oid + ')', 'Rider confirmed arrival OK for order ' + oid, { orderId: oid });
             renderRiderPortal();
             showToast('Location reached OK! Customer notified.');
@@ -10395,7 +10718,7 @@ staffBody.addEventListener('click', function (e) {
               writeJSON(KEYS.ORDERS, state.orders);
               pushOrderToCloud(targetOrd);
             }
-            showRoleNotification('customer', 'Reached at your location (' + oid + ')', 'Rider has reached at your location for order ' + oid + '.', { orderId: oid });
+            showRoleNotification('customer', '🛵 Rider Gate Par Pahunch Gaya! (' + oid + ')', 'Sakura Rider aapki location ke bahar khada hai.', { orderId: oid, eventType: 'rider_arrived' });
             showRoleNotification('admin', 'Rider at Location (' + oid + ')', 'Rider confirmed arrival OK for order ' + oid, { orderId: oid });
             renderRiderPortal();
             showToast('Arrival OK recorded! Customer notified.');
@@ -10486,7 +10809,7 @@ staffBody.addEventListener('click', function (e) {
           writeJSON(KEYS.ORDERS, state.orders);
           pushOrderToCloud(targetOrd);
         }
-        showRoleNotification('employee', 'Handover Double-Verified (' + oid + ')', 'Order ' + oid + ' double-checked & handed over under Employee ID: ' + empId, { orderId: oid, employeeId: empId });
+        showRoleNotification('employee', '🤝 Naya Order Handover Hua (' + oid + ')', 'Rider ne order ' + oid + ' (' + empId + ') aapko pakda diya hai — check karein!', { orderId: oid, employeeId: empId, eventType: 'handover' });
         showRoleNotification('admin', 'Rider -> Employee Handover (' + oid + ')', 'Double-verified handover completed to ' + empId + ' for order ' + oid, { orderId: oid, employeeId: empId });
         renderRiderPortal();
         showToast('Double-verified handover done to ' + empId + '!');
@@ -10585,7 +10908,10 @@ staffBody.addEventListener('change', function (e) {
       }
     }
     writeJSON(KEYS.ORDERS, state.orders);
-    if (updatedOrd) pushOrderToCloud(updatedOrd);
+    if (updatedOrd) {
+      pushOrderToCloud(updatedOrd);
+      showRoleNotification('customer', '🔔 Order ' + statusSel.value + ' (' + orderId + ')', 'Aapka order ' + orderId + ' ab "' + statusSel.value + '" ho gaya hai.', { orderId: orderId, targetPhone: updatedOrd.customerPhone, eventType: 'status_changed' });
+    }
     showToast('Order ' + orderId + ' updated to ' + statusSel.value);
     return;
   }
@@ -11474,8 +11800,7 @@ if (riderFlowBodyEl) {
         pushOrderToCloud(ord);
       }
       startContinuousRiderLiveLocation(oid, 'RDR-01');
-      showRoleNotification('customer', 'Rider on the way (' + oid + ')', 'Sakura rider is heading to your location for pickup.', { orderId: oid });
-      showRoleNotification('admin', 'Rider Dispatched (' + oid + ')', 'Rider started pickup for ' + oid + '.', { orderId: oid });
+      showRoleNotification('admin', '🛵 Rider Started Pickup (' + oid + ')', 'Rider started pickup for ' + oid + '.', { orderId: oid, eventType: 'rider_appoint' });
       renderRiderFlowModalContent();
       renderRiderPortal();
       return;
@@ -11491,7 +11816,7 @@ if (riderFlowBodyEl) {
         writeJSON(KEYS.ORDERS, state.orders);
         pushOrderToCloud(ord);
       }
-      showRoleNotification('customer', 'Rider Arrived (' + oid + ')', 'Sakura rider has reached your doorstep.', { orderId: oid });
+      showRoleNotification('customer', '🛵 Rider Gate Par Pahunch Gaya! (' + oid + ')', 'Sakura Rider aapki location ke bahar khada hai.', { orderId: oid, eventType: 'rider_arrived' });
       showRoleNotification('admin', 'Rider Reached (' + oid + ')', 'Rider reached doorstep for ' + oid + '.', { orderId: oid });
       renderRiderFlowModalContent();
       renderRiderPortal();
@@ -11577,7 +11902,7 @@ if (riderFlowBodyEl) {
             writeJSON(KEYS.ORDERS, state.orders);
             pushOrderToCloud(targetOrd);
           }
-          showRoleNotification('employee', 'Handover Confirmed (' + oid + ')', 'Rider handed over ' + oid + ' to ' + empId + '.', { orderId: oid });
+          showRoleNotification('employee', '🤝 Naya Order Handover Hua (' + oid + ')', 'Rider ne order ' + oid + ' (' + empId + ') aapko pakda diya hai — check karein!', { orderId: oid, employeeId: empId, eventType: 'handover' });
           showRoleNotification('admin', 'Handover Done (' + oid + ')', 'Rider handed over ' + oid + ' to ' + empId + '.', { orderId: oid });
           renderRiderFlowModalContent();
           renderRiderPortal();
@@ -11892,8 +12217,20 @@ updateApkInstallButtons();
 syncAllLogos(window.SAKURA_ACTIVE_LOGO, true);
 updateCloudBadgeUI();
 initSilentPWA();
+syncNativeNotificationConfig();
 pullAllFromCloud(false);
 startFirebaseLiveStream();
+setTimeout(consumePendingAndroidNotifTap, 1900);
+
+try {
+  if (navigator.serviceWorker && navigator.serviceWorker.addEventListener) {
+    navigator.serviceWorker.addEventListener('message', function (ev) {
+      if (ev && ev.data && ev.data.type === 'SAKURA_NOTIF_CLICK') {
+        handleSakuraNotificationTap(ev.data.targetRole, ev.data.orderId);
+      }
+    });
+  }
+} catch (e) {}
 
 setInterval(function () {
   if (getFirebaseBaseUrl()) {
@@ -11902,7 +12239,7 @@ setInterval(function () {
       pullAllFromCloud(false);
     }
   }
-}, 12000);
+}, 8000);
 
 })();
   </script>

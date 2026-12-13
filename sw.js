@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sakura-dry-cleaners-v18';
+const CACHE_NAME = 'sakura-dry-cleaners-v19';
 const ASSETS = [
   './',
   './index.html',
@@ -49,5 +49,29 @@ self.addEventListener('fetch', (event) => {
       .catch(() =>
         caches.match(event.request).then((cached) => cached || new Response('', { status: 503 }))
       )
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const data = (event.notification && event.notification.data) || {};
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for (let i = 0; i < clientList.length; i++) {
+        const client = clientList[i];
+        if ('focus' in client) {
+          client.focus();
+          client.postMessage({
+            type: 'SAKURA_NOTIF_CLICK',
+            targetRole: data.targetRole || '',
+            orderId: data.orderId || ''
+          });
+          return;
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow('./');
+      }
+    })
   );
 });
