@@ -493,7 +493,33 @@ var STAFF_I18N = {
     acc_lang_sub: 'हिंदी या अंग्रेज़ी बदलें',
     acc_controls: 'त्वरित विकल्प',
     acc_sync: '🔄 ऑर्डर अभी सिंक करें',
-    acc_logout: '🚪 लॉगआउट करें'
+    acc_logout: '🚪 लॉगआउट करें',
+    bp_today_done: 'आज पूरे हुए',
+    bp_step_go: 'निकलें',
+    bp_step_arr: 'पहुँचे',
+    bp_step_pick: 'पिकअप',
+    bp_step_ho: 'वेंडर',
+    bp_step_del: 'डिलीवरी',
+    bp_geo_locked_cust: 'ग्राहक की लोकेशन के 120 मीटर के अंदर पहुँचने पर ही अगला स्टेप खुलेगा',
+    bp_geo_locked_shop: 'सकुरा दुकान के 150 मीटर के अंदर पहुँचने पर ही वापसी पुष्टि खुलेगी',
+    bp_geo_unlocked: 'आप लोकेशन पर पहुँच चुके हैं — अब स्लाइड करें!',
+    bp_geo_no_gps: 'लाइव लोकेशन (GPS) नहीं मिल रही। कृपया GPS चालू करें और रिफ्रेश दबाएं।',
+    bp_geo_away: 'दूर हैं',
+    bp_geo_at_spot: 'लोकेशन पर हैं',
+    bp_geo_refresh: '🔄 GPS जांचें',
+    bp_geo_nav: '🗺️ रास्ता खोलें',
+    bp_geo_verifying: 'लाइव GPS लोकेशन की जांच हो रही है...',
+    bp_geo_too_far_toast: 'अभी आप लोकेशन से दूर हैं! 120 मीटर के अंदर पहुँचने के बाद ही आगे बढ़ सकते हैं।',
+    bp_geo_shop_far_toast: 'अभी आप सकुरा दुकान से दूर हैं! दुकान के 150 मीटर के अंदर पहुँचें।',
+    bp_slide_start: 'स्लाइड करें • पिकअप शुरू करें',
+    bp_slide_arrived: 'स्लाइड करें • लोकेशन पर पहुँच गया',
+    bp_slide_locked: '🔒 पहले लोकेशन पर पहुँचें (120m)',
+    bp_slide_locked_shop: '🔒 पहले सकुरा दुकान पहुँचें (150m)',
+    bp_slide_picked: 'स्लाइड करें • कपड़े उठा लिए',
+    bp_slide_del_arrived: 'स्लाइड करें • डिलीवरी लोकेशन पर पहुँच गया',
+    bp_slide_delivered: 'स्लाइड करें • ऑर्डर डिलीवर हो गया',
+    bp_step_6a_title: 'चरण 6A • डिलीवरी के लिए ग्राहक के घर पहुँचें',
+    bp_del_arrived_toast: 'डिलीवरी लोकेशन पर पहुँचने की पुष्टि हो गई! ग्राहक को सूचना भेज दी गई।'
   },
   en: {
     lang_label: 'Language',
@@ -627,7 +653,33 @@ var STAFF_I18N = {
     acc_lang_sub: 'Switch between Hindi and US English',
     acc_controls: 'Quick Staff Controls',
     acc_sync: '🔄 Sync Orders Now',
-    acc_logout: '🚪 Log Out'
+    acc_logout: '🚪 Log Out',
+    bp_today_done: 'Done Today',
+    bp_step_go: 'Start',
+    bp_step_arr: 'Arrive',
+    bp_step_pick: 'Pick Up',
+    bp_step_ho: 'Vendor',
+    bp_step_del: 'Deliver',
+    bp_geo_locked_cust: 'Move within 120m of customer location to unlock the next step',
+    bp_geo_locked_shop: 'Move within 150m of Sakura Shop to confirm shop return',
+    bp_geo_unlocked: 'Location verified — slide below to continue!',
+    bp_geo_no_gps: 'Waiting for live GPS signal. Turn ON GPS and tap Refresh GPS.',
+    bp_geo_away: 'away',
+    bp_geo_at_spot: 'At Location',
+    bp_geo_refresh: '🔄 Refresh GPS',
+    bp_geo_nav: '🗺️ Navigate',
+    bp_geo_verifying: 'Verifying live GPS distance...',
+    bp_geo_too_far_toast: 'You are too far from the location! Reach within 120m to proceed.',
+    bp_geo_shop_far_toast: 'You are too far from Sakura Shop! Reach within 150m to confirm return.',
+    bp_slide_start: 'Slide to Start Pickup',
+    bp_slide_arrived: 'Slide to Mark Arrived',
+    bp_slide_locked: '🔒 Reach within 120m to Unlock',
+    bp_slide_locked_shop: '🔒 Reach Sakura Shop (150m) to Unlock',
+    bp_slide_picked: 'Slide to Mark Picked Up',
+    bp_slide_del_arrived: 'Slide • Reached for Delivery',
+    bp_slide_delivered: 'Slide to Mark Delivered',
+    bp_step_6a_title: 'Step 6A • Reach Customer Doorstep for Delivery',
+    bp_del_arrived_toast: 'Delivery arrival verified! Customer notified.'
   }
 };
 
@@ -1174,14 +1226,396 @@ function initRiderFullScreenMap() {
   renderRiderMapBottomOverlay();
 }
 
+/* =========================================================
+   BLINKIT DELIVERY PARTNER ENGINE:
+   - Strict Live GPS Geofence (120m Customer Pickup & Delivery, 150m Shop Return)
+   - Live Distance Radar + Auto-Unlock on Arrival
+   - Tactile Slide-to-Confirm Action Bars
+   ========================================================= */
+var RIDER_GEOFENCE_CUSTOMER_M = 120;
+var RIDER_GEOFENCE_SHOP_M = 150;
 var activeRiderFlowOrderId = null;
 var riderFlowDamageMode = {};
+var riderFlowGpsPollTimer = null;
+
+function formatDistanceMeters(distM) {
+  if (distM == null || isNaN(distM)) return '--';
+  if (distM < 1000) return Math.round(distM) + ' m';
+  return (distM / 1000).toFixed(2) + ' km';
+}
+
+function computeRiderGeofenceState(targetLat, targetLng, maxMeters) {
+  var maxM = Number(maxMeters || RIDER_GEOFENCE_CUSTOMER_M);
+  if (targetLat == null || targetLng == null || isNaN(Number(targetLat)) || isNaN(Number(targetLng))) {
+    return { hasTarget: false, hasGps: true, distM: 0, maxM: maxM, inside: true, pct: 100, distLabel: '0 m' };
+  }
+  var rl = state.riderLive || {};
+  var updMs = rl.updatedAt ? Date.parse(rl.updatedAt) : 0;
+  var isRecent = updMs > 0 && (Date.now() - updMs) < 90000;
+  if (rl.lat == null || rl.lng == null || isNaN(Number(rl.lat)) || isNaN(Number(rl.lng)) || !isRecent) {
+    return { hasTarget: true, hasGps: false, distM: null, maxM: maxM, inside: false, pct: 0, distLabel: '--' };
+  }
+  var distKm = computeDistanceKm(Number(rl.lat), Number(rl.lng), Number(targetLat), Number(targetLng));
+  var distM = Math.max(0, Math.round(distKm * 1000));
+  var inside = distM <= maxM;
+  var pct = inside ? 100 : Math.max(8, Math.min(96, Math.round((1 - Math.min(distM, 2000) / 2000) * 100)));
+  return {
+    hasTarget: true,
+    hasGps: true,
+    distM: distM,
+    maxM: maxM,
+    inside: inside,
+    pct: pct,
+    distLabel: formatDistanceMeters(distM)
+  };
+}
+
+function verifyRiderGeofenceLive(targetLat, targetLng, maxMeters, onAllowed, onBlocked) {
+  var maxM = Number(maxMeters || RIDER_GEOFENCE_CUSTOMER_M);
+  if (targetLat == null || targetLng == null || isNaN(Number(targetLat)) || isNaN(Number(targetLng))) {
+    if (onAllowed) onAllowed(null);
+    return;
+  }
+  // Fast-path: if live hardware GPS fix is <= 20s fresh and already inside geofence, pass immediately!
+  var rl = state.riderLive || {};
+  var updMs = rl.updatedAt ? Date.parse(rl.updatedAt) : 0;
+  if (rl.lat != null && rl.lng != null && updMs > 0 && (Date.now() - updMs) <= 20000) {
+    var curDistM = Math.round(computeDistanceKm(Number(rl.lat), Number(rl.lng), Number(targetLat), Number(targetLng)) * 1000);
+    if (curDistM <= maxM) {
+      if (onAllowed) onAllowed({ lat: Number(rl.lat), lng: Number(rl.lng), accuracy: rl.accuracy || 15, distM: curDistM });
+      return;
+    }
+  }
+
+  // Otherwise force fresh strict hardware GPS verification!
+  showToast(tRider('bp_geo_verifying'));
+  acquireDeviceGpsOnce(
+    function (fix) {
+      if (!fix || fix.lat == null || fix.lng == null || fix.source === 'network') {
+        if (onBlocked) onBlocked(null, tRider('bp_geo_no_gps'));
+        return;
+      }
+      publishRiderLiveCoords(fix.lat, fix.lng, { accuracy: fix.accuracy, speed: fix.speed });
+      var freshDistM = Math.round(computeDistanceKm(Number(fix.lat), Number(fix.lng), Number(targetLat), Number(targetLng)) * 1000);
+      if (freshDistM <= maxM) {
+        if (onAllowed) onAllowed({ lat: fix.lat, lng: fix.lng, accuracy: fix.accuracy, distM: freshDistM });
+      } else {
+        var msg = (maxM === RIDER_GEOFENCE_SHOP_M ? tRider('bp_geo_shop_far_toast') : tRider('bp_geo_too_far_toast')) +
+          ' (' + formatDistanceMeters(freshDistM) + ' ' + tRider('bp_geo_away') + ')';
+        if (onBlocked) onBlocked(freshDistM, msg);
+      }
+    },
+    function () {
+      if (onBlocked) onBlocked(null, tRider('bp_geo_no_gps'));
+    },
+    { allowNetworkFallback: false, strictGpsOnly: true, userInitiated: true }
+  );
+}
+
+function buildBlinkitStepperHtml(activeIdx) {
+  var steps = [
+    tRider('bp_step_go'),
+    tRider('bp_step_arr'),
+    tRider('bp_step_pick'),
+    tRider('bp_step_ho'),
+    tRider('bp_step_del')
+  ];
+  return '<div class="bp-stepper">' +
+    steps.map(function (lbl, i) {
+      var cls = i < activeIdx ? 'done' : (i === activeIdx ? 'active' : '');
+      var dotTxt = i < activeIdx ? '✓' : String(i + 1);
+      return '<div class="bp-step-item ' + cls + '">' +
+        '<div class="bp-step-dot">' + dotTxt + '</div>' +
+        '<div class="bp-step-lbl">' + esc(lbl) + '</div>' +
+      '</div>';
+    }).join('') +
+  '</div>';
+}
+
+function buildBlinkitGeofenceCardHtml(geo, lockedHintText, navUrl, targetLat, targetLng) {
+  var stateCls = !geo.hasGps ? 'no-gps' : (geo.inside ? 'unlocked' : '');
+  var headTxt = !geo.hasGps
+    ? ('⚠️ ' + tRider('bp_geo_no_gps'))
+    : (geo.inside
+        ? ('✅ ' + geo.distLabel + ' • ' + tRider('bp_geo_at_spot'))
+        : ('🔒 ' + geo.distLabel + ' ' + tRider('bp_geo_away')));
+  var subTxt = !geo.hasGps
+    ? ''
+    : (geo.inside ? tRider('bp_geo_unlocked') : lockedHintText);
+  return (
+    '<div id="bp-live-geo-card" class="bp-geo-card ' + stateCls + '" data-geo-lat="' + esc(targetLat != null ? targetLat : '') + '" data-geo-lng="' + esc(targetLng != null ? targetLng : '') + '" data-geo-max="' + esc(geo.maxM) + '">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+        '<strong id="bp-live-geo-head" style="font-size:13.5px;color:' + (geo.inside ? '#15803D' : (!geo.hasGps ? 'var(--red)' : '#B45309')) + ';">' + esc(headTxt) + '</strong>' +
+        '<button type="button" class="btn btn-subtle btn-sm" style="padding:4px 9px;font-size:11px;white-space:nowrap;" data-rider-refresh-geo="1">' + esc(tRider('bp_geo_refresh')) + '</button>' +
+      '</div>' +
+      '<div class="bp-geo-bar-bg"><div id="bp-live-geo-fill" class="bp-geo-bar-fill" style="width:' + geo.pct + '%;"></div></div>' +
+      (subTxt ? '<div id="bp-live-geo-sub" style="font-size:11.5px;font-weight:700;color:var(--text-secondary);margin-bottom:8px;">' + esc(subTxt) + '</div>' : '') +
+      (navUrl ? '<a href="' + esc(navUrl) + '" target="_blank" rel="noopener" class="btn btn-outline btn-block btn-sm" style="font-weight:800;">' + esc(tRider('bp_geo_nav')) + '</a>' : '') +
+    '</div>'
+  );
+}
+
+function buildBlinkitSwipeSliderHtml(cfg) {
+  var locked = !!cfg.locked;
+  var toneCls = cfg.tone === 'blue' ? ' tone-gold' : '';
+  var lockCls = locked ? ' locked' : '';
+  var icon = locked ? '🔒' : '»';
+  return (
+    '<div class="bp-swipe-track' + toneCls + lockCls + '" data-bp-swipe="1" data-swipe-action="' + esc(cfg.action) + '" data-order-id="' + esc(cfg.orderId || '') + '" data-swipe-extra="' + esc(cfg.extra || '') + '" data-swipe-locked="' + (locked ? '1' : '0') + '" data-locked-msg="' + esc(cfg.lockedMsg || tRider('bp_geo_too_far_toast')) + '">' +
+      '<div class="bp-swipe-fill"></div>' +
+      '<div class="bp-swipe-thumb">' + icon + '</div>' +
+      '<div class="bp-swipe-label">' + esc(cfg.label) + '</div>' +
+    '</div>'
+  );
+}
+
+function stopRiderFlowGpsWatch() {
+  if (riderFlowGpsPollTimer) {
+    clearInterval(riderFlowGpsPollTimer);
+    riderFlowGpsPollTimer = null;
+  }
+}
+
+function startRiderFlowGpsWatch() {
+  stopRiderFlowGpsWatch();
+  // Immediately refresh hardware GPS once + poll every 4s while modal is open so geofence unlocks live!
+  acquireDeviceGpsOnce(function (fix) {
+    if (fix && fix.source !== 'network') {
+      publishRiderLiveCoords(fix.lat, fix.lng, { accuracy: fix.accuracy, speed: fix.speed });
+    }
+  }, function () {}, { allowNetworkFallback: false });
+
+  riderFlowGpsPollTimer = setInterval(function () {
+    var modal = document.getElementById('modal-rider-flow');
+    if (!modal || !modal.classList.contains('open')) {
+      stopRiderFlowGpsWatch();
+      return;
+    }
+    acquireDeviceGpsOnce(function (fix) {
+      if (fix && fix.source !== 'network') {
+        publishRiderLiveCoords(fix.lat, fix.lng, { accuracy: fix.accuracy, speed: fix.speed });
+      }
+    }, function () {}, { allowNetworkFallback: false });
+  }, 4000);
+}
+
+function updateRiderFlowGeofenceInPlace() {
+  var modal = document.getElementById('modal-rider-flow');
+  if (!modal || !modal.classList.contains('open')) return;
+  var card = document.getElementById('bp-live-geo-card');
+  if (!card) return;
+  var latStr = card.getAttribute('data-geo-lat');
+  var lngStr = card.getAttribute('data-geo-lng');
+  var maxM = Number(card.getAttribute('data-geo-max') || RIDER_GEOFENCE_CUSTOMER_M);
+  if (!latStr || !lngStr) return;
+
+  var wasUnlocked = card.classList.contains('unlocked');
+  var geo = computeRiderGeofenceState(Number(latStr), Number(lngStr), maxM);
+  // If unlock status flipped (locked -> unlocked or unlocked -> locked), re-render step cleanly so slider unlocks!
+  if (wasUnlocked !== geo.inside) {
+    renderRiderFlowModalContent();
+    return;
+  }
+  // Otherwise smoothly update distance & progress bar in-place without disturbing touch!
+  card.classList.toggle('no-gps', !geo.hasGps);
+  var headEl = document.getElementById('bp-live-geo-head');
+  var fillEl = document.getElementById('bp-live-geo-fill');
+  if (headEl) {
+    headEl.textContent = !geo.hasGps
+      ? ('⚠️ ' + tRider('bp_geo_no_gps'))
+      : (geo.inside ? ('✅ ' + geo.distLabel + ' • ' + tRider('bp_geo_at_spot')) : ('🔒 ' + geo.distLabel + ' ' + tRider('bp_geo_away')));
+  }
+  if (fillEl) fillEl.style.width = geo.pct + '%';
+}
+
+window.__sakuraOnRiderGpsTick = function () {
+  if (state.staffRole !== 'rider') return;
+  refreshRiderFullMapInPlace();
+  updateRiderFlowGeofenceInPlace();
+};
 
 function openRiderFlowModal(orderId) {
   activeRiderFlowOrderId = orderId;
   if (!riderFlowDamageMode[orderId]) riderFlowDamageMode[orderId] = 'none';
   renderRiderFlowModalContent();
   openModal('modal-rider-flow');
+  startRiderFlowGpsWatch();
+}
+
+function executeBlinkitSwipeAction(action, oid, extra) {
+  var ord = state.orders.find(function (o) { return o && o.orderId === oid; });
+  if (!ord) return;
+
+  if (action === 'appoint') {
+    ord.riderAppointed = true;
+    ord.riderAppointedAt = new Date().toISOString();
+    writeJSON(KEYS.ORDERS, state.orders);
+    pushOrderToCloud(ord);
+    startContinuousRiderLiveLocation(oid, 'RDR-01');
+    showRoleNotification('admin', '🛵 Rider Started Pickup (' + oid + ')', 'Rider started pickup for ' + oid + '.', { orderId: oid, eventType: 'rider_appoint' });
+    renderRiderFlowModalContent();
+    renderRiderPortal();
+    return;
+  }
+
+  if (action === 'pickup_arrived') {
+    verifyRiderGeofenceLive(ord.lat, ord.lng, RIDER_GEOFENCE_CUSTOMER_M, function (fix) {
+      ord.riderArrivedAtLocation = true;
+      ord.riderArrivedAt = new Date().toISOString();
+      if (fix) {
+        ord.riderArrivedLat = fix.lat;
+        ord.riderArrivedLng = fix.lng;
+        ord.riderArrivedDistM = fix.distM;
+      }
+      writeJSON(KEYS.ORDERS, state.orders);
+      pushOrderToCloud(ord);
+      showRoleNotification('customer', '🛵 Rider Arrived (' + oid + ')', 'Your Sakura rider has arrived at your doorstep.', { orderId: oid, eventType: 'rider_arrived' });
+      showRoleNotification('admin', 'Rider Reached (' + oid + ')', 'Rider reached doorstep (GPS verified) for ' + oid + '.', { orderId: oid });
+      renderRiderFlowModalContent();
+      renderRiderPortal();
+    }, function (_, errMsg) {
+      showToast(errMsg || tRider('bp_geo_too_far_toast'));
+      renderRiderFlowModalContent();
+    });
+    return;
+  }
+
+  if (action === 'picked_up') {
+    ord.status = 'Picked Up';
+    ord.pickedUpAt = new Date().toISOString();
+    writeJSON(KEYS.ORDERS, state.orders);
+    pushOrderToCloud(ord);
+    showRoleNotification('customer', '📦 Order Picked Up (' + oid + ')', 'Your order ' + oid + ' has been picked up by our Sakura rider.', { orderId: oid, targetPhone: ord.customerPhone, eventType: 'status_changed' });
+    showRoleNotification('admin', 'Order Picked Up (' + oid + ')', 'Rider marked ' + oid + ' as Picked Up.', { orderId: oid });
+    renderRiderFlowModalContent();
+    renderRiderPortal();
+    showToast(oid + ' • ' + tRider('st_picked_up'));
+    return;
+  }
+
+  if (action === 'delivery_arrived') {
+    verifyRiderGeofenceLive(ord.lat, ord.lng, RIDER_GEOFENCE_CUSTOMER_M, function (fix) {
+      ord.riderDeliveryArrived = true;
+      ord.riderDeliveryArrivedAt = new Date().toISOString();
+      if (fix) {
+        ord.riderDeliveryArrivedDistM = fix.distM;
+      }
+      writeJSON(KEYS.ORDERS, state.orders);
+      pushOrderToCloud(ord);
+      showRoleNotification('customer', '🛵 Rider at Doorstep for Delivery (' + oid + ')', 'Your Sakura rider has arrived at your doorstep to deliver order ' + oid + '.', { orderId: oid, targetPhone: ord.customerPhone, eventType: 'rider_delivery_arrived' });
+      showRoleNotification('admin', '📍 Rider at Delivery Doorstep (' + oid + ')', 'Rider reached customer doorstep for delivery of ' + oid + '.', { orderId: oid });
+      renderRiderFlowModalContent();
+      renderRiderPortal();
+      showToast(tRider('bp_del_arrived_toast'));
+    }, function (_, errMsg) {
+      showToast(errMsg || tRider('bp_geo_too_far_toast'));
+      renderRiderFlowModalContent();
+    });
+    return;
+  }
+
+  if (action === 'delivered') {
+    verifyRiderGeofenceLive(ord.lat, ord.lng, RIDER_GEOFENCE_CUSTOMER_M, function () {
+      ord.status = 'Delivered';
+      ord.deliveredAt = new Date().toISOString();
+      writeJSON(KEYS.ORDERS, state.orders);
+      pushOrderToCloud(ord);
+      showRoleNotification('customer', '✅ Order Delivered (' + oid + ')', 'Your order ' + oid + ' has been delivered. Thank you for choosing Sakura!', { orderId: oid, targetPhone: ord.customerPhone, eventType: 'status_changed' });
+      showRoleNotification('admin', '✅ Order Delivered (' + oid + ')', 'Rider delivered order ' + oid + ' (GPS verified).', { orderId: oid });
+      stopRiderFlowGpsWatch();
+      renderRiderFlowModalContent();
+      renderRiderPortal();
+      showToast(oid + ' • ' + tRider('st_delivered'));
+    }, function (_, errMsg) {
+      showToast(errMsg || tRider('bp_geo_too_far_toast'));
+      renderRiderFlowModalContent();
+    });
+  }
+}
+
+function initBlinkitSwipeSliders(container) {
+  if (!container) return;
+  var tracks = container.querySelectorAll('[data-bp-swipe="1"]');
+  for (var i = 0; i < tracks.length; i++) {
+    (function (track) {
+      var thumb = track.querySelector('.bp-swipe-thumb');
+      var fill = track.querySelector('.bp-swipe-fill');
+      if (!thumb || !fill) return;
+      var dragging = false;
+      var startX = 0;
+      var curDx = 0;
+      var maxDx = 0;
+
+      function isLocked() { return track.getAttribute('data-swipe-locked') === '1'; }
+
+      function onDown(clientX) {
+        if (isLocked()) {
+          try { if (navigator.vibrate) navigator.vibrate([30, 40, 30]); } catch (e) {}
+          showToast(track.getAttribute('data-locked-msg') || tRider('bp_geo_too_far_toast'));
+          return;
+        }
+        dragging = true;
+        startX = clientX;
+        curDx = 0;
+        maxDx = Math.max(40, track.clientWidth - 54);
+        thumb.style.transition = 'none';
+        fill.style.transition = 'none';
+      }
+
+      function onMove(clientX) {
+        if (!dragging) return;
+        curDx = Math.max(0, Math.min(maxDx, clientX - startX));
+        thumb.style.transform = 'translate3d(' + curDx + 'px, 0, 0)';
+        fill.style.width = (52 + curDx) + 'px';
+      }
+
+      function onUp() {
+        if (!dragging) return;
+        dragging = false;
+        if (maxDx > 0 && curDx >= maxDx * 0.74) {
+          thumb.style.transition = 'transform 0.14s ease';
+          thumb.style.transform = 'translate3d(' + maxDx + 'px, 0, 0)';
+          fill.style.width = '100%';
+          try { if (navigator.vibrate) navigator.vibrate(55); } catch (e) {}
+          var act = track.getAttribute('data-swipe-action');
+          var oid = track.getAttribute('data-order-id');
+          var ext = track.getAttribute('data-swipe-extra');
+          setTimeout(function () { executeBlinkitSwipeAction(act, oid, ext); }, 120);
+        } else {
+          thumb.style.transition = 'transform 0.22s ease';
+          fill.style.transition = 'width 0.22s ease';
+          thumb.style.transform = 'translate3d(0px, 0, 0)';
+          fill.style.width = '52px';
+        }
+      }
+
+      track.addEventListener('touchstart', function (ev) {
+        if (ev.touches.length === 1) onDown(ev.touches[0].clientX);
+      }, { passive: true });
+      track.addEventListener('touchmove', function (ev) {
+        if (dragging && ev.touches.length === 1) {
+          ev.preventDefault();
+          onMove(ev.touches[0].clientX);
+        }
+      }, { passive: false });
+      track.addEventListener('touchend', onUp);
+      track.addEventListener('touchcancel', onUp);
+
+      track.addEventListener('mousedown', function (ev) {
+        if (ev.button !== 0) return;
+        ev.preventDefault();
+        onDown(ev.clientX);
+        var mm = function (e2) { onMove(e2.clientX); };
+        var mu = function () {
+          window.removeEventListener('mousemove', mm);
+          window.removeEventListener('mouseup', mu);
+          onUp();
+        };
+        window.addEventListener('mousemove', mm);
+        window.addEventListener('mouseup', mu);
+      });
+    })(tracks[i]);
+  }
 }
 
 function renderRiderFlowModalContent() {
@@ -1190,7 +1624,7 @@ function renderRiderFlowModalContent() {
   var title = document.getElementById('rider-flow-title');
   if (!body || !oid) return;
   var ord = state.orders.find(function (o) { return o.orderId === oid; });
-  if (!ord) { closeModal('modal-rider-flow'); return; }
+  if (!ord) { closeModal('modal-rider-flow'); stopRiderFlowGpsWatch(); return; }
 
   if (title) title.textContent = '🛵 ' + ord.orderId + ' • ' + ord.customerName;
 
@@ -1199,13 +1633,34 @@ function renderRiderFlowModalContent() {
   var rMapTarget = ord.lat != null
     ? ('https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(ord.lat + ',' + ord.lng) + '&travelmode=driving')
     : (ord.mapsUrl || 'https://maps.google.com');
+  var shopLat = Number(state.settings.shopLat || 29.3854421);
+  var shopLng = Number(state.settings.shopLng || 76.9487159);
+  var shopNavUrl = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(shopLat + ',' + shopLng) + '&travelmode=driving';
   var pcs = getOrderTotalPiecesCount(ord);
   var rItemsSummary = (ord.items && ord.items.length)
     ? ord.items.map(function (it) { return esc(it.name) + ' ×' + it.qty; }).join(', ')
     : (tRider('r_instant_bag') + (pcs > 0 ? (' • ' + pcs + ' ' + tRider('r_pieces_unit')) : ''));
 
+  var isAppointed = !!ord.riderAppointed;
+  var arrivedOk = !!ord.riderArrivedAtLocation;
+  var damageChecked = !!ord.riderDamageChecked;
+  var isPickedUp = (ord.status === 'Picked Up' || ord.status === 'In Processing' || ord.status === 'Ready for Delivery' || ord.status === 'Delivered');
+  var isHandoverDone = !!ord.handoverConfirmed;
+  var isShopReturnDone = !!ord.shopReturnConfirmed;
+  var isDelArrived = !!ord.riderDeliveryArrived;
+  var isDelivered = (ord.status === 'Delivered');
+
+  var activeStepIdx = 0;
+  if (isDelivered) activeStepIdx = 5;
+  else if (isShopReturnDone || ord.status === 'Ready for Delivery') activeStepIdx = 4;
+  else if (isPickedUp) activeStepIdx = 3;
+  else if (arrivedOk) activeStepIdx = 2;
+  else if (isAppointed) activeStepIdx = 1;
+
+  var stepperHtml = buildBlinkitStepperHtml(activeStepIdx);
+
   var custDetailBannerHtml =
-    '<div style="padding:10px 12px;border-radius:12px;background:var(--pearl);border:1.5px solid var(--royal-border);margin-bottom:12px;">' +
+    '<div style="padding:10px 12px;border-radius:12px;background:var(--pearl);border:1.5px solid var(--border);margin-bottom:10px;">' +
       '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:3px;">' +
         '<strong style="font-size:14.5px;color:var(--black);">' + esc(ord.customerName) + '</strong>' +
         renderStaffDeliveryBadge(ord.deliveryType, ord.createdAt, 24) +
@@ -1222,14 +1677,6 @@ function renderRiderFlowModalContent() {
       '</div>' +
     '</div>';
 
-  var isAppointed = !!ord.riderAppointed;
-  var arrivedOk = !!ord.riderArrivedAtLocation;
-  var damageChecked = !!ord.riderDamageChecked;
-  var isPickedUp = (ord.status === 'Picked Up' || ord.status === 'In Processing' || ord.status === 'Ready for Delivery' || ord.status === 'Delivered');
-  var isHandoverDone = !!ord.handoverConfirmed;
-  var isShopReturnDone = !!ord.shopReturnConfirmed;
-  var isDelivered = (ord.status === 'Delivered');
-
   var stepHtml = '';
   if (isDelivered) {
     stepHtml =
@@ -1239,17 +1686,31 @@ function renderRiderFlowModalContent() {
       '</div>';
   } else if (!isAppointed) {
     stepHtml =
-      '<div style="font-size:14px;font-weight:800;margin-bottom:10px;">' + esc(tRider('r_step_1_title')) + '</div>' +
-      '<button type="button" class="btn btn-royal rider-step-big-btn" data-rider-appoint-order="' + esc(ord.orderId) + '">' + esc(tRider('r_step_1_btn')) + '</button>';
+      '<div style="font-size:13.5px;font-weight:800;margin-bottom:10px;">' + esc(tRider('r_step_1_title')) + '</div>' +
+      buildBlinkitSwipeSliderHtml({
+        action: 'appoint',
+        orderId: ord.orderId,
+        label: tRider('bp_slide_start'),
+        locked: false
+      });
   } else if (!arrivedOk) {
+    // STRICT BLINKIT GEOFENCE LOCK: Cannot mark Arrived until within 120m of customer location!
+    var geoP = computeRiderGeofenceState(ord.lat, ord.lng, RIDER_GEOFENCE_CUSTOMER_M);
     stepHtml =
-      '<div style="font-size:14px;font-weight:800;margin-bottom:10px;">' + esc(tRider('r_step_2_title')) + '</div>' +
-      '<button type="button" class="btn btn-royal rider-step-big-btn" data-rider-arrived-ok="' + esc(ord.orderId) + '">' + esc(tRider('r_step_2_btn')) + '</button>';
+      '<div style="font-size:13.5px;font-weight:800;margin-bottom:8px;">' + esc(tRider('r_step_2_title')) + '</div>' +
+      buildBlinkitGeofenceCardHtml(geoP, tRider('bp_geo_locked_cust'), rMapTarget, ord.lat, ord.lng) +
+      buildBlinkitSwipeSliderHtml({
+        action: 'pickup_arrived',
+        orderId: ord.orderId,
+        label: geoP.inside ? tRider('bp_slide_arrived') : tRider('bp_slide_locked'),
+        locked: !geoP.inside,
+        lockedMsg: tRider('bp_geo_too_far_toast')
+      });
   } else if (!isPickedUp && !damageChecked) {
     var mode = riderFlowDamageMode[oid] || 'none';
     var draft = pendingOrderPhotoDrafts[oid] || {};
     stepHtml =
-      '<div style="font-size:14px;font-weight:800;margin-bottom:10px;">' + esc(tRider('r_step_3_title')) + '</div>' +
+      '<div style="font-size:13.5px;font-weight:800;margin-bottom:10px;">' + esc(tRider('r_step_3_title')) + '</div>' +
       '<div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;">' +
         '<button type="button" class="btn ' + (mode === 'none' ? 'btn-royal' : 'btn-outline') + ' rider-step-big-btn" data-rider-dmg-mode="none" data-order-id="' + esc(oid) + '">' + esc(tRider('r_step_3_nodmg')) + '</button>' +
         '<button type="button" class="btn ' + (mode === 'damage' ? 'btn-danger' : 'btn-outline') + ' rider-step-big-btn" data-rider-dmg-mode="damage" data-order-id="' + esc(oid) + '">' + esc(tRider('r_step_3_dmg')) + '</button>' +
@@ -1278,9 +1739,14 @@ function renderRiderFlowModalContent() {
         '</div>'
       : '';
     stepHtml =
-      '<div style="font-size:14px;font-weight:800;margin-bottom:10px;">' + esc(tRider('r_step_4_title')) + '</div>' +
+      '<div style="font-size:13.5px;font-weight:800;margin-bottom:10px;">' + esc(tRider('r_step_4_title')) + '</div>' +
       pieceCounterHtml +
-      '<button type="button" class="btn btn-royal rider-step-big-btn" data-rider-status="Picked Up" data-order-id="' + esc(ord.orderId) + '">' + esc(tRider('r_step_4_btn')) + '</button>';
+      buildBlinkitSwipeSliderHtml({
+        action: 'picked_up',
+        orderId: ord.orderId,
+        label: tRider('bp_slide_picked'),
+        locked: false
+      });
   } else if (!isHandoverDone) {
     var handoverDoneList = Array.isArray(ord.handoverPiecesDone) ? ord.handoverPiecesDone : [];
     var assignedEmp = ord.assignedEmployeeId || 'VENDOR-01';
@@ -1297,16 +1763,34 @@ function renderRiderFlowModalContent() {
         }).join('')
       : '<div style="font-size:12.5px;color:var(--muted);margin-bottom:8px;">' + esc(tRider('r_step_5_bag_handover')) + (pcs > 0 ? (' (' + pcs + ' ' + esc(tRider('r_pieces_unit')) + ')') : '') + '</div>';
     stepHtml =
-      '<div style="font-size:14px;font-weight:800;margin-bottom:10px;">' + esc(tRider('r_step_5_title')) + '</div>' +
+      '<div style="font-size:13.5px;font-weight:800;margin-bottom:10px;">' + esc(tRider('r_step_5_title')) + '</div>' +
       pieceRows +
       '<div style="margin-top:10px;">' +
         '<input type="text" class="form-input" style="margin-bottom:8px;font-size:13.5px;" placeholder="' + esc(tRider('r_step_5_emp_ph')) + '" value="' + esc(assignedEmp) + '" data-rider-emp-id="' + esc(ord.orderId) + '" />' +
         '<button type="button" class="btn btn-primary rider-step-big-btn" data-confirm-employee-handover="' + esc(ord.orderId) + '">' + esc(tRider('r_step_5_btn')) + '</button>' +
       '</div>';
   } else if (!isShopReturnDone && ord.status !== 'Ready for Delivery') {
+    // Shop return geofence for Rider (150m of Sakura Shop)
+    var geoShop = computeRiderGeofenceState(shopLat, shopLng, RIDER_GEOFENCE_SHOP_M);
     stepHtml =
-      '<div style="font-size:14px;font-weight:800;margin-bottom:10px;">' + esc(tRider('r_step_5b_title')) + '</div>' +
-      '<button type="button" class="btn btn-royal rider-step-big-btn" data-confirm-shop-return="' + esc(ord.orderId) + '">' + esc(tRider('r_step_5b_btn')) + '</button>';
+      '<div style="font-size:13.5px;font-weight:800;margin-bottom:8px;">' + esc(tRider('r_step_5b_title')) + '</div>' +
+      buildBlinkitGeofenceCardHtml(geoShop, tRider('bp_geo_locked_shop'), shopNavUrl, shopLat, shopLng) +
+      '<button type="button" class="btn ' + (geoShop.inside ? 'btn-royal' : 'btn-subtle') + ' rider-step-big-btn" data-confirm-shop-return="' + esc(ord.orderId) + '">' +
+        esc(geoShop.inside ? tRider('r_step_5b_btn') : tRider('bp_slide_locked_shop')) +
+      '</button>';
+  } else if (!isDelArrived) {
+    // STRICT BLINKIT DELIVERY GEOFENCE: Rider MUST reach customer doorstep (<=120m) before marking Delivered!
+    var geoDel = computeRiderGeofenceState(ord.lat, ord.lng, RIDER_GEOFENCE_CUSTOMER_M);
+    stepHtml =
+      '<div style="font-size:13.5px;font-weight:800;margin-bottom:8px;">' + esc(tRider('bp_step_6a_title')) + '</div>' +
+      buildBlinkitGeofenceCardHtml(geoDel, tRider('bp_geo_locked_cust'), rMapTarget, ord.lat, ord.lng) +
+      buildBlinkitSwipeSliderHtml({
+        action: 'delivery_arrived',
+        orderId: ord.orderId,
+        label: geoDel.inside ? tRider('bp_slide_del_arrived') : tRider('bp_slide_locked'),
+        locked: !geoDel.inside,
+        lockedMsg: tRider('bp_geo_too_far_toast')
+      });
   } else {
     var finalAmt = ord.finalBillAmount != null && Number(ord.finalBillAmount) > 0 ? Number(ord.finalBillAmount) : getOrderEstimatedAmount(ord).min;
     var isPaidR = ord.paymentStatus === 'Paid';
@@ -1322,17 +1806,28 @@ function renderRiderFlowModalContent() {
             '</div>' +
           '</div>';
     }
-    var returnShortcut = !isShopReturnDone
-      ? '<button type="button" class="btn btn-outline btn-block btn-sm" style="margin-bottom:8px;" data-confirm-shop-return="' + esc(ord.orderId) + '">' + esc(tRider('r_step_5b_btn')) + '</button>'
-      : '';
+    var geoDelFinal = computeRiderGeofenceState(ord.lat, ord.lng, RIDER_GEOFENCE_CUSTOMER_M);
     stepHtml =
-      returnShortcut +
       payBoxHtml +
-      '<div style="font-size:14px;font-weight:800;margin-bottom:10px;">' + esc(tRider('r_step_6_title')) + '</div>' +
-      '<button type="button" class="btn btn-royal rider-step-big-btn" data-rider-status="Delivered" data-order-id="' + esc(ord.orderId) + '">' + esc(tRider('r_step_6_btn')) + '</button>';
+      '<div style="font-size:13.5px;font-weight:800;margin-bottom:10px;">' + esc(tRider('r_step_6_title')) + '</div>' +
+      buildBlinkitSwipeSliderHtml({
+        action: 'delivered',
+        orderId: ord.orderId,
+        label: geoDelFinal.inside ? tRider('bp_slide_delivered') : tRider('bp_slide_locked'),
+        locked: !geoDelFinal.inside,
+        lockedMsg: tRider('bp_geo_too_far_toast')
+      });
   }
 
-  body.innerHTML = custDetailBannerHtml + stepHtml;
+  body.innerHTML = stepperHtml + custDetailBannerHtml + stepHtml;
+  initBlinkitSwipeSliders(body);
+}
+
+function getRiderDeliveredTodayCount() {
+  var todayStr = new Date().toDateString();
+  return (state.orders || []).filter(function (o) {
+    return o && o.status === 'Delivered' && o.deliveredAt && new Date(o.deliveredAt).toDateString() === todayStr;
+  }).length;
 }
 
 function renderRiderOrderCardsListHtml(list, isHistoryTab) {
@@ -1341,6 +1836,11 @@ function renderRiderOrderCardsListHtml(list, isHistoryTab) {
       esc(isHistoryTab ? tRider('r_no_history') : tRider('r_no_orders')) +
     '</div>';
   }
+  var shopLat = Number(state.settings.shopLat || 29.3854421);
+  var shopLng = Number(state.settings.shopLng || 76.9487159);
+  var refLat = (state.riderLive && state.riderLive.lat != null) ? Number(state.riderLive.lat) : shopLat;
+  var refLng = (state.riderLive && state.riderLive.lng != null) ? Number(state.riderLive.lng) : shopLng;
+
   return '<div style="display:flex;flex-direction:column;gap:10px;">' +
     list.map(function (ord) {
       var cleanPh = String(ord.customerPhone || '').replace(/\D/g, '');
@@ -1351,6 +1851,9 @@ function renderRiderOrderCardsListHtml(list, isHistoryTab) {
       var itemsCount = getOrderTotalPiecesCount(ord);
       var started = !!(ord.riderAppointed || ord.status !== 'Pickup Requested');
       var isDelivered = ord.status === 'Delivered';
+      var distPill = (ord.lat != null && ord.lng != null)
+        ? '<span class="bp-dist-badge">📍 ' + esc(formatDistanceMeters(computeDistanceKm(refLat, refLng, Number(ord.lat), Number(ord.lng)) * 1000)) + '</span>'
+        : '';
       var collectAmt = ord.finalBillAmount != null && Number(ord.finalBillAmount) > 0 ? Number(ord.finalBillAmount) : 0;
       var payTag = collectAmt > 0
         ? (ord.paymentStatus === 'Paid'
@@ -1359,9 +1862,12 @@ function renderRiderOrderCardsListHtml(list, isHistoryTab) {
         : '';
 
       return (
-        '<div class="card card-royal" style="padding:13px;">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;">' +
-            '<strong style="font-size:14px;">' + esc(ord.orderId) + '</strong>' +
+        '<div class="card bp-order-card' + (ord.deliveryType === 'Express' ? ' is-express' : '') + '">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;flex-wrap:wrap;">' +
+            '<div style="display:flex;align-items:center;gap:6px;">' +
+              '<strong style="font-size:14px;">' + esc(ord.orderId) + '</strong>' +
+              distPill +
+            '</div>' +
             '<div style="display:flex;align-items:center;gap:6px;">' +
               renderStaffDeliveryBadge(ord.deliveryType, ord.createdAt, 24) +
               '<span class="status-pill">' + esc(translateStatusForRole(ord.status, 'rider')) + '</span>' +
@@ -1377,7 +1883,7 @@ function renderRiderOrderCardsListHtml(list, isHistoryTab) {
             '<a href="' + esc(mapTarget) + '" target="_blank" rel="noopener" class="btn btn-outline btn-sm">' + esc(tRider('r_map')) + '</a>' +
           '</div>' +
           (!isDelivered
-            ? '<button type="button" class="btn btn-royal rider-step-big-btn" style="padding:11px;" data-open-rider-flow="' + esc(ord.orderId) + '">' +
+            ? '<button type="button" class="btn btn-royal rider-step-big-btn" style="padding:11px;background:#0C831F;border-color:#0C831F;" data-open-rider-flow="' + esc(ord.orderId) + '">' +
                 esc(started ? tRider('r_next_btn') : tRider('r_start_btn')) +
               '</button>'
             : (ord.deliveredAt ? '<div style="font-size:11.5px;color:var(--green);font-weight:800;">✅ ' + esc(new Date(ord.deliveredAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })) + '</div>' : '')) +
@@ -1393,6 +1899,7 @@ function renderRiderPortal() {
   syncRiderBottomNavUI();
   var isDutyOn = !!(state.riderLive && state.riderLive.active);
   var curPage = state.riderPage || 'queue';
+  var doneToday = getRiderDeliveredTodayCount();
 
   if (curPage === 'queue' && isDutyOn && riderViewMode === 'map') {
     var unpickedCnt = getUnpickedLiveOrdersForMap().length;
@@ -1400,8 +1907,9 @@ function renderRiderPortal() {
       '<div class="rider-fs-wrap">' +
         '<div id="rider-fullscreen-map-box" style="width:100%;height:100%;"></div>' +
         '<div class="rider-fs-top">' +
-          '<div style="display:flex;align-items:center;gap:9px;min-width:0;">' +
+          '<div style="display:flex;align-items:center;gap:8px;min-width:0;">' +
             '<button type="button" class="duty-switch-btn compact on" data-rider-toggle-duty="1" aria-label="Toggle Rider Duty"><span class="duty-switch-knob">✓</span></button>' +
+            '<span class="bp-online-dot"></span>' +
             '<div id="rider-fs-duty-count" style="font-size:13px;font-weight:900;color:#4ADE80;white-space:nowrap;">' + esc(tRider('r_duty_on')) + ' (' + unpickedCnt + ')</div>' +
           '</div>' +
           '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">' +
@@ -1418,21 +1926,25 @@ function renderRiderPortal() {
   destroyRiderFullMap();
 
   var mapBackBtn = (curPage === 'queue' && isDutyOn)
-    ? '<button type="button" class="btn btn-royal btn-sm" style="padding:6px 10px;font-size:12px;" data-rider-view-mode="map">' + esc(tRider('r_view_map')) + '</button>'
+    ? '<button type="button" class="btn btn-royal btn-sm" style="padding:6px 10px;font-size:12px;background:#0C831F;border-color:#16A34A;" data-rider-view-mode="map">' + esc(tRider('r_view_map')) + '</button>'
     : '';
 
   var dutyCard =
-    '<div class="card ' + (isDutyOn ? 'card-royal' : '') + '" style="margin-bottom:12px;padding:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;' + (isDutyOn ? 'border-color:#16A34A;' : '') + '">' +
+    '<div class="bp-partner-strip' + (isDutyOn ? '' : ' offline') + '">' +
       '<div style="min-width:0;flex:1;">' +
-        '<div style="font-size:16px;font-weight:900;color:' + (isDutyOn ? 'var(--green)' : 'var(--black)') + ';">' + esc(isDutyOn ? tRider('r_duty_on') : tRider('r_duty_off')) + '</div>' +
-        '<div style="font-size:12px;color:var(--muted);margin-top:2px;">' + esc(isDutyOn ? tRider('r_duty_sub_on') : tRider('r_duty_sub_off')) + '</div>' +
+        '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">' +
+          (isDutyOn ? '<span class="bp-online-dot"></span>' : '') +
+          '<span style="font-size:15.5px;font-weight:900;color:' + (isDutyOn ? '#4ADE80' : '#E4E4E7') + ';">' + esc(isDutyOn ? tRider('r_duty_on') : tRider('r_duty_off')) + '</span>' +
+          '<span class="bp-stat-chip">🏆 ' + esc(tRider('bp_today_done')) + ': ' + doneToday + '</span>' +
+        '</div>' +
+        '<div style="font-size:11.5px;color:#CBD5E1;margin-top:3px;">' + esc(isDutyOn ? tRider('r_duty_sub_on') : tRider('r_duty_sub_off')) + '</div>' +
       '</div>' +
       '<div style="display:flex;align-items:center;gap:7px;flex-shrink:0;">' +
         mapBackBtn +
         '<button type="button" class="duty-switch-btn' + (isDutyOn ? ' on' : '') + '" data-rider-toggle-duty="1" aria-label="Toggle Rider Duty">' +
           '<span class="duty-switch-knob">' + (isDutyOn ? '✓' : '⏻') + '</span>' +
         '</button>' +
-        '<button type="button" class="btn btn-subtle btn-sm" style="padding:7px 9px;" data-staff-pull-cloud="1">🔄</button>' +
+        '<button type="button" class="btn btn-subtle btn-sm" style="padding:7px 9px;background:#1E293B;color:#FFFFFF;border-color:#334155;" data-staff-pull-cloud="1">🔄</button>' +
       '</div>' +
     '</div>';
 
@@ -1443,7 +1955,6 @@ function renderRiderPortal() {
       return o.status === 'Delivered' && isWithinRolling15Days(o.deliveredAt || o.updatedAt);
     });
   } else if (curPage === 'active') {
-    // Show ALL unfinished orders (Pending Pickups + Picked Up + In Processing + Ready for Delivery) so customer orders are ALWAYS visible even without the map!
     list = allValid.filter(function (o) {
       return o.status === 'Pickup Requested' || o.status === 'Picked Up' || o.status === 'In Processing' || o.status === 'Ready for Delivery';
     });
@@ -3040,8 +3551,12 @@ staffBody.addEventListener('click', function (e) {
 
   var arrBtn = e.target.closest('[data-rider-arrived-ok]');
   if (arrBtn) {
-    var oid = arrBtn.getAttribute('data-rider-arrived-ok');
-    var ord = state.orders.find(function (o) { return o.orderId === oid; });
+    executeBlinkitSwipeAction('pickup_arrived', arrBtn.getAttribute('data-rider-arrived-ok'), '');
+    return;
+  }
+  if (false) {
+    var oid = '';
+    var ord = null;
     openRiderStepConfirmModal({
       title: '📍 Step 2: Reached at Location?',
       desc: 'Have you arrived at <strong>' + esc(ord ? ord.customerName : '') + '</strong> (' + esc(oid) + ')? Confirming will notify the customer.',
@@ -4172,18 +4687,7 @@ if (riderFlowBodyEl) {
 
     var arrBtn = e.target.closest('[data-rider-arrived-ok]');
     if (arrBtn) {
-      var oid = arrBtn.getAttribute('data-rider-arrived-ok');
-      var ord = state.orders.find(function (o) { return o.orderId === oid; });
-      if (ord) {
-        ord.riderArrivedAtLocation = true;
-        ord.riderArrivedAt = new Date().toISOString();
-        writeJSON(KEYS.ORDERS, state.orders);
-        pushOrderToCloud(ord);
-      }
-      showRoleNotification('customer', '🛵 Rider Arrived (' + oid + ')', 'Your Sakura rider has arrived at your doorstep.', { orderId: oid, eventType: 'rider_arrived' });
-      showRoleNotification('admin', 'Rider Reached (' + oid + ')', 'Rider reached doorstep for ' + oid + '.', { orderId: oid });
-      renderRiderFlowModalContent();
-      renderRiderPortal();
+      executeBlinkitSwipeAction('pickup_arrived', arrBtn.getAttribute('data-rider-arrived-ok'), '');
       return;
     }
 
@@ -4330,11 +4834,42 @@ document.addEventListener('click', function (e) {
     showToast('Billing & payment status saved!');
     return;
   }
+  var refreshGeoBtn = e.target.closest('[data-rider-refresh-geo]');
+  if (refreshGeoBtn) {
+    showToast(tRider('bp_geo_verifying'));
+    acquireDeviceGpsOnce(function (fix) {
+      if (fix && fix.source !== 'network') {
+        publishRiderLiveCoords(fix.lat, fix.lng, { accuracy: fix.accuracy, speed: fix.speed });
+        renderRiderFlowModalContent();
+      } else {
+        showToast(tRider('bp_geo_no_gps'));
+      }
+    }, function () {
+      showToast(tRider('bp_geo_no_gps'));
+    }, { allowNetworkFallback: false, strictGpsOnly: true, userInitiated: true });
+    return;
+  }
+
   var retBtn = e.target.closest('[data-confirm-shop-return]');
   if (retBtn) {
     var rOid = retBtn.getAttribute('data-confirm-shop-return');
     var ord = state.orders.find(function (o) { return o && o.orderId === rOid; });
     if (!ord) return;
+    if (state.staffRole === 'rider') {
+      var shLat = Number(state.settings.shopLat || 29.3854421);
+      var shLng = Number(state.settings.shopLng || 76.9487159);
+      var shGeo = computeRiderGeofenceState(shLat, shLng, RIDER_GEOFENCE_SHOP_M);
+      if (!shGeo.inside) {
+        verifyRiderGeofenceLive(shLat, shLng, RIDER_GEOFENCE_SHOP_M, function () {
+          renderRiderFlowModalContent();
+          showToast(tRider('bp_geo_unlocked'));
+        }, function (_, errMsg) {
+          showToast(errMsg || tRider('bp_geo_shop_far_toast'));
+          renderRiderFlowModalContent();
+        });
+        return;
+      }
+    }
     var items = Array.isArray(ord.items) ? ord.items : [];
     var pcs = getOrderTotalPiecesCount(ord);
     var chkHtml = items.length > 0

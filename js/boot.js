@@ -36,13 +36,13 @@ function ensureStaffModuleLoaded(onReady) {
 
   function loadStaffAfterHitech() {
     if (window.__SAKURA_STAFF_LOADED && typeof enterStaffRole === 'function') { doneOk(); return; }
-    loadSingleScriptOnce('./js/staff.js?v=21-3', doneOk, doneErr);
+    loadSingleScriptOnce('./js/staff.js?v=21-4', doneOk, doneErr);
   }
 
   if (window.__SAKURA_HITECH_LOADED) {
     loadStaffAfterHitech();
   } else {
-    loadSingleScriptOnce('./js/hitech.js?v=21-3', loadStaffAfterHitech, doneErr);
+    loadSingleScriptOnce('./js/hitech.js?v=21-4', loadStaffAfterHitech, doneErr);
   }
 }
 

@@ -2501,6 +2501,9 @@ function publishRiderLiveCoords(lat, lng, extra) {
   if (document.getElementById('modal-live-rider') && document.getElementById('modal-live-rider').classList.contains('open')) {
     updateLiveRiderModalMap(activeTrackerOrderId);
   }
+  if (typeof window.__sakuraOnRiderGpsTick === 'function') {
+    try { window.__sakuraOnRiderGpsTick(payload); } catch (e) {}
+  }
 }
 
 function startContinuousRiderLiveLocation(orderId, riderId) {
@@ -2540,9 +2543,11 @@ function startContinuousRiderLiveLocation(orderId, riderId) {
   window.__riderLiveHeartbeat = setInterval(function () {
     if (state.staffRole !== 'rider' && !state.riderLive.active) return;
     acquireDeviceGpsOnce(function (fix) {
-      publishRiderLiveCoords(fix.lat, fix.lng, { riderId: rId, orderId: oId, accuracy: fix.accuracy });
-    });
-  }, 12000);
+      if (fix && fix.source !== 'network') {
+        publishRiderLiveCoords(fix.lat, fix.lng, { riderId: rId, orderId: oId, accuracy: fix.accuracy });
+      }
+    }, function () {}, { allowNetworkFallback: false });
+  }, 6000);
 }
 
 function updateFloatingRiderTrackerBar() {
