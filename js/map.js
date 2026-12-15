@@ -41,7 +41,7 @@ function createSakuraSlippyMap(containerId, cfg) {
   var rawLng = (cfg.lng != null) ? cfg.lng : cfg.centerLng;
   var centerLat = (rawLat != null && !isNaN(Number(rawLat))) ? Number(rawLat) : Number(state.settings.shopLat || 29.3854421);
   var centerLng = (rawLng != null && !isNaN(Number(rawLng))) ? Number(rawLng) : Number(state.settings.shopLng || 76.9487159);
-  var MIN_ZOOM = 8, MAX_ZOOM = 18;
+  var MIN_ZOOM = 8, MAX_ZOOM = 17;
   var zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number(cfg.zoom || 16)));
   var mode = 'street'; // 'street' | 'satellite'
   var streetProviderIdx = 0;
