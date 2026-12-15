@@ -11,46 +11,53 @@ function loadSingleScriptOnce(src, onOk, onErr) {
   document.body.appendChild(sc);
 }
 
-function ensureStaffModuleLoaded(onReady) {
-  if (window.__SAKURA_STAFF_LOADED && window.__SAKURA_HITECH_LOADED && typeof enterStaffRole === 'function') {
+var __loadedScriptsMap = {};
+
+function loadScriptsSequential(urls, onOk, onErr) {
+  var list = (urls || []).slice();
+  function next() {
+    if (!list.length) { if (onOk) onOk(); return; }
+    var u = list.shift();
+    if (__loadedScriptsMap[u]) { next(); return; }
+    loadSingleScriptOnce(u, function () {
+      __loadedScriptsMap[u] = true;
+      next();
+    }, function () {
+      if (onErr) onErr();
+    });
+  }
+  next();
+}
+
+function ensureStaffModuleLoaded(roleArg, onReadyArg) {
+  var role = (typeof roleArg === 'string' && roleArg) ? roleArg.toLowerCase() : String(state.staffRole || 'admin').toLowerCase();
+  var onReady = (typeof roleArg === 'function') ? roleArg : onReadyArg;
+  var needed = [];
+  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=22');
+  if (role === 'rider') {
+    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=22');
+  } else if (role === 'employee') {
+    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=22');
+  } else {
+    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=22');
+    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=22');
+  }
+  if (!needed.length) {
     if (onReady) onReady();
     return;
   }
-  if (onReady) __staffLoadQueue.push(onReady);
-  if (__staffLoadingNow) return;
-  __staffLoadingNow = true;
-
-  function doneOk() {
-    __staffLoadingNow = false;
-    var q = __staffLoadQueue.slice();
-    __staffLoadQueue = [];
-    for (var i = 0; i < q.length; i++) {
-      try { q[i](); } catch (err) {}
-    }
-  }
-  function doneErr() {
-    __staffLoadingNow = false;
-    __staffLoadQueue = [];
+  loadScriptsSequential(needed, function () {
+    if (onReady) { try { onReady(); } catch (err) {} }
+  }, function () {
     showToast('Could not load Staff portal module. Please check your connection.');
-  }
-
-  function loadStaffAfterHitech() {
-    if (window.__SAKURA_STAFF_LOADED && typeof enterStaffRole === 'function') { doneOk(); return; }
-    loadSingleScriptOnce('./js/staff.js?v=21-4', doneOk, doneErr);
-  }
-
-  if (window.__SAKURA_HITECH_LOADED) {
-    loadStaffAfterHitech();
-  } else {
-    loadSingleScriptOnce('./js/hitech.js?v=21-4', loadStaffAfterHitech, doneErr);
-  }
+  });
 }
 
 state.cart = normalizeCartState(readJSON(KEYS.CART, {}));
 writeJSON(KEYS.CART, state.cart);
 
 if (state.staffRole && (state.staffRole === 'admin' || state.staffRole === 'employee' || state.staffRole === 'rider')) {
-  ensureStaffModuleLoaded();
+  ensureStaffModuleLoaded(state.staffRole);
 }
 
 function routeAfterSplash() {
@@ -61,7 +68,7 @@ function routeAfterSplash() {
   setTimeout(function () { if (splash) splash.style.display = 'none'; }, 280);
 
   if (state.staffRole && (state.staffRole === 'admin' || state.staffRole === 'employee' || state.staffRole === 'rider')) {
-    ensureStaffModuleLoaded(function () {
+    ensureStaffModuleLoaded(state.staffRole, function () {
       enterStaffRole(state.staffRole);
       ensureMandatoryLocationPermission(state.staffRole.toUpperCase());
     });
@@ -250,7 +257,7 @@ document.getElementById('pin-keypad').addEventListener('click', function (e) {
         showRoleNotification('admin', '🔑 Rider Logged In', 'Rider has logged into the Rider Portal.', { orderId: '__RIDER_DUTY__', eventType: 'rider_login' });
       }
       showToast('Opening ' + chosenRole.toUpperCase() + ' portal...');
-      ensureStaffModuleLoaded(function () { enterStaffRole(chosenRole); });
+      ensureStaffModuleLoaded(chosenRole, function () { enterStaffRole(chosenRole); });
     } else {
       pinFailedAttempts++;
       if (pinFailedAttempts >= 5) {
@@ -343,10 +350,16 @@ try {
 } catch (e) {}
 
 setInterval(function () {
-  if (getFirebaseBaseUrl()) {
+  if (getFirebaseBaseUrl() && document.visibilityState === 'visible') {
     flushSyncQueue();
-    if (document.visibilityState === 'visible') {
-      pullAllFromCloud(false);
-    }
+    pullAllFromCloud(false);
   }
-}, 8000);
+}, 15000);
+
+// Lightweight 5-second riderLive-only refresh (~180 bytes) ONLY while Admin watches Live Rider Tracking map!
+setInterval(function () {
+  if (document.visibilityState !== 'visible' || !getFirebaseBaseUrl()) return;
+  if (state.staffRole === 'admin' && state.adminPage === 'rider' && !window.staffAccountOpen) {
+    pullRiderLiveOnly();
+  }
+}, 5000);

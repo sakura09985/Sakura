@@ -294,7 +294,7 @@
     var pr = (precipMm != null && !isNaN(Number(precipMm))) ? Number(precipMm) : 0;
 
     if (c === 96 || c === 99) return { key: 'hailstorm', isStorm: true, label: 'Hailstorm', scene: 'linear-gradient(135deg, #0D1429 0%, #172554 55%, #1E3A8A 100%)' };
-    if (c === 95) return { key: 'rain', isStorm: true, label: 'Thunderstorm', scene: 'linear-gradient(135deg, #0B1122 0%, #1E1B4B 55%, #1E3A8A 100%)' };
+    if (c === 95) return { key: 'rain', isStorm: true, label: 'Storm', scene: 'linear-gradient(135deg, #0B1122 0%, #1E1B4B 55%, #1E3A8A 100%)' };
     if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82) || pr >= 0.2) {
       var rLbl = (c >= 51 && c <= 57) ? 'Drizzle' : 'Rain';
       return { key: 'rain', isStorm: false, label: rLbl, scene: 'linear-gradient(135deg, #0B152B 0%, #172554 55%, #1D4ED8 100%)' };
@@ -323,7 +323,7 @@
       return {
         key: 'cloudy',
         isStorm: false,
-        label: day ? 'Cloudy' : 'Cloudy Night',
+        label: 'Cloudy',
         scene: day
           ? 'linear-gradient(135deg, #162038 0%, #243452 56%, #334155 100%)'
           : 'linear-gradient(135deg, #14112B 0%, #241D42 56%, #362C5E 100%)'
@@ -334,7 +334,7 @@
       return {
         key: 'cloudy',
         isStorm: false,
-        label: 'Partly Cloudy',
+        label: 'Pt. Cloudy',
         scene: day
           ? 'linear-gradient(135deg, #0F2047 0%, #1E3A8A 56%, #2563EB 100%)'
           : 'linear-gradient(135deg, #121029 0%, #231C42 56%, #352B5C 100%)'
@@ -358,15 +358,15 @@
       return {
         key: 'cold-dry',
         isStorm: false,
-        label: day ? 'Cold & Dry' : 'Cold Night',
+        label: 'Cold',
         scene: day
           ? 'linear-gradient(135deg, #0B1B36 0%, #163A6B 56%, #1D4ED8 100%)'
           : 'linear-gradient(135deg, #071022 0%, #0F2547 56%, #1B3B6F 100%)'
       };
     }
 
-    if (day) return { key: 'sunny', isStorm: false, label: 'Clear Sky', scene: 'linear-gradient(135deg, #0E2556 0%, #1D4ED8 56%, #2563EB 100%)' };
-    return { key: 'sunny', isStorm: false, label: 'Clear Night', scene: 'linear-gradient(135deg, #080E20 0%, #111E42 56%, #1E3263 100%)' };
+    if (day) return { key: 'sunny', isStorm: false, label: 'Clear', scene: 'linear-gradient(135deg, #0E2556 0%, #1D4ED8 56%, #2563EB 100%)' };
+    return { key: 'sunny', isStorm: false, label: 'Clear', scene: 'linear-gradient(135deg, #080E20 0%, #111E42 56%, #1E3263 100%)' };
   }
 
   function renderWeatherPill(data) {
@@ -391,7 +391,7 @@
       : null;
 
     var showNightStars = !isDay && wx && (wx.key === 'sunny' || wx.key === 'cold-dry' || wx.key === 'cloudy' || wx.key === 'haze');
-    var allowMeteors = !isDay && wx && (wx.key === 'sunny' || wx.key === 'cold-dry');
+    var allowMeteors = !document.documentElement.classList.contains('low-ram-mode') && !isDay && wx && (wx.key === 'sunny' || wx.key === 'cold-dry');
     renderNightStars(showNightStars, allowMeteors);
     renderRightHalfCloudsAndFog(wx ? wx.key : '');
     renderColdDryStillAir(wx && wx.key === 'cold-dry');

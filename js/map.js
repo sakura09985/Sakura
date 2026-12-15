@@ -297,6 +297,17 @@ function createSakuraSlippyMap(containerId, cfg) {
     stage.classList.add('dragging');
   }
 
+  var rafPending = false;
+  function scheduleRender() {
+    if (rafPending || destroyed) return;
+    rafPending = true;
+    var raf = window.requestAnimationFrame || function (cb) { return setTimeout(cb, 16); };
+    raf(function () {
+      rafPending = false;
+      render();
+    });
+  }
+
   function onMove(clientX, clientY) {
     if (!dragging || !startCenterPx) return;
     var dx = clientX - startX;
@@ -305,7 +316,7 @@ function createSakuraSlippyMap(containerId, cfg) {
     var ll = sakuraPxToLatLng(startCenterPx.x - dx, startCenterPx.y - dy, zoom);
     centerLat = Math.max(-85, Math.min(85, ll.lat));
     centerLng = ll.lng;
-    render();
+    scheduleRender();
   }
 
   function onEnd(clientX, clientY) {

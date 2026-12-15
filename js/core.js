@@ -57,6 +57,28 @@ function setPersonalPortalLang(role, lang) {
   return clean;
 }
 
+(function detectLowPowerDeviceMode() {
+  try {
+    var mem = Number(navigator.deviceMemory || 0);
+    var cores = Number(navigator.hardwareConcurrency || 0);
+    var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection || null;
+    var slowNet = !!(conn && (conn.saveData || conn.effectiveType === '2g' || conn.effectiveType === 'slow-2g' || conn.effectiveType === '3g'));
+    var isLow = (mem > 0 && mem <= 3) || (cores > 0 && cores <= 4) || slowNet;
+    if (isLow) document.documentElement.classList.add('low-ram-mode');
+  } catch (e) {}
+})();
+
+function getRiderGpsIntervalSec() {
+  var raw = Number(state && state.settings && state.settings.riderGpsIntervalSec);
+  if (isNaN(raw) || raw < 5) return 5;
+  if (raw > 60) return 60;
+  return Math.round(raw);
+}
+
+function getRiderGpsIntervalMs() {
+  return getRiderGpsIntervalSec() * 1000;
+}
+
 var DEFAULT_SETTINGS = {
   businessName: 'Sakura Dry Cleaners',
   address: 'Virat Nagar Phase 2, Panipat, Haryana, India',
@@ -76,6 +98,7 @@ var DEFAULT_SETTINGS = {
   employeeLang: 'hi',
   bookingOpen: true,
   bookingClosedMsg: 'Sakura Dry Cleaners is currently closed for pickups. You can browse rates and book once we reopen!',
+  riderGpsIntervalSec: 5,
   promoBannerActive: false,
   promoBannerText: '',
   blockedPhones: []
@@ -962,6 +985,34 @@ function computeStateFingerprint() {
   }
 }
 
+var lastConfigPullAt = 0;
+var lastLogoPullAt = 0;
+var lastCustomersPullAt = 0;
+
+function pullRiderLiveOnly(onDone) {
+  if (!getFirebaseBaseUrl() || isAppOffline() || state.staffRole === 'rider') {
+    if (onDone) onDone(false);
+    return;
+  }
+  sendDirectFirebase('GET', 'riderLive', null, function (rlDoc, okRl) {
+    if (okRl && rlDoc && typeof rlDoc === 'object') {
+      var prevUpd = state.riderLive ? state.riderLive.updatedAt : '';
+      state.riderLive = Object.assign({}, state.riderLive || {}, rlDoc);
+      writeJSON(RIDER_LIVE_KEY, state.riderLive);
+      if (state.riderLive.updatedAt !== prevUpd) {
+        updateFloatingRiderTrackerBar();
+        if (state.staffRole === 'admin' && state.adminPage === 'rider' && typeof updateAdminEmbeddedRiderMapCoords === 'function') {
+          updateAdminEmbeddedRiderMapCoords();
+        }
+        if (document.getElementById('modal-live-rider') && document.getElementById('modal-live-rider').classList.contains('open')) {
+          updateLiveRiderModalMap(activeTrackerOrderId);
+        }
+      }
+    }
+    if (onDone) onDone(okRl);
+  });
+}
+
 function pullAllFromCloud(showFeedback, onComplete) {
   if (!getFirebaseBaseUrl() || isAppOffline()) {
     if (showFeedback) showToast(isAppOffline() ? 'Device is offline.' : 'Enter Firebase Database URL first.');
@@ -971,22 +1022,145 @@ function pullAllFromCloud(showFeedback, onComplete) {
   if (isPullingCloud && !showFeedback) return;
   isPullingCloud = true;
 
+  var nowMs = Date.now();
   var beforeFp = lastCloudFingerprint || computeStateFingerprint();
-  var configProtected = (Date.now() - lastLocalConfigWriteAt) < 10000;
+  var configProtected = (nowMs - lastLocalConfigWriteAt) < 10000;
+  var catalogProtected = (nowMs - lastLocalCatalogWriteAt) < 10000;
+  var activeRole = getCurrentActiveRoleForNotif();
 
-  var catalogProtected = (Date.now() - lastLocalCatalogWriteAt) < 10000;
+  var needConfig = !!showFeedback || (nowMs - lastConfigPullAt) > 180000;
+  var needLogo = !!showFeedback || (nowMs - lastLogoPullAt) > 300000;
+  var needCustomers = (activeRole === 'admin') && (!!showFeedback || (nowMs - lastCustomersPullAt) > 45000);
+  var needRiderLive = (activeRole === 'admin') || (activeRole === 'customer' && (state.orders || []).some(function (o) {
+    return o && o.customerPhone === state.activePhone && o.status !== 'Delivered' && o.status !== 'Cancelled' && (o.riderAppointed || o.riderArrivedAtLocation);
+  }));
+  var needNotifs = !!activeRole && !(activeRole === 'rider' && !(state.riderLive && state.riderLive.active));
 
+  function finishPull(okFlag) {
+    isPullingCloud = false;
+    var afterFp = computeStateFingerprint();
+    var actuallyChanged = (afterFp !== beforeFp);
+    lastCloudFingerprint = afterFp;
+    if (actuallyChanged || showFeedback) {
+      rerenderActiveViews();
+    } else {
+      updateFloatingRiderTrackerBar();
+    }
+    if (showFeedback) showToast(okFlag ? 'Synced latest data from Firebase!' : 'Could not reach Firebase—check URL/Auth/Rules.');
+    if (onComplete) onComplete(okFlag);
+  }
+
+  function stepPullOrdersAndTail(cfgOk) {
+    if (needLogo) {
+      lastLogoPullAt = Date.now();
+      sendDirectFirebase('GET', 'logo', null, function (logoDoc, okLogo) {
+        if (okLogo && logoDoc && typeof logoDoc.src === 'string') {
+          var targetLogo = logoDoc.src.trim() ? logoDoc.src : window.SAKURA_DEFAULT_LOGO;
+          if (targetLogo !== window.SAKURA_ACTIVE_LOGO) syncAllLogos(logoDoc.src, true);
+        }
+      });
+    }
+
+    if (needRiderLive) {
+      sendDirectFirebase('GET', 'riderLive', null, function (rlDoc, okRl) {
+        if (okRl && rlDoc && typeof rlDoc === 'object' && state.staffRole !== 'rider') {
+          state.riderLive = Object.assign({}, state.riderLive || {}, rlDoc);
+          writeJSON(RIDER_LIVE_KEY, state.riderLive);
+        }
+      });
+    }
+
+    if (needNotifs) {
+      sendDirectFirebase('GET', 'notifications', null, function (notifMap, okNtf) {
+        if (okNtf && notifMap && typeof notifMap === 'object') {
+          processIncomingCloudNotifications(notifMap);
+        }
+      });
+    }
+
+    sendDirectFirebase('GET', 'orders', null, function (ordersMap, okOrd) {
+      if (okOrd) {
+        var localById = {};
+        for (var li = 0; li < state.orders.length; li++) {
+          if (state.orders[li] && state.orders[li].orderId) localById[state.orders[li].orderId] = state.orders[li];
+        }
+        var mergedById = {};
+        var mergeNow = Date.now();
+        if (ordersMap && typeof ordersMap === 'object') {
+          var keys = Object.keys(ordersMap);
+          for (var i = 0; i < keys.length; i++) {
+            var o = ordersMap[keys[i]];
+            if (!o || !o.orderId || deletedOrdersMap[o.orderId]) continue;
+            var locTs = localOrderWriteTimestamps[o.orderId] || 0;
+            if (localById[o.orderId] && (mergeNow - locTs) < 12000) {
+              mergedById[o.orderId] = localById[o.orderId];
+            } else {
+              if (localById[o.orderId]) {
+                if (!Array.isArray(o.photos) && Array.isArray(localById[o.orderId].photos)) o.photos = localById[o.orderId].photos;
+                if (!Array.isArray(o.pendingPhotos) && Array.isArray(localById[o.orderId].pendingPhotos)) o.pendingPhotos = localById[o.orderId].pendingPhotos;
+                if (!o.billPhotoDataUrl && localById[o.orderId].billPhotoDataUrl) o.billPhotoDataUrl = localById[o.orderId].billPhotoDataUrl;
+              }
+              mergedById[o.orderId] = o;
+            }
+          }
+        }
+        for (var j = 0; j < state.orders.length; j++) {
+          var loc = state.orders[j];
+          if (!loc || !loc.orderId || deletedOrdersMap[loc.orderId]) continue;
+          var recentlyTouched = (mergeNow - (localOrderWriteTimestamps[loc.orderId] || 0)) < 12000;
+          if ((loc.pendingOnlineAlert || recentlyTouched) && !mergedById[loc.orderId]) {
+            mergedById[loc.orderId] = loc;
+          }
+        }
+        state.orders = Object.keys(mergedById).map(function (k) {
+          var ordItem = mergedById[k];
+          if (ordItem && Array.isArray(ordItem.resolvedPhotoIds)) {
+            for (var rIdx = 0; rIdx < ordItem.resolvedPhotoIds.length; rIdx++) markPhotoIdResolved(ordItem.resolvedPhotoIds[rIdx]);
+          }
+          sanitizeOrderPendingPhotos(ordItem);
+          return ordItem;
+        }).sort(function (a, b) {
+          return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+        });
+        writeJSON(KEYS.ORDERS, state.orders);
+      }
+
+      if (!needCustomers) {
+        finishPull(cfgOk && okOrd);
+        return;
+      }
+
+      lastCustomersPullAt = Date.now();
+      sendDirectFirebase('GET', 'customers', null, function (custMap, okCust) {
+        if (okCust && custMap && typeof custMap === 'object') {
+          state.customers = Object.assign({}, custMap, state.customers);
+          writeJSON(KEYS.CUSTOMERS, state.customers);
+        }
+        sendDirectFirebase('GET', 'referrals', null, function (refMap) {
+          if (refMap && typeof refMap === 'object') {
+            state.referrals = Object.assign({}, refMap, state.referrals);
+            writeJSON(KEYS.REFERRALS, state.referrals);
+          }
+          finishPull(cfgOk && okOrd);
+        });
+      });
+    });
+  }
+
+  if (!needConfig) {
+    stepPullOrdersAndTail(true);
+    return;
+  }
+
+  lastConfigPullAt = nowMs;
   sendDirectFirebase('GET', 'config', null, function (cfg, ok) {
     var shouldFetchCatalogNode = false;
     var remoteCatVer = '';
     if (ok && cfg && typeof cfg === 'object' && !configProtected) {
       remoteCatVer = String(cfg.catalogUpdatedAt || '');
       if (remoteCatVer && !catalogProtected) {
-        if (remoteCatVer !== getLocalCatalogVer() || showFeedback) {
-          shouldFetchCatalogNode = true;
-        }
+        if (remoteCatVer !== getLocalCatalogVer() || showFeedback) shouldFetchCatalogNode = true;
       } else if (Array.isArray(cfg.catalog) && cfg.catalog.length > 0 && !catalogProtected) {
-        // Backwards compatibility with older single-node config
         state.catalog = normalizeCatalog(cfg.catalog);
         writeJSON(KEYS.CATALOG, state.catalog);
       }
@@ -1005,7 +1179,6 @@ function pullAllFromCloud(showFeedback, onComplete) {
         writeJSON(KEYS.DELETED_ORDERS, deletedOrdersMap);
       }
     }
-
     if (shouldFetchCatalogNode) {
       sendDirectFirebase('GET', 'catalog', null, function (catDoc, okCat) {
         if (okCat && catDoc && Array.isArray(catDoc.catalog) && catDoc.catalog.length > 0) {
@@ -1016,110 +1189,7 @@ function pullAllFromCloud(showFeedback, onComplete) {
         }
       });
     }
-
-    sendDirectFirebase('GET', 'logo', null, function (logoDoc, okLogo) {
-      if (okLogo && logoDoc && typeof logoDoc.src === 'string') {
-        var targetLogo = logoDoc.src.trim() ? logoDoc.src : window.SAKURA_DEFAULT_LOGO;
-        if (targetLogo !== window.SAKURA_ACTIVE_LOGO) {
-          syncAllLogos(logoDoc.src, true);
-        }
-      }
-    });
-
-    sendDirectFirebase('GET', 'riderLive', null, function (rlDoc, okRl) {
-      if (okRl && rlDoc && typeof rlDoc === 'object' && state.staffRole !== 'rider') {
-        state.riderLive = Object.assign({}, state.riderLive || {}, rlDoc);
-        writeJSON(RIDER_LIVE_KEY, state.riderLive);
-      }
-    });
-
-    sendDirectFirebase('GET', 'orders', null, function (ordersMap, okOrd) {
-      if (okOrd) {
-        var localById = {};
-        for (var li = 0; li < state.orders.length; li++) {
-          if (state.orders[li] && state.orders[li].orderId) {
-            localById[state.orders[li].orderId] = state.orders[li];
-          }
-        }
-
-        var mergedById = {};
-        var nowMs = Date.now();
-        if (ordersMap && typeof ordersMap === 'object') {
-          var keys = Object.keys(ordersMap);
-          for (var i = 0; i < keys.length; i++) {
-            var o = ordersMap[keys[i]];
-            if (!o || !o.orderId || deletedOrdersMap[o.orderId]) continue;
-            // Keep local version if this device modified this order within the last 12 seconds
-            var locTs = localOrderWriteTimestamps[o.orderId] || 0;
-            if (localById[o.orderId] && (nowMs - locTs) < 12000) {
-            mergedById[o.orderId] = localById[o.orderId];
-          } else {
-            if (localById[o.orderId]) {
-              if (!Array.isArray(o.photos) && Array.isArray(localById[o.orderId].photos)) o.photos = localById[o.orderId].photos;
-              if (!Array.isArray(o.pendingPhotos) && Array.isArray(localById[o.orderId].pendingPhotos)) o.pendingPhotos = localById[o.orderId].pendingPhotos;
-              if (!o.billPhotoDataUrl && localById[o.orderId].billPhotoDataUrl) o.billPhotoDataUrl = localById[o.orderId].billPhotoDataUrl;
-            }
-            mergedById[o.orderId] = o;
-          }
-          }
-        }
-
-        // Keep recently modified or unsynced offline local orders
-        for (var j = 0; j < state.orders.length; j++) {
-          var loc = state.orders[j];
-          if (!loc || !loc.orderId || deletedOrdersMap[loc.orderId]) continue;
-          var recentlyTouched = (nowMs - (localOrderWriteTimestamps[loc.orderId] || 0)) < 12000;
-          if ((loc.pendingOnlineAlert || recentlyTouched) && !mergedById[loc.orderId]) {
-            mergedById[loc.orderId] = loc;
-          }
-        }
-
-        state.orders = Object.keys(mergedById).map(function (k) {
-          var ordItem = mergedById[k];
-          if (ordItem && Array.isArray(ordItem.resolvedPhotoIds)) {
-            for (var rIdx = 0; rIdx < ordItem.resolvedPhotoIds.length; rIdx++) {
-              markPhotoIdResolved(ordItem.resolvedPhotoIds[rIdx]);
-            }
-          }
-          sanitizeOrderPendingPhotos(ordItem);
-          return ordItem;
-        }).sort(function (a, b) {
-          return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
-        });
-        writeJSON(KEYS.ORDERS, state.orders);
-      }
-
-      sendDirectFirebase('GET', 'customers', null, function (custMap, okCust) {
-        if (okCust && custMap && typeof custMap === 'object') {
-          state.customers = Object.assign({}, custMap, state.customers);
-          writeJSON(KEYS.CUSTOMERS, state.customers);
-        }
-
-        sendDirectFirebase('GET', 'notifications', null, function (notifMap, okNtf) {
-          if (okNtf && notifMap && typeof notifMap === 'object') {
-            processIncomingCloudNotifications(notifMap);
-          }
-        });
-
-        sendDirectFirebase('GET', 'referrals', null, function (refMap) {
-          isPullingCloud = false;
-          if (refMap && typeof refMap === 'object') {
-            state.referrals = Object.assign({}, refMap, state.referrals);
-            writeJSON(KEYS.REFERRALS, state.referrals);
-          }
-          var afterFp = computeStateFingerprint();
-          var actuallyChanged = (afterFp !== beforeFp);
-          lastCloudFingerprint = afterFp;
-          if (actuallyChanged || showFeedback) {
-            rerenderActiveViews();
-          } else {
-            updateFloatingRiderTrackerBar();
-          }
-          if (showFeedback) showToast(ok ? 'Synced latest data from Firebase!' : 'Could not reach Firebase—check URL/Auth/Rules.');
-          if (onComplete) onComplete(ok);
-        });
-      });
-    });
+    stepPullOrdersAndTail(ok);
   });
 }
 
@@ -1784,6 +1854,9 @@ function syncNativeNotificationConfig() {
       var fbUrl = getFirebaseBaseUrl() || '';
       var fbAuth = (state.firebase && state.firebase.authToken) ? String(state.firebase.authToken).trim() : '';
       var activeRole = getCurrentActiveRoleForNotif();
+      if (activeRole === 'rider' && !(state.riderLive && state.riderLive.active)) {
+        activeRole = '';
+      }
       var custPhone = activeRole === 'customer' ? normalizeIndianPhone10(state.activePhone || '') : '';
       br.configureNotificationSync(fbUrl, fbAuth, activeRole, custPhone, getDeviceNotifId());
     }
@@ -1934,6 +2007,9 @@ function shouldCurrentDeviceReceiveNotif(nObj) {
   if (!activeRole) return false;
   var tRole = String(nObj.targetRole || '').toLowerCase();
   if (tRole !== activeRole && tRole !== 'all') return false;
+  if (activeRole === 'rider' && !(state.riderLive && state.riderLive.active)) {
+    return false;
+  }
   if (activeRole === 'customer') {
     var myPhone = normalizeIndianPhone10(state.activePhone || '');
     var targetPh = normalizeIndianPhone10(nObj.targetPhone || '');
@@ -2007,7 +2083,7 @@ function handleSakuraNotificationTap(targetRole, orderId) {
   }
 
   if ((role === 'rider' || role === 'admin' || role === 'employee') && activeRole === role && typeof ensureStaffModuleLoaded === 'function') {
-    ensureStaffModuleLoaded(function () {
+    ensureStaffModuleLoaded(role, function () {
       if (typeof closeStaffAccountView === 'function') closeStaffAccountView();
       if (role === 'rider') {
         state.riderPage = 'queue';
@@ -2506,6 +2582,8 @@ function publishRiderLiveCoords(lat, lng, extra) {
   }
 }
 
+var lastRiderGpsPushMs = 0;
+
 function startContinuousRiderLiveLocation(orderId, riderId) {
   if (!navigator.geolocation) {
     showToast('GPS not supported on this device.');
@@ -2517,14 +2595,23 @@ function startContinuousRiderLiveLocation(orderId, riderId) {
   }
   var rId = riderId || (state.riderLive && state.riderLive.riderId) || 'RDR-01';
   var oId = orderId || (state.riderLive && state.riderLive.orderId) || '';
+  var intervalMs = getRiderGpsIntervalMs();
 
   acquireDeviceGpsOnce(function (fix) {
-    publishRiderLiveCoords(fix.lat, fix.lng, { riderId: rId, orderId: oId, accuracy: fix.accuracy, speed: fix.speed });
-  });
+    if (fix && fix.source !== 'network') {
+      lastRiderGpsPushMs = Date.now();
+      publishRiderLiveCoords(fix.lat, fix.lng, { riderId: rId, orderId: oId, accuracy: fix.accuracy, speed: fix.speed });
+    }
+  }, function () {}, { allowNetworkFallback: false });
 
   try {
     liveRiderWatchId = navigator.geolocation.watchPosition(
       function (pos) {
+        if (!(state.riderLive && state.riderLive.active)) return;
+        var nowMs = Date.now();
+        var minGap = Math.max(3500, getRiderGpsIntervalMs() - 800);
+        if ((nowMs - lastRiderGpsPushMs) < minGap) return;
+        lastRiderGpsPushMs = nowMs;
         publishRiderLiveCoords(pos.coords.latitude, pos.coords.longitude, {
           riderId: rId,
           orderId: oId,
@@ -2534,20 +2621,25 @@ function startContinuousRiderLiveLocation(orderId, riderId) {
         });
       },
       function () {},
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 3000 }
     );
   } catch (e) {}
 
-  // Also keep heartbeat interval so even if watchPosition pauses in WebView, last/current fix stays synced
   clearInterval(window.__riderLiveHeartbeat);
   window.__riderLiveHeartbeat = setInterval(function () {
-    if (state.staffRole !== 'rider' && !state.riderLive.active) return;
+    if (state.staffRole !== 'rider' || !(state.riderLive && state.riderLive.active)) {
+      clearInterval(window.__riderLiveHeartbeat);
+      return;
+    }
+    var targetMs = getRiderGpsIntervalMs();
+    if ((Date.now() - lastRiderGpsPushMs) < Math.max(3500, targetMs - 500)) return;
     acquireDeviceGpsOnce(function (fix) {
-      if (fix && fix.source !== 'network') {
-        publishRiderLiveCoords(fix.lat, fix.lng, { riderId: rId, orderId: oId, accuracy: fix.accuracy });
+      if (fix && fix.source !== 'network' && state.riderLive && state.riderLive.active) {
+        lastRiderGpsPushMs = Date.now();
+        publishRiderLiveCoords(fix.lat, fix.lng, { riderId: rId, orderId: oId, accuracy: fix.accuracy, speed: fix.speed });
       }
     }, function () {}, { allowNetworkFallback: false });
-  }, 6000);
+  }, Math.min(5000, intervalMs));
 }
 
 function updateFloatingRiderTrackerBar() {
