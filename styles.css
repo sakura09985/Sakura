@@ -2600,3 +2600,319 @@
       opacity: 0.48;
       cursor: not-allowed;
     }
+
+    /* =========================================================
+       FULL-SCREEN NATIVE PAGES (CHATBOT + BLINKIT LIVE TRACKER)
+       ========================================================= */
+    .modal-backdrop.fullpage-modal {
+      padding: 0 !important;
+      align-items: stretch !important;
+      justify-content: stretch !important;
+      background: var(--pearl) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+    .fullpage-modal .fullpage-card {
+      width: 100% !important;
+      max-width: 100% !important;
+      height: 100vh !important;
+      height: 100dvh !important;
+      max-height: 100vh !important;
+      max-height: 100dvh !important;
+      border-radius: 0 !important;
+      border: none !important;
+      box-shadow: none !important;
+      margin: 0 !important;
+    }
+    .fullpage-modal .gemini-chat-header {
+      padding: calc(12px + var(--safe-top)) 14px 12px;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .fullpage-back-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(255, 255, 255, 0.14);
+      color: #FFFFFF;
+      font-size: 19px;
+      font-weight: 900;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .fullpage-back-btn:active { transform: scale(0.92); }
+    .fullpage-modal .gemini-chat-messages {
+      flex: 1 1 auto !important;
+      min-height: 0 !important;
+      max-height: none !important;
+      padding: 14px 14px 18px;
+    }
+    .fullpage-modal .gemini-quick-chips {
+      flex-shrink: 0;
+    }
+    .fullpage-modal .gemini-chat-input-row {
+      flex-shrink: 0;
+      padding: 10px 12px calc(12px + var(--safe-bottom));
+      border-top: 1px solid var(--border);
+    }
+
+    /* Blinkit / Zepto Full-Screen Live Rider Tracking Shell */
+    .live-track-shell {
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      background: var(--pearl);
+      overflow: hidden;
+    }
+    .live-track-map-wrap {
+      position: relative;
+      flex: 1 1 62%;
+      min-height: 260px;
+      width: 100%;
+      background: #E8ECEF;
+      overflow: hidden;
+    }
+    .live-track-map-wrap .sakura-map-ctrl,
+    .live-track-map-wrap .sakura-map-ctrl-right {
+      top: calc(64px + var(--safe-top)) !important;
+      z-index: 15 !important;
+    }
+    .live-track-floating-top {
+      position: absolute;
+      top: calc(12px + var(--safe-top));
+      left: 12px;
+      right: 12px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .live-track-floating-top > * {
+      pointer-events: auto;
+    }
+    .live-track-circle-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 1px solid rgba(15, 23, 42, 0.14);
+      background: rgba(255, 255, 255, 0.96);
+      color: #0A0A0A;
+      font-size: 18px;
+      font-weight: 900;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+      cursor: pointer;
+    }
+    .live-track-circle-btn:active { transform: scale(0.92); }
+    .live-track-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(10, 14, 24, 0.90);
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      border: 1px solid rgba(59, 130, 246, 0.45);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+      max-width: 65%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .live-track-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #22C55E;
+      box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.75);
+      animation: bpPulseDot 1.6s infinite;
+      flex-shrink: 0;
+    }
+    .live-track-sheet {
+      position: relative;
+      z-index: 25;
+      background: var(--white);
+      border-top-left-radius: 22px;
+      border-top-right-radius: 22px;
+      margin-top: -18px;
+      padding: 16px 16px calc(16px + var(--safe-bottom));
+      box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.16);
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .live-track-eta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .live-track-eta-title {
+      font-size: 17px;
+      font-weight: 900;
+      color: var(--black);
+      line-height: 1.2;
+    }
+    .live-track-eta-sub {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .live-track-eta-badge {
+      padding: 7px 12px;
+      border-radius: 12px;
+      background: #0C831F;
+      color: #FFFFFF;
+      font-size: 13.5px;
+      font-weight: 900;
+      white-space: nowrap;
+      flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(12, 131, 31, 0.28);
+    }
+    .live-track-progress-bg {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      overflow: hidden;
+    }
+    .live-track-progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #0C831F, #22C55E);
+      transition: width 0.5s ease;
+    }
+    .live-track-rider-card {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px;
+      border-radius: 15px;
+      background: var(--pearl);
+      border: 1.5px solid var(--border);
+    }
+    .live-track-avatar {
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2.5px solid #0C831F;
+      background: #0F172A;
+      flex-shrink: 0;
+    }
+    .live-track-verified-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 800;
+      background: rgba(22, 163, 74, 0.14);
+      color: #15803D;
+      border: 1px solid rgba(22, 163, 74, 0.35);
+    }
+    html[data-theme="dark"] .live-track-verified-pill {
+      color: #4ADE80;
+    }
+    .live-track-contact-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      text-decoration: none !important;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+      flex-shrink: 0;
+    }
+    .live-track-contact-btn.call {
+      background: #1D4ED8;
+      color: #FFFFFF;
+    }
+    .live-track-contact-btn.wa {
+      background: #16A34A;
+      color: #FFFFFF;
+    }
+    .live-track-contact-btn:active { transform: scale(0.92); }
+    .live-track-order-strip {
+      padding: 8px 11px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* Map SVG Road Route Layer & Smooth Gliding Scooter Marker */
+    .sakura-map-route {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 3;
+      overflow: visible;
+    }
+    .sakura-map-marker.smooth-glide {
+      transition: transform 0.85s linear;
+    }
+    .sakura-map-stage.dragging .sakura-map-marker.smooth-glide {
+      transition: none !important;
+    }
+    .live-scooter-pin {
+      position: relative;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: #0C831F;
+      border: 3px solid #FFFFFF;
+      box-shadow: 0 4px 14px rgba(12, 131, 31, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+    }
+    .live-scooter-pin::after {
+      content: "";
+      position: absolute;
+      inset: -8px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(34, 197, 94, 0.65);
+      animation: bpPulseDot 1.8s infinite;
+    }
+    .live-home-pin {
+      width: 28px;
+      height: 28px;
+      border-radius: 50% 50% 50% 0;
+      transform: rotate(-45deg);
+      background: #1D4ED8;
+      border: 2.5px solid #FFFFFF;
+      box-shadow: 0 4px 12px rgba(29, 78, 216, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .live-home-pin > span {
+      transform: rotate(45deg);
+      font-size: 12px;
+      line-height: 1;
+    }

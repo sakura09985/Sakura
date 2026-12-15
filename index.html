@@ -12,7 +12,7 @@
   <link id="sakura-favicon" rel="icon" type="image/png" href="./icon-192.png" />
   <link id="sakura-apple-icon" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="sakura-manifest" rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css?v=23-1" />
+  <link rel="stylesheet" href="./styles.css?v=23-2" />
 
   <script>
     (function () {
@@ -792,19 +792,52 @@
     </div>
   </div>
 
-  <!-- 5. Live Rider Location Tracker Modal -->
-  <div id="modal-live-rider" class="modal-backdrop">
-    <div class="modal-card" style="max-width:480px;">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-        <div id="live-rider-modal-title" style="font-size:16px;font-weight:800;">🛵 Live Rider Tracker</div>
-        <button type="button" class="btn btn-subtle btn-sm" data-close-modal="modal-live-rider">✕</button>
+  <!-- 5. Full-Screen Blinkit/Zepto-Style Live Rider Tracking Page (Zero Ads, Direct In-App Map) -->
+  <div id="modal-live-rider" class="modal-backdrop fullpage-modal" style="z-index:984;">
+    <div class="live-track-shell">
+      <div class="live-track-map-wrap">
+        <div id="live-rider-map-box" style="width:100%;height:100%;"></div>
+        <div class="live-track-floating-top">
+          <button type="button" class="live-track-circle-btn" data-close-modal="modal-live-rider" aria-label="Back">←</button>
+          <div id="live-rider-live-badge" class="live-track-status-pill">
+            <span class="live-track-dot"></span>
+            <span id="live-rider-modal-title">LIVE TRACKING</span>
+          </div>
+          <button type="button" id="refresh-live-rider-btn" class="live-track-circle-btn" title="Refresh Live GPS" aria-label="Refresh">🔄</button>
+        </div>
       </div>
-      <div id="live-rider-modal-info" style="font-size:12.5px;color:var(--muted);margin-bottom:8px;"></div>
-      <div id="live-rider-map-box" class="map-picker-box" style="height:240px;"></div>
-      <div id="live-rider-coords-bar" class="pin-status-pill pinned" style="margin-top:8px;">Waiting for live rider GPS...</div>
-      <div style="display:flex;gap:8px;margin-top:12px;">
-        <button type="button" id="refresh-live-rider-btn" class="btn btn-outline btn-sm" style="flex:1;">🔄 Refresh Now</button>
-        <button type="button" class="btn btn-royal btn-sm" style="flex:1;" data-close-modal="modal-live-rider">✓ OK</button>
+
+      <div class="live-track-sheet">
+        <div class="live-track-eta-row">
+          <div style="min-width:0;flex:1;">
+            <div id="live-rider-eta-headline" class="live-track-eta-title">🛵 Rider on the way</div>
+            <div id="live-rider-modal-info" class="live-track-eta-sub">Connecting live GPS route...</div>
+          </div>
+          <div id="live-rider-eta-badge" class="live-track-eta-badge">-- min</div>
+        </div>
+
+        <div class="live-track-progress-bg">
+          <div id="live-rider-progress-fill" class="live-track-progress-fill" style="width:28%;"></div>
+        </div>
+
+        <div class="live-track-rider-card">
+          <img id="live-rider-photo-img" src="" alt="Rider" class="live-track-avatar" />
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <strong id="live-rider-name-txt" style="font-size:15px;color:var(--black);">Sakura Delivery Partner</strong>
+              <span class="live-track-verified-pill">✓ Verified</span>
+            </div>
+            <div id="live-rider-phone-txt" style="font-size:12.5px;color:var(--muted);font-weight:700;margin-top:2px;">+91 9350726785</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            <a id="live-rider-call-link" href="tel:+919350726785" class="live-track-contact-btn call" title="Call Rider" aria-label="Call Rider">📞</a>
+            <a id="live-rider-wa-link" href="https://wa.me/919350726785" target="_blank" rel="noopener" class="live-track-contact-btn wa" title="WhatsApp Rider" aria-label="WhatsApp Rider">💬</a>
+          </div>
+        </div>
+
+        <div id="live-rider-order-strip" class="live-track-order-strip">
+          <span id="live-rider-coords-bar" style="font-size:11.5px;color:var(--muted);font-weight:700;">Waiting for live rider GPS...</span>
+        </div>
       </div>
     </div>
   </div>
@@ -956,18 +989,18 @@
     </div>
   </div>
 
-  <!-- 9. Customer Support Chatbot Modal (Powered by Gemini — Read-Only Reassuring Help) -->
-  <div id="modal-gemini-support" class="modal-backdrop" style="z-index:982;">
-    <div class="modal-card gemini-chat-card">
+  <!-- 9. Full-Screen Customer Support Page (Powered by Gemini) -->
+  <div id="modal-gemini-support" class="modal-backdrop fullpage-modal" style="z-index:982;">
+    <div class="modal-card gemini-chat-card fullpage-card">
       <div class="gemini-chat-header">
+        <button type="button" class="fullpage-back-btn" data-close-modal="modal-gemini-support" aria-label="Back">←</button>
         <div style="min-width:0;flex:1;">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <strong style="font-size:15px;color:#FFFFFF;">✨ Sakura Support</strong>
+            <strong style="font-size:16px;color:#FFFFFF;">✨ Sakura Support</strong>
             <span class="gemini-powered-pill">Powered by Gemini</span>
           </div>
-          <div style="font-size:11px;color:#BFDBFE;margin-top:2px;">Instant help while Sakura support reviews your request</div>
+          <div style="font-size:11px;color:#BFDBFE;margin-top:2px;">Live AI support while Sakura team assists you</div>
         </div>
-        <button type="button" class="btn btn-subtle btn-sm" style="background:rgba(255,255,255,0.14);color:#FFFFFF;border-color:rgba(255,255,255,0.25);" data-close-modal="modal-gemini-support">✕</button>
       </div>
 
       <div id="gemini-offline-banner" class="gemini-offline-banner" style="display:none;">📡 No internet connection. Connect to the internet to chat with Sakura Support (Gemini).</div>
@@ -989,12 +1022,12 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="./js/core.js?v=23-1"></script>
-  <script src="./js/map.js?v=23-1"></script>
-  <script src="./js/weather.js?v=23-1"></script>
-  <script src="./js/customer.js?v=23-1"></script>
-  <script src="./js/chatbot.js?v=23-1"></script>
-  <script src="./js/boot.js?v=23-1"></script>
+  <script src="./js/core.js?v=23-2"></script>
+  <script src="./js/map.js?v=23-2"></script>
+  <script src="./js/weather.js?v=23-2"></script>
+  <script src="./js/customer.js?v=23-2"></script>
+  <script src="./js/chatbot.js?v=23-2"></script>
+  <script src="./js/boot.js?v=23-2"></script>
   <script>
     (function () {
       function forceHideSplashFallback() {
