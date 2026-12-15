@@ -2121,3 +2121,232 @@
       height: 36px;
       font-size: 18px;
     }
+
+    /* =========================================================
+       BLINKIT DELIVERY PARTNER STYLE — RIDER PORTAL UI & SLIDER
+       ========================================================= */
+    .bp-online-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #22C55E;
+      box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
+      animation: bpPulseDot 1.6s infinite;
+      flex-shrink: 0;
+    }
+    @keyframes bpPulseDot {
+      0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.75); }
+      70% { box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+    }
+    .bp-partner-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 13px 14px;
+      border-radius: 16px;
+      margin-bottom: 12px;
+      background: linear-gradient(135deg, #0D1117 0%, #142218 100%);
+      color: #FFFFFF;
+      border: 1.5px solid #16A34A;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+    }
+    .bp-partner-strip.offline {
+      background: linear-gradient(135deg, #18181B 0%, #27272A 100%);
+      border-color: #52525B;
+    }
+    .bp-stat-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      background: rgba(248, 203, 70, 0.16);
+      color: #FACC15;
+      border: 1px solid rgba(248, 203, 70, 0.45);
+    }
+    .bp-stepper {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+      margin-bottom: 12px;
+      padding: 8px 6px;
+      border-radius: 12px;
+      background: var(--pearl);
+      border: 1px solid var(--border);
+    }
+    .bp-step-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 3px;
+    }
+    .bp-step-dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      font-size: 10.5px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--surface-alt);
+      color: var(--muted);
+      border: 1.5px solid var(--border);
+    }
+    .bp-step-item.done .bp-step-dot {
+      background: #0C831F;
+      color: #FFFFFF;
+      border-color: #16A34A;
+    }
+    .bp-step-item.active .bp-step-dot {
+      background: #F8CB46;
+      color: #0A0A0A;
+      border-color: #D97706;
+      box-shadow: 0 0 0 3px rgba(248, 203, 70, 0.35);
+    }
+    .bp-step-lbl {
+      font-size: 9.5px;
+      font-weight: 800;
+      color: var(--muted);
+      line-height: 1.1;
+    }
+    .bp-step-item.done .bp-step-lbl { color: #16A34A; }
+    .bp-step-item.active .bp-step-lbl { color: var(--black); }
+
+    .bp-geo-card {
+      padding: 11px 12px;
+      border-radius: 13px;
+      margin-bottom: 12px;
+      border: 1.5px solid #F59E0B;
+      background: rgba(245, 158, 11, 0.10);
+      transition: all 0.2s ease;
+    }
+    .bp-geo-card.unlocked {
+      border-color: #16A34A;
+      background: rgba(22, 163, 74, 0.12);
+    }
+    .bp-geo-card.no-gps {
+      border-color: var(--red);
+      background: var(--danger-soft);
+    }
+    .bp-geo-bar-bg {
+      width: 100%;
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(100, 116, 139, 0.25);
+      overflow: hidden;
+      margin: 7px 0;
+    }
+    .bp-geo-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #F59E0B, #EA580C);
+      transition: width 0.35s ease;
+    }
+    .bp-geo-card.unlocked .bp-geo-bar-fill {
+      background: linear-gradient(90deg, #16A34A, #22C55E);
+    }
+
+    /* Blinkit-Style Slide-to-Confirm Action Bar */
+    .bp-swipe-track {
+      position: relative;
+      width: 100%;
+      height: 54px;
+      border-radius: 999px;
+      background: #0C831F;
+      color: #FFFFFF;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: pan-y;
+      box-shadow: 0 6px 18px rgba(12, 131, 31, 0.34);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .bp-swipe-track.tone-gold {
+      background: #1D4ED8;
+      box-shadow: 0 6px 18px rgba(29, 78, 216, 0.34);
+    }
+    .bp-swipe-track.locked {
+      background: #3F3F46;
+      box-shadow: none;
+      cursor: not-allowed;
+      opacity: 0.88;
+    }
+    .bp-swipe-fill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 52px;
+      background: rgba(255, 255, 255, 0.22);
+      border-radius: 999px;
+      pointer-events: none;
+    }
+    .bp-swipe-label {
+      position: relative;
+      z-index: 2;
+      font-size: 13.5px;
+      font-weight: 900;
+      letter-spacing: 0.01em;
+      padding-left: 44px;
+      padding-right: 14px;
+      text-align: center;
+      pointer-events: none;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .bp-swipe-thumb {
+      position: absolute;
+      left: 4px;
+      top: 4px;
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      color: #0C831F;
+      font-size: 18px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 3;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+      will-change: transform;
+      touch-action: none;
+    }
+    .bp-swipe-track.tone-gold .bp-swipe-thumb { color: #1D4ED8; }
+    .bp-swipe-track.locked .bp-swipe-thumb {
+      background: #D4D4D8;
+      color: #52525B;
+    }
+    .bp-order-card {
+      border-left: 4px solid #0C831F !important;
+      padding: 13px !important;
+    }
+    .bp-order-card.is-express {
+      border-left-color: #F59E0B !important;
+    }
+    .bp-dist-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      background: rgba(12, 131, 31, 0.12);
+      color: #15803D;
+      border: 1px solid rgba(22, 163, 74, 0.35);
+    }
+    html[data-theme="dark"] .bp-dist-badge {
+      color: #4ADE80;
+    }
