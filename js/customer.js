@@ -1,6 +1,5 @@
-/* Sakura Dry Cleaners — Customer Module */
 'use strict';
-
+/* Sakura Dry Cleaners — Customer Module */
 (function initTermsGate() {
   var cb = document.getElementById('terms-accept-checkbox');
   var btn = document.getElementById('terms-continue-btn');
@@ -89,7 +88,7 @@ applyThemeMode(state.theme);
   setTimeout(function () {
     initInteractiveMap('login-map-box', state.settings.shopLat, state.settings.shopLng, true, function (lat, lng) {
       updateLoginPinBanner(lat, lng);
-    }, { scrollShield: true });
+    });
     acquireDeviceGpsOnce(
       function (fix) {
         var inst = mapInstances['login-map-box'];
@@ -119,7 +118,7 @@ document.getElementById('login-gps-btn').addEventListener('click', function () {
       st.textContent = reason;
       showToast('Tap directly on map to drop pin if GPS is off.');
     },
-    { allowNetworkFallback: true }
+    { allowNetworkFallback: true, userInitiated: true }
   );
 });
 
@@ -154,23 +153,33 @@ document.getElementById('login-form').addEventListener('submit', function (e) {
   var rawFirstName = document.getElementById('login-first-name').value.trim();
   var rawLastName = document.getElementById('login-last-name').value.trim();
   var rawPhone = document.getElementById('login-phone').value.trim();
-  var phoneDigits = rawPhone.replace(/\D/g, '');
+  var phoneDigits = normalizeIndianPhone10(rawPhone);
   var label = document.getElementById('login-addr-label').value;
   var addressText = document.getElementById('login-address').value.trim();
   var refUsed = document.getElementById('login-ref').value.trim().toUpperCase();
 
   if (!titleSel) {
-    showToast('Naam se pehle Mr. / Mrs. / Miss select karna zaruri hai.');
+    showToast('Please select a title (Mr., Mrs., or Miss).');
     document.getElementById('login-title').focus();
     return;
   }
   if (!rawFirstName) {
-    showToast('First Name daalna zaruri hai.');
+    showToast('First name is required.');
     document.getElementById('login-first-name').focus();
     return;
   }
-  if (phoneDigits.length < 10 || !addressText) {
-    showToast('Please enter valid 10-digit Mobile Number and Address.');
+  if (!isValidIndianMobile(phoneDigits)) {
+    showToast('Please enter a real 10-digit Indian mobile number (starts with 6, 7, 8 or 9).');
+    document.getElementById('login-phone').focus();
+    return;
+  }
+  if (!addressText) {
+    showToast('Please enter your pickup Address.');
+    document.getElementById('login-address').focus();
+    return;
+  }
+  if (isPhoneBlocked(phoneDigits)) {
+    showToast('This number is temporarily restricted. Please contact Sakura Dry Cleaners.');
     return;
   }
   var cleanFirst = rawFirstName.replace(/^(mr\.?|mrs\.?|miss)\s+/i, '').trim();
@@ -253,6 +262,9 @@ function enterCustomerApp() {
   showScreen('screen-customer');
   switchCustomerTab('home');
   refreshCustomerUI();
+  syncNativeNotificationConfig();
+  setTimeout(requestNotificationPermissionSilent, 1200);
+  setTimeout(consumePendingAndroidNotifTap, 350);
   scrollAppToTop();
   setTimeout(scrollAppToTop, 60);
   setTimeout(scrollAppToTop, 220);
@@ -820,7 +832,22 @@ function showOrderConfirmedOverlay(orderId, deliveryType, deliveryFee) {
   }
 }
 
-function createAndDispatchOrder(isInstantPickup, noteText) {
+var pendingPickupBookingPayload = null;
+
+function openPrePickupInstructionsGate(isInstantPickup, noteText, onAfterConfirm) {
+  pendingPickupBookingPayload = {
+    isInstantPickup: !!isInstantPickup,
+    noteText: String(noteText || ''),
+    onAfterConfirm: typeof onAfterConfirm === 'function' ? onAfterConfirm : null
+  };
+  var cb = document.getElementById('pickup-instructions-agree-cb');
+  var btn = document.getElementById('confirm-pickup-instructions-btn');
+  if (cb) cb.checked = false;
+  if (btn) btn.disabled = true;
+  openModal('modal-pickup-instructions');
+}
+
+function createAndDispatchOrder(isInstantPickup, noteText, skipInstructionsGate, onDispatched) {
   if (state.settings && state.settings.bookingOpen === false) {
     showToast(state.settings.bookingClosedMsg || 'Bookings are temporarily paused.');
     return;
@@ -831,6 +858,19 @@ function createAndDispatchOrder(isInstantPickup, noteText) {
     showToast('Please select a saved pickup address first.');
     return;
   }
+  if (isPhoneBlocked(cust.phone)) {
+    showToast('This number is temporarily restricted. Please contact Sakura Dry Cleaners.');
+    return;
+  }
+  try {
+    var lastOrdTs = Number(localStorage.getItem(LAST_ORDER_COOLDOWN_KEY) || 0);
+    var elapsedMs = Date.now() - lastOrdTs;
+    if (lastOrdTs > 0 && elapsedMs >= 0 && elapsedMs < ORDER_COOLDOWN_MS) {
+      var waitSec = Math.ceil((ORDER_COOLDOWN_MS - elapsedMs) / 1000);
+      showToast('Please wait ' + waitSec + 's before placing another pickup request.');
+      return;
+    }
+  } catch (e) {}
   if (addr.lat == null || addr.lng == null) {
     showToast('Please pin your doorstep location on the map first.');
     openAddressBookModal();
@@ -866,6 +906,11 @@ function createAndDispatchOrder(isInstantPickup, noteText) {
     return;
   }
 
+  if (!skipInstructionsGate) {
+    openPrePickupInstructionsGate(isInstantPickup, noteText, onDispatched);
+    return;
+  }
+
   var wasOffline = isAppOffline();
   var placedIso = new Date().toISOString();
   var orderId = 'SKR-' + String(Date.now()).slice(-5) + String(Math.floor(10 + Math.random() * 89));
@@ -876,6 +921,7 @@ function createAndDispatchOrder(isInstantPickup, noteText) {
   var orderObj = {
     orderId: orderId,
     createdAt: placedIso,
+    pickupInstructionsAcceptedAt: placedIso,
     bookedOffline: wasOffline,
     receivedAt: wasOffline ? null : placedIso,
     pendingOnlineAlert: wasOffline,
@@ -899,9 +945,10 @@ function createAndDispatchOrder(isInstantPickup, noteText) {
   state.orders.unshift(orderObj);
   writeJSON(KEYS.ORDERS, state.orders);
   pushOrderToCloud(orderObj);
-  showRoleNotification('admin', 'New Order ' + orderId, cust.name + ' booked ' + orderObj.deliveryType + ' pickup.', { orderId: orderId });
-  showRoleNotification('rider', 'New Pickup ' + orderId, 'Address: ' + addr.text, { orderId: orderId });
-  showRoleNotification('employee', 'Order Logged ' + orderId, orderObj.deliveryType + ' order added to queue.', { orderId: orderId });
+  showRoleNotification('customer', '✅ Order Confirmed (' + orderId + ')', 'Your ' + orderObj.deliveryType + ' pickup order has been confirmed.', { orderId: orderId, targetPhone: cust.phone, eventType: 'order_placed', fireLocally: true });
+  showRoleNotification('admin', '🆕 New Order (' + orderId + ')', cust.name + ' (' + cust.phone + ') • ' + orderObj.deliveryType + ' • ' + addr.text, { orderId: orderId, eventType: 'order_placed' });
+  var __rNewLbl = (typeof tRider === 'function') ? tRider('r_notif_new_pickup') : ((state.settings && state.settings.riderLang === 'en') ? '🆕 New Pickup Order' : '🆕 नया पिकअप ऑर्डर');
+  showRoleNotification('rider', __rNewLbl + ' (' + orderId + ')', cust.name + ' (' + cust.phone + ') • ' + addr.text, { orderId: orderId, eventType: 'new_pickup' });
   updateFloatingRiderTrackerBar();
 
   if (snapshotItems.length > 0) {
@@ -912,6 +959,8 @@ function createAndDispatchOrder(isInstantPickup, noteText) {
     renderCart();
   }
 
+  try { localStorage.setItem(LAST_ORDER_COOLDOWN_KEY, String(Date.now())); } catch (e) {}
+  if (typeof onDispatched === 'function') { try { onDispatched(orderObj); } catch (e) {} }
   showOrderConfirmedOverlay(orderId, orderObj.deliveryType, delInfo.fee);
 }
 
@@ -921,15 +970,15 @@ function cancelOrderById(orderId, actorLabel) {
     if (state.orders[i] && state.orders[i].orderId === orderId) {
       var curSt = String(state.orders[i].status || 'Pickup Requested');
       if (curSt === 'Cancelled') {
-        showToast('Order is already cancelled.');
+        showToast('Order is already canceled.');
         return false;
       }
       if (actorLabel === 'Customer' && curSt !== 'Pickup Requested') {
-        showToast('Order can only be cancelled before pickup.');
+        showToast('Orders can only be canceled before pickup.');
         return false;
       }
       if (curSt === 'Delivered') {
-        showToast('Delivered order cannot be cancelled.');
+        showToast('Delivered orders cannot be canceled.');
         return false;
       }
       state.orders[i].status = 'Cancelled';
@@ -942,6 +991,14 @@ function cancelOrderById(orderId, actorLabel) {
   if (!updatedOrd) return false;
   writeJSON(KEYS.ORDERS, state.orders);
   pushOrderToCloud(updatedOrd);
+  if (actorLabel === 'Customer') {
+    showRoleNotification('admin', '❌ Order Cancelled by Customer (' + orderId + ')', (updatedOrd.customerName || 'Customer') + ' cancelled order ' + orderId + '.', { orderId: orderId, eventType: 'order_cancelled' });
+  } else {
+    showRoleNotification('customer', '❌ Order Canceled (' + orderId + ')', 'Your order ' + orderId + ' has been canceled.', { orderId: orderId, targetPhone: updatedOrd.customerPhone, eventType: 'order_cancelled' });
+    if (actorLabel !== 'Admin') {
+      showRoleNotification('admin', '❌ Order Cancelled by ' + actorLabel + ' (' + orderId + ')', actorLabel + ' cancelled order ' + orderId + '.', { orderId: orderId, eventType: 'order_cancelled' });
+    }
+  }
   updateFloatingRiderTrackerBar();
   return true;
 }
@@ -1066,7 +1123,27 @@ function renderCustomerOrders() {
       itemsHtml = '<div style="font-size:12.5px;color:var(--muted);">Instant Doorstep Pickup (' + esc(ord.deliveryType) + ' Delivery)</div>';
     }
 
-    var approvedPhotosHtml = buildCustomerApprovedPhotosHtml(ord);
+    var custBillHtml = '';
+    var hasBillImg = !!(ord.billPhotoDataUrl || ord.hasBillPhoto);
+    var hasFinalAmt = ord.finalBillAmount != null && Number(ord.finalBillAmount) > 0;
+    if (hasBillImg || hasFinalAmt) {
+      var isPaidC = ord.paymentStatus === 'Paid';
+      var payPillC = isPaidC
+        ? '<span style="font-size:11px;font-weight:800;color:var(--green);background:rgba(22,163,74,0.12);border:1px solid rgba(22,163,74,0.35);padding:2px 8px;border-radius:999px;">✅ Paid' + (ord.paymentMode ? (' (' + esc(ord.paymentMode) + ')') : '') + '</span>'
+        : '<span style="font-size:11px;font-weight:800;color:#B45309;background:#FEF3C7;border:1px solid #F59E0B;padding:2px 8px;border-radius:999px;">⏳ Unpaid</span>';
+      custBillHtml =
+        '<div style="margin-top:8px;padding:9px 10px;border-radius:10px;background:var(--pearl);border:1.5px solid var(--royal-border);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+          '<div>' +
+            (hasFinalAmt ? '<div style="font-size:13.5px;font-weight:900;color:var(--black);">🧾 Final Bill: ' + formatINR(ord.finalBillAmount) + '</div>' : '<div style="font-size:13px;font-weight:800;">🧾 Official Bill Attached</div>') +
+            '<div style="margin-top:3px;">' + payPillC + '</div>' +
+          '</div>' +
+          (hasBillImg ? '<button type="button" class="btn btn-royal btn-sm" data-open-bill-lightbox="' + esc(ord.orderId) + '">🧾 View Bill</button>' : '') +
+        '</div>';
+    }
+    var pieceSummaryHtml = (!ord.items || !ord.items.length) && Number(ord.pieceCount || 0) > 0
+      ? '<div style="font-size:12px;font-weight:800;color:var(--royal-deep);margin-top:4px;">👕 Picked Up Count: ' + Number(ord.pieceCount) + ' piece(s)</div>'
+      : '';
+    var approvedPhotosHtml = pieceSummaryHtml + custBillHtml + buildCustomerApprovedPhotosHtml(ord);
     var cancelBtnHtml = canCustomerCancel
       ? '<button type="button" class="btn btn-danger btn-sm btn-block" data-cust-cancel-order="' + esc(ord.orderId) + '">Cancel Pickup</button>'
       : '';
@@ -1080,7 +1157,7 @@ function renderCustomerOrders() {
       'In Processing': 'Step 3/5: Cleaning & care in progress at Sakura',
       'Ready for Delivery': 'Step 4/5: Ready & packed for delivery',
       'Delivered': 'Step 5/5: Delivered — Thank you for choosing Sakura!',
-      'Cancelled': 'Order cancelled'
+      'Cancelled': 'Order canceled'
     };
     var progText = progressMap[ord.status] || ord.status;
     return (
@@ -1117,6 +1194,8 @@ function getReferralShareUrl(code) {
     : ((state.settings && state.settings.publicAppUrl && state.settings.publicAppUrl.trim())
         ? state.settings.publicAppUrl.trim()
         : 'https://sakura09985.github.io/Sakura/');
+  // Strip trailing /index.html or /index.htm so GitHub Pages NEVER gets index.html/?ref=... (404!)
+  base = base.replace(/\/index\.html?$/i, '/');
   if (base.slice(-1) !== '/') base += '/';
   return base + '?ref=' + encodeURIComponent(code);
 }
@@ -1201,10 +1280,29 @@ document.addEventListener('click', function (e) {
 });
 
 document.getElementById('instant-pickup-btn').addEventListener('click', function () {
-  var note = document.getElementById('instant-note-input').value.trim();
-  createAndDispatchOrder(true, note);
-  document.getElementById('instant-note-input').value = '';
+  var noteEl = document.getElementById('instant-note-input');
+  var note = noteEl ? noteEl.value.trim() : '';
+  createAndDispatchOrder(true, note, false, function () {
+    if (noteEl) noteEl.value = '';
+  });
 });
+
+(function initPrePickupInstructionsGate() {
+  var cb = document.getElementById('pickup-instructions-agree-cb');
+  var confirmBtn = document.getElementById('confirm-pickup-instructions-btn');
+  if (cb && confirmBtn) {
+    cb.addEventListener('change', function () {
+      confirmBtn.disabled = !cb.checked;
+    });
+    confirmBtn.addEventListener('click', function () {
+      if (!cb.checked || !pendingPickupBookingPayload) return;
+      var payload = pendingPickupBookingPayload;
+      pendingPickupBookingPayload = null;
+      closeModal('modal-pickup-instructions');
+      createAndDispatchOrder(payload.isInstantPickup, payload.noteText, true, payload.onAfterConfirm);
+    });
+  }
+})();
 
 document.getElementById('quick-category-grid').addEventListener('click', function (e) {
   var btn = e.target.closest('[data-select-cat]');
@@ -1215,12 +1313,6 @@ document.getElementById('quick-category-grid').addEventListener('click', functio
   renderCatalog();
   var catBox = document.getElementById('catalog-container');
   if (catBox) catBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
-});
-
-document.getElementById('reset-cat-filter-btn').addEventListener('click', function () {
-  state.selectedCategoryId = 'ALL';
-  renderQuickCategoryGrid();
-  renderCatalog();
 });
 
 document.addEventListener('click', function (e) {
@@ -1295,7 +1387,7 @@ document.getElementById('modal-gps-btn').addEventListener('click', function () {
       st.textContent = reason;
       showToast('Tap directly on map to drop pin if GPS is off.');
     },
-    { allowNetworkFallback: true }
+    { allowNetworkFallback: true, userInitiated: true }
   );
 });
 
@@ -1378,8 +1470,8 @@ if (copyRefBtnEl) copyRefBtnEl.addEventListener('click', function () {
   var cust = getCurrentCustomer();
   if (!cust) return;
   var code = cust.referralCode || generateReferralCode(cust.phone);
-  var url = getReferralShareUrl(code);
-  var shareText = 'Book doorstep dry cleaning with Sakura Dry Cleaners (Virat Nagar Phase 2, Panipat)! Use my Referral Code: ' + code + ' — ' + url;
+  var url = getDirectApkUrlValidated() || getReferralShareUrl(code);
+  var shareText = 'Sakura Dry Cleaners — Download Android App:\n' + url + '\n\nReferral Code: ' + code;
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(shareText).then(function () { showToast('Referral link & code copied!'); }).catch(function () { showToast('Code: ' + code); });
   } else {
@@ -1450,13 +1542,11 @@ document.getElementById('topbar-weather-pill').addEventListener('click', functio
   }
 
   function triggerOpenShareSheet() {
-    var cust2 = getCurrentCustomer();
-    var code2 = (cust2 && cust2.referralCode) ? cust2.referralCode : generateReferralCode(cust2 && cust2.phone);
-    var url2 = getReferralShareUrl(code2);
+    var p = getSharePayload();
     var cEl = document.getElementById('sheet-ref-code');
     var lEl = document.getElementById('sheet-ref-link');
-    if (cEl) cEl.textContent = code2;
-    if (lEl) lEl.textContent = url2;
+    if (cEl) cEl.textContent = p.code;
+    if (lEl) lEl.textContent = p.url;
     var sb = document.getElementById('share-sheet-backdrop');
     if (sb) sb.classList.add('open');
   }
@@ -1494,7 +1584,7 @@ document.getElementById('topbar-weather-pill').addEventListener('click', functio
         showToast('Location pinned!');
       }, function () {
         showToast('Tap on the map to set pin.');
-      }, { allowNetworkFallback: true });
+      }, { allowNetworkFallback: true, userInitiated: true });
     });
   }
 
@@ -1507,13 +1597,14 @@ document.getElementById('topbar-weather-pill').addEventListener('click', functio
       var tVal = document.getElementById('edit-prof-title').value.trim() || 'Mr.';
       var fVal = document.getElementById('edit-prof-first').value.trim();
       var lVal = document.getElementById('edit-prof-last').value.trim();
-      var newPh = document.getElementById('edit-prof-phone').value.trim().replace(/\D/g, '');
+      var newPh = normalizeIndianPhone10(document.getElementById('edit-prof-phone').value.trim());
       var addrLabel = document.getElementById('edit-prof-addr-label').value || 'Home';
       var addrText = document.getElementById('edit-prof-addr-text').value.trim();
 
-      if (!fVal) { showToast('First Name daalna zaruri hai.'); return; }
-      if (newPh.length < 10) { showToast('Valid 10-digit mobile number daalein.'); return; }
-      if (!addrText) { showToast('Naya address daalna zaruri hai.'); return; }
+      if (!fVal) { showToast('First name is required.'); return; }
+      if (!isValidIndianMobile(newPh)) { showToast('Please enter a valid 10-digit Indian mobile number (starting with 6, 7, 8, or 9).'); return; }
+      if (isPhoneBlocked(newPh)) { showToast('This number is restricted. Please contact Sakura Dry Cleaners.'); return; }
+      if (!addrText) { showToast('New address is required.'); return; }
 
       var oldPh = cust.phone;
       cust.name = (tVal + ' ' + fVal + (lVal ? (' ' + lVal) : '')).trim();
@@ -1553,9 +1644,12 @@ document.getElementById('topbar-weather-pill').addEventListener('click', functio
   function getSharePayload() {
     var cust = getCurrentCustomer();
     var code = (cust && cust.referralCode) ? cust.referralCode : generateReferralCode(cust && cust.phone);
-    var url = getReferralShareUrl(code);
-    var text = 'Sakura Dry Cleaners — Referral Code: ' + code + ' ' + url;
-    return { code: code, url: url, text: text };
+    var apkUrl = getDirectApkUrlValidated();
+    var url = apkUrl || getReferralShareUrl(code);
+    var text = apkUrl
+      ? ('Sakura Dry Cleaners — Download Android App:\n' + apkUrl + '\n\nReferral Code: ' + code)
+      : ('Sakura Dry Cleaners — Book Doorstep Pickup:\n' + url + '\n\nReferral Code: ' + code);
+    return { code: code, url: url, apkUrl: apkUrl, text: text };
   }
 
   var sheetBackdrop = document.getElementById('share-sheet-backdrop');
@@ -1590,7 +1684,8 @@ document.getElementById('topbar-weather-pill').addEventListener('click', functio
     sendBtn.addEventListener('click', function () {
       var p = getSharePayload();
       if (navigator.share) {
-        navigator.share({ title: 'Sakura Dry Cleaners', text: p.text, url: p.url }).catch(function () {});
+        // Pass text only (already contains the exact clean link on its own line) so Android Share NEVER glues duplicate URLs together into a 404!
+        navigator.share({ title: 'Sakura Dry Cleaners', text: p.text }).catch(function () {});
       } else {
         window.open('https://wa.me/?text=' + encodeURIComponent(p.text), '_blank', 'noopener');
       }
@@ -1609,6 +1704,7 @@ document.getElementById('topbar-weather-pill').addEventListener('click', functio
 
   function handleSwitchLogoutAction() {
     state.activePhone = '';
+    syncNativeNotificationConfig();
     try { localStorage.removeItem(KEYS.ACTIVE_PHONE); } catch (e) {}
     renderLoginScreen();
     showScreen('screen-login');
@@ -1626,6 +1722,39 @@ document.getElementById('topbar-weather-pill').addEventListener('click', functio
     if (e.target.closest('#customer-logout-btn')) {
       e.preventDefault();
       handleSwitchLogoutAction();
+      return;
+    }
+    if (e.target.closest('#open-delete-account-btn')) {
+      e.preventDefault();
+      openModal('modal-delete-account');
+      return;
+    }
+    if (e.target.closest('#confirm-delete-account-btn')) {
+      e.preventDefault();
+      var delCust = getCurrentCustomer();
+      if (delCust && delCust.phone) {
+        var delPh = delCust.phone;
+        delete state.customers[delPh];
+        writeJSON(KEYS.CUSTOMERS, state.customers);
+        try {
+          var archMap = readJSON(ARCHIVED_PROFILES_KEY, {});
+          if (archMap[delPh]) { delete archMap[delPh]; writeJSON(ARCHIVED_PROFILES_KEY, archMap); }
+        } catch (er) {}
+        try {
+          fbRequest('DELETE', 'customers/' + encodeURIComponent(delPh), null);
+          sendDirectFirebase('DELETE', 'customers/' + encodeURIComponent(delPh), null);
+        } catch (er2) {}
+      }
+      state.activePhone = '';
+      syncNativeNotificationConfig();
+      state.cart = {};
+      writeJSON(KEYS.CART, state.cart);
+      try { localStorage.removeItem(KEYS.ACTIVE_PHONE); } catch (er3) {}
+      closeModal('modal-delete-account');
+      updateCartBadge();
+      renderLoginScreen();
+      showScreen('screen-login');
+      showToast('Your account and profile data have been deleted.');
       return;
     }
   });

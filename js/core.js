@@ -1,6 +1,5 @@
-/* Sakura Dry Cleaners — Core Engine */
 'use strict';
-
+/* Sakura Dry Cleaners — Core Engine */
 function purgeHostingBadges() {
   try {
     var bad = document.querySelectorAll('iframe[src*="netlify"], a[href*="netlify.com"], [id*="netlify"], [class*="netlify"]');
@@ -57,7 +56,8 @@ var DEFAULT_SETTINGS = {
   bookingOpen: true,
   bookingClosedMsg: 'Sakura Dry Cleaners is currently closed for pickups. You can browse rates and book once we reopen!',
   promoBannerActive: false,
-  promoBannerText: ''
+  promoBannerText: '',
+  blockedPhones: []
 };
 
 var DEFAULT_PINS = {
@@ -65,6 +65,83 @@ var DEFAULT_PINS = {
   employee: '111111',
   rider: '222222'
 };
+
+/* =========================================================
+   ANTI-FAKE CUSTOMER SECURITY GUARD (₹0 COST)
+   - Strict Indian 10-digit phone check
+   - 90s order spam cooldown
+   - Admin 1-tap Block/Unblock (Firebase synced)
+   - First-Order Call-to-Confirm badge for Staff/Rider
+   ========================================================= */
+var LAST_ORDER_COOLDOWN_KEY = 'sakura_last_order_ts_v1';
+var ORDER_COOLDOWN_MS = 90000;
+
+function normalizeIndianPhone10(raw) {
+  var d = String(raw || '').replace(/\D/g, '');
+  if (d.length === 12 && d.indexOf('91') === 0) d = d.slice(2);
+  if (d.length === 11 && d.indexOf('0') === 0) d = d.slice(1);
+  return d;
+}
+
+function isValidIndianMobile(raw) {
+  var d = normalizeIndianPhone10(raw);
+  if (!/^[6-9]\d{9}$/.test(d)) return false;
+  if (/^(\d)\1{9}$/.test(d)) return false;
+  if (d === '9876543210' || d === '9123456789' || d === '8765432109' || d === '7654321098' || d === '6543210987') return false;
+  return true;
+}
+
+function getBlockedPhonesList() {
+  var arr = (state && state.settings && Array.isArray(state.settings.blockedPhones)) ? state.settings.blockedPhones : [];
+  return arr.map(function (p) { return normalizeIndianPhone10(p); }).filter(Boolean);
+}
+
+function isPhoneBlocked(phone) {
+  var d = normalizeIndianPhone10(phone);
+  if (!d) return false;
+  return getBlockedPhonesList().indexOf(d) !== -1;
+}
+
+function toggleBlockedPhone(phone) {
+  var d = normalizeIndianPhone10(phone);
+  if (!d) return false;
+  var list = getBlockedPhonesList();
+  var idx = list.indexOf(d);
+  var nowBlocked = false;
+  if (idx !== -1) {
+    list.splice(idx, 1);
+    nowBlocked = false;
+  } else {
+    list.push(d);
+    nowBlocked = true;
+  }
+  state.settings.blockedPhones = list;
+  writeJSON(KEYS.SETTINGS, state.settings);
+  pushConfigToCloud();
+  return nowBlocked;
+}
+
+function isCustomerFirstOrder(ord) {
+  if (!ord || !ord.customerPhone) return false;
+  var ph = normalizeIndianPhone10(ord.customerPhone);
+  var validOrders = (state.orders || []).filter(function (o) {
+    return o && normalizeIndianPhone10(o.customerPhone) === ph && o.status !== 'Cancelled';
+  });
+  if (validOrders.length === 0) return false;
+  if (validOrders.length === 1) return true;
+  var earliest = validOrders[0];
+  for (var i = 1; i < validOrders.length; i++) {
+    if (String(validOrders[i].createdAt || '') < String(earliest.createdAt || '')) earliest = validOrders[i];
+  }
+  return earliest && earliest.orderId === ord.orderId;
+}
+
+function renderFirstOrderBadgeHtml(ord, isHindi) {
+  if (!isCustomerFirstOrder(ord)) return '';
+  var txt = isHindi ? '🆕 पहला ऑर्डर — पहले कॉल करें' : '🆕 First Order — Call to Confirm';
+  return '<div style="display:inline-flex;align-items:center;gap:4px;margin:4px 0 6px;padding:3px 8px;border-radius:999px;background:#FEF3C7;border:1px solid #F59E0B;color:#92400E;font-size:11px;font-weight:800;">' + txt + '</div>';
+}
+
 
 var CATEGORY_ICONS = {
   cat_1: '👔', cat_2: '👗', cat_3: '🧸', cat_4: '🧥', cat_5: '❄️',
@@ -447,216 +524,6 @@ function getAddressDeliveryInfo(addr) {
 }
 
 /* =========================================================
-   INTERACTIVE LEAFLET MAP PICKER (100% FREE OPENSTREETMAP)
-   ========================================================= */
-var mapInstances = {};
-
-function destroyMapInstance(containerId) {
-  if (mapInstances[containerId]) {
-    try { mapInstances[containerId].map.remove(); } catch (e) {}
-    delete mapInstances[containerId];
-  }
-}
-
-function createCustomPinIcon() {
-  return L.divIcon({
-    className: '',
-    html: '<div class="sakura-custom-pin"></div>',
-    iconSize: [28, 28],
-    iconAnchor: [14, 28]
-  });
-}
-
-function createRiderDivIcon() {
-  return L.divIcon({
-    className: '',
-    html: '<div style="width:30px;height:30px;border-radius:50%;background:#16A34A;border:3px solid #FFFFFF;box-shadow:0 3px 10px rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;font-size:15px;">🛵</div>',
-    iconSize: [30, 30],
-    iconAnchor: [15, 15]
-  });
-}
-
-// 100% Free, Zero-API-Key 3-Tier Map Tile Loader (OSM -> Carto Voyager -> Esri Street)
-function attachResilientMapTiles(map) {
-  if (!map || typeof L === 'undefined') return null;
-  var providers = [
-    {
-      url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-      opts: { maxZoom: 19, crossOrigin: true, referrerPolicy: 'origin' }
-    },
-    {
-      url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-      opts: { maxZoom: 19, subdomains: 'abcd', crossOrigin: true }
-    },
-    {
-      url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-      opts: { maxZoom: 19, crossOrigin: true }
-    }
-  ];
-
-  var activeIdx = 0;
-  var activeLayer = null;
-
-  function useProvider(idx) {
-    if (idx >= providers.length) return;
-    activeIdx = idx;
-    if (activeLayer) {
-      try { map.removeLayer(activeLayer); } catch (e) {}
-    }
-    var errCount = 0;
-    var switched = false;
-    var p = providers[idx];
-    activeLayer = L.tileLayer(p.url, p.opts).addTo(map);
-    activeLayer.on('tileerror', function () {
-      errCount++;
-      if (!switched && errCount >= 2 && activeIdx + 1 < providers.length) {
-        switched = true;
-        useProvider(activeIdx + 1);
-      }
-    });
-  }
-
-  useProvider(0);
-  return activeLayer;
-}
-
-function initInteractiveMap(containerId, initialLat, initialLng, hasInitialPin, onPinChanged, opts) {
-  opts = opts || {};
-  var el = document.getElementById(containerId);
-  if (!el) return null;
-
-  destroyMapInstance(containerId);
-
-  // If Leaflet is still loading via fallback CDN, wait cleanly instead of failing
-  if (typeof L === 'undefined') {
-    el.innerHTML = '<div style="padding:18px;font-size:12.5px;color:var(--muted);text-align:center;">Loading interactive map...</div>';
-    if (typeof window.__sakuraOnLeafletReady === 'function' && !opts._retried) {
-      window.__sakuraOnLeafletReady(function () {
-        initInteractiveMap(containerId, initialLat, initialLng, hasInitialPin, onPinChanged, Object.assign({}, opts, { _retried: true }));
-      });
-    }
-    setTimeout(function () {
-      var curEl = document.getElementById(containerId);
-      if (curEl && typeof L === 'undefined') {
-        curEl.innerHTML = '<div style="padding:16px;font-size:12.5px;color:var(--muted);text-align:center;">Map tiles offline. Tap "Locate Me (GPS)" above to pin coordinates.</div>';
-      }
-    }, 4500);
-    return null;
-  }
-
-  // IMPORTANT: Prepare external scroll-shield wrapper BEFORE L.map() initializes!
-  // Never reparent a live Leaflet container after L.map() is created.
-  var startLocked = !!opts.scrollShield;
-  var parentWrap = el.parentElement && el.parentElement.classList.contains('map-picker-wrap') ? el.parentElement : null;
-  if (parentWrap) {
-    var oldOverlays = parentWrap.querySelectorAll('.map-scroll-shield, .map-done-pill');
-    for (var oi = 0; oi < oldOverlays.length; oi++) oldOverlays[oi].remove();
-  }
-  if (startLocked && !parentWrap && el.parentElement) {
-    parentWrap = document.createElement('div');
-    parentWrap.className = 'map-picker-wrap';
-    el.parentElement.insertBefore(parentWrap, el);
-    parentWrap.appendChild(el);
-  }
-
-  el.innerHTML = '';
-  el.style.touchAction = startLocked ? 'pan-y' : 'none';
-
-  var shopLatNum = Number(state.settings.shopLat || 29.3854421);
-  var shopLngNum = Number(state.settings.shopLng || 76.9487159);
-  var centerLat = (hasInitialPin && initialLat != null && !isNaN(Number(initialLat))) ? Number(initialLat) : shopLatNum;
-  var centerLng = (hasInitialPin && initialLng != null && !isNaN(Number(initialLng))) ? Number(initialLng) : shopLngNum;
-
-  var map = L.map(containerId, {
-    zoomControl: true,
-    attributionControl: false,
-    scrollWheelZoom: false,
-    dragging: !startLocked,
-    touchZoom: !startLocked,
-    doubleClickZoom: !startLocked
-  }).setView([centerLat, centerLng], hasInitialPin ? 17 : 15);
-
-  attachResilientMapTiles(map);
-
-  // Shop marker for reference
-  L.marker([shopLatNum, shopLngNum], {
-    icon: L.divIcon({ className: '', html: '<div class="sakura-shop-pin"></div>', iconSize: [24, 24], iconAnchor: [12, 12] })
-  }).addTo(map).bindTooltip('Sakura Dry Cleaners');
-
-  var marker = null;
-  function setPin(lat, lng, recenter) {
-    var cleanLat = Number(Number(lat).toFixed(7));
-    var cleanLng = Number(Number(lng).toFixed(7));
-    if (!marker) {
-      marker = L.marker([cleanLat, cleanLng], { draggable: true, icon: createCustomPinIcon() }).addTo(map);
-      marker.on('dragend', function () {
-        var pos = marker.getLatLng();
-        onPinChanged(Number(pos.lat.toFixed(7)), Number(pos.lng.toFixed(7)));
-      });
-    } else {
-      marker.setLatLng([cleanLat, cleanLng]);
-    }
-    if (recenter) map.setView([cleanLat, cleanLng], 17);
-    onPinChanged(cleanLat, cleanLng);
-  }
-
-  map.on('click', function (ev) {
-    setPin(ev.latlng.lat, ev.latlng.lng, false);
-  });
-
-  if (hasInitialPin) {
-    setPin(centerLat, centerLng, true);
-  }
-
-  // External Scroll Shield (outside .leaflet-container so Android Chrome vertical scroll NEVER freezes)
-  if (startLocked && parentWrap) {
-    var shield = document.createElement('div');
-    shield.className = 'map-scroll-shield';
-    shield.innerHTML = '<span class="map-scroll-shield-pill">🗺️ Tap Map to Move Pin</span>';
-    var doneBtn = document.createElement('button');
-    doneBtn.type = 'button';
-    doneBtn.className = 'map-done-pill';
-    doneBtn.style.display = 'none';
-    doneBtn.textContent = '✓ Done Map';
-
-    shield.addEventListener('click', function (ev) {
-      ev.stopPropagation();
-      shield.style.display = 'none';
-      doneBtn.style.display = 'block';
-      el.style.touchAction = 'none';
-      try {
-        map.dragging.enable();
-        map.touchZoom.enable();
-        map.doubleClickZoom.enable();
-        map.invalidateSize(true);
-      } catch (er) {}
-    });
-
-    doneBtn.addEventListener('click', function (ev) {
-      ev.stopPropagation();
-      doneBtn.style.display = 'none';
-      shield.style.display = 'flex';
-      el.style.touchAction = 'pan-y';
-      try {
-        map.dragging.disable();
-        map.touchZoom.disable();
-        map.doubleClickZoom.disable();
-      } catch (er) {}
-    });
-
-    parentWrap.appendChild(shield);
-    parentWrap.appendChild(doneBtn);
-  }
-
-  var inst = { map: map, setPin: setPin };
-  mapInstances[containerId] = inst;
-  setTimeout(function () { try { map.invalidateSize(true); } catch (e) {} }, 160);
-  setTimeout(function () { try { map.invalidateSize(true); } catch (e) {} }, 520);
-  setTimeout(function () { try { map.invalidateSize(true); } catch (e) {} }, 1000);
-  return inst;
-}
-
-/* =========================================================
    DIVIDED FIREBASE CLOUD SYNC + LIVE STREAMING (SSE)
    ========================================================= */
 function normalizeFirebaseUrl(raw) {
@@ -934,8 +801,10 @@ function stripHeavyPhotosForOrderNode(orderObj) {
   var pp = Array.isArray(orderObj.pendingPhotos) ? orderObj.pendingPhotos : [];
   copy.photoCount = ap.length || Number(orderObj.photoCount || 0);
   copy.pendingPhotoCount = pp.length || Number(orderObj.pendingPhotoCount || 0);
+  if (orderObj.billPhotoDataUrl) copy.hasBillPhoto = true;
   delete copy.photos;
   delete copy.pendingPhotos;
+  delete copy.billPhotoDataUrl;
   return copy;
 }
 function pushOrderPhotosToCloud(orderObj, onDone) {
@@ -944,6 +813,8 @@ function pushOrderPhotosToCloud(orderObj, onDone) {
     photos: Array.isArray(orderObj.photos) ? orderObj.photos : [],
     pendingPhotos: Array.isArray(orderObj.pendingPhotos) ? orderObj.pendingPhotos : [],
     resolvedPhotoIds: Array.isArray(orderObj.resolvedPhotoIds) ? orderObj.resolvedPhotoIds : [],
+    billPhotoDataUrl: orderObj.billPhotoDataUrl || '',
+    billPhotoSentAt: orderObj.billPhotoSentAt || '',
     updatedAt: new Date().toISOString()
   };
   var path = 'orderPhotos/' + encodeURIComponent(orderObj.orderId);
@@ -970,6 +841,11 @@ function fetchOrderPhotosFromCloud(orderId, onDone) {
         }
         ord.photos = Array.isArray(doc.photos) ? doc.photos : [];
         ord.pendingPhotos = Array.isArray(doc.pendingPhotos) ? doc.pendingPhotos : [];
+        if (doc.billPhotoDataUrl) {
+          ord.billPhotoDataUrl = doc.billPhotoDataUrl;
+          ord.hasBillPhoto = true;
+          if (doc.billPhotoSentAt) ord.billPhotoSentAt = doc.billPhotoSentAt;
+        }
         sanitizeOrderPendingPhotos(ord);
         ord.photoCount = ord.photos.length;
         ord.pendingPhotoCount = ord.pendingPhotos.length;
@@ -977,6 +853,28 @@ function fetchOrderPhotosFromCloud(orderId, onDone) {
       }
     }
     if (onDone) onDone(ok);
+  });
+}
+function openBillLightboxForOrder(orderId) {
+  var ord = (state.orders || []).find(function (o) { return o && o.orderId === orderId; });
+  if (!ord) return;
+  function showNow() {
+    var img = document.getElementById('bill-lightbox-img');
+    var ttl = document.getElementById('bill-lightbox-title');
+    var meta = document.getElementById('bill-lightbox-meta');
+    if (ttl) ttl.textContent = '🧾 Bill • ' + ord.orderId;
+    var amtPart = ord.finalBillAmount != null && Number(ord.finalBillAmount) > 0 ? ('Final Amount: ' + formatINR(ord.finalBillAmount) + ' • ') : '';
+    var payPart = ord.paymentStatus === 'Paid' ? ('✅ Paid' + (ord.paymentMode ? (' (' + ord.paymentMode + ')') : '')) : '⏳ Unpaid';
+    if (meta) meta.textContent = amtPart + payPart;
+    if (img) img.src = ord.billPhotoDataUrl || '';
+    openModal('modal-bill-lightbox');
+  }
+  if (ord.billPhotoDataUrl) { showNow(); return; }
+  showToast('Loading bill photo...');
+  orderPhotosFetchedMap[orderId] = 0;
+  fetchOrderPhotosFromCloud(orderId, function () {
+    if (ord.billPhotoDataUrl) showNow();
+    else showToast('Bill photo could not be loaded. Please try again.');
   });
 }
 function pushOrderToCloud(orderObj, onDone) {
@@ -1138,6 +1036,7 @@ function pullAllFromCloud(showFeedback, onComplete) {
             if (localById[o.orderId]) {
               if (!Array.isArray(o.photos) && Array.isArray(localById[o.orderId].photos)) o.photos = localById[o.orderId].photos;
               if (!Array.isArray(o.pendingPhotos) && Array.isArray(localById[o.orderId].pendingPhotos)) o.pendingPhotos = localById[o.orderId].pendingPhotos;
+              if (!o.billPhotoDataUrl && localById[o.orderId].billPhotoDataUrl) o.billPhotoDataUrl = localById[o.orderId].billPhotoDataUrl;
             }
             mergedById[o.orderId] = o;
           }
@@ -1174,6 +1073,12 @@ function pullAllFromCloud(showFeedback, onComplete) {
           state.customers = Object.assign({}, custMap, state.customers);
           writeJSON(KEYS.CUSTOMERS, state.customers);
         }
+
+        sendDirectFirebase('GET', 'notifications', null, function (notifMap, okNtf) {
+          if (okNtf && notifMap && typeof notifMap === 'object') {
+            processIncomingCloudNotifications(notifMap);
+          }
+        });
 
         sendDirectFirebase('GET', 'referrals', null, function (refMap) {
           isPullingCloud = false;
@@ -1260,9 +1165,11 @@ window.addEventListener('offline', function () {
 
 document.addEventListener('visibilitychange', function () {
   if (document.visibilityState === 'visible') {
+    window.__sakuraNotifDismissedThisSession = false;
     flushSyncQueue();
     pullAllFromCloud(false);
     if (!liveEventSource) startFirebaseLiveStream();
+    setTimeout(function () { checkAndPromptNotificationPermission(false); }, 650);
   }
 });
 
@@ -1292,6 +1199,10 @@ function rerenderActiveViews() {
   if (document.getElementById('screen-staff') && document.getElementById('screen-staff').classList.contains('active')) {
     if (window.staffAccountOpen || isUserEditingStaffForm()) return;
     // Do not destroy active map/forms on Admin Controls branding/cloud/security tabs during background sync
+    if (state.staffRole === 'admin' && state.adminPage === 'rider') {
+      if (typeof updateAdminEmbeddedRiderMapCoords === 'function') updateAdminEmbeddedRiderMapCoords();
+      return;
+    }
     if (state.staffRole === 'admin' && state.adminPage === 'controls' && state.adminTab !== 'orders') return;
     if (state.staffRole === 'admin' && typeof renderAdminPortal === 'function') renderAdminPortal();
     if (state.staffRole === 'employee' && typeof renderEmployeePortal === 'function') renderEmployeePortal();
@@ -1365,7 +1276,7 @@ function formatINR(num) {
 function formatPriceDisplay(minPrice, maxPrice, unitLabel) {
   var suffix = unitLabel ? (' ' + unitLabel) : '';
   if (maxPrice != null && Number(maxPrice) > Number(minPrice)) {
-    return formatINR(minPrice) + '–' + Number(maxPrice).toLocaleString('en-IN') + suffix;
+    return formatINR(minPrice) + ' - ' + formatINR(maxPrice) + suffix;
   }
   return formatINR(minPrice) + suffix;
 }
@@ -1771,49 +1682,57 @@ state.riderLive = readJSON(RIDER_LIVE_KEY, {
   updatedAt: ''
 });
 
-function requestNotificationPermissionSilent() {
+var SAKURA_DEVICE_ID_KEY = 'sakura_device_id_v1';
+var SAKURA_SEEN_NOTIFS_KEY = 'sakura_seen_notif_ids_v1';
+var SAKURA_NOTIF_SEEDED_KEY = 'sakura_notif_boot_seeded_v1';
+
+function getDeviceNotifId() {
   try {
-    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-      Notification.requestPermission().catch(function () {});
+    var id = localStorage.getItem(SAKURA_DEVICE_ID_KEY);
+    if (!id) {
+      id = 'dev_' + Date.now() + '_' + Math.floor(Math.random() * 1000000);
+      localStorage.setItem(SAKURA_DEVICE_ID_KEY, id);
     }
-  } catch (e) {}
+    return id;
+  } catch (e) {
+    return 'dev_mem';
+  }
 }
 
-function showRoleNotification(targetRole, title, body, opts) {
-  opts = opts || {};
-  var nObj = {
-    id: 'ntf_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
-    targetRole: String(targetRole || 'customer').toLowerCase(),
-    title: String(title || 'Sakura Update'),
-    body: String(body || ''),
-    orderId: opts.orderId || '',
-    employeeId: opts.employeeId || '',
-    createdAt: new Date().toISOString(),
-    acked: false
-  };
-  state.notifications.unshift(nObj);
-  state.notifications = state.notifications.slice(0, 120);
-  writeJSON(NOTIF_LOG_KEY, state.notifications);
-  fbRequest('PUT', 'notifications/' + encodeURIComponent(nObj.id), nObj);
+function getSeenNotifMap() {
+  var map = readJSON(SAKURA_SEEN_NOTIFS_KEY, {});
+  return (map && typeof map === 'object') ? map : {};
+}
 
-  // System/OS notification only — no in-app notification box
-
+function isNotifAlreadySeen(notifId) {
+  if (!notifId) return true;
+  var map = getSeenNotifMap();
+  if (map[notifId]) return true;
   try {
-    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      if (navigator.serviceWorker && navigator.serviceWorker.ready) {
-        navigator.serviceWorker.ready.then(function (reg) {
-          if (reg && reg.showNotification) {
-            reg.showNotification(nObj.title, {
-              body: nObj.body,
-              icon: window.SAKURA_ACTIVE_LOGO || './icon-192.png?v=16',
-              tag: nObj.orderId || nObj.id,
-              renotify: true
-            });
-          }
-        }).catch(function () {});
-      } else {
-        new Notification(nObj.title, { body: nObj.body });
-      }
+    var br = window.SakuraAndroid || window.Android || window.AndroidInterface;
+    if (br && typeof br.isNotificationSeen === 'function' && br.isNotificationSeen(String(notifId))) {
+      map[notifId] = Date.now();
+      writeJSON(SAKURA_SEEN_NOTIFS_KEY, map);
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
+function markNotifSeenEverywhere(notifId) {
+  if (!notifId) return;
+  var map = getSeenNotifMap();
+  map[notifId] = Date.now();
+  var keys = Object.keys(map);
+  if (keys.length > 250) {
+    keys.sort(function (a, b) { return Number(map[a] || 0) - Number(map[b] || 0); });
+    for (var i = 0; i < keys.length - 250; i++) delete map[keys[i]];
+  }
+  writeJSON(SAKURA_SEEN_NOTIFS_KEY, map);
+  try {
+    var br = window.SakuraAndroid || window.Android || window.AndroidInterface;
+    if (br && typeof br.markNotificationSeen === 'function') {
+      br.markNotificationSeen(String(notifId));
     }
   } catch (e) {}
 }
@@ -1823,7 +1742,388 @@ function getCurrentActiveRoleForNotif() {
   if (staffScr && staffScr.classList.contains('active')) {
     return String(state.staffRole || 'admin').toLowerCase();
   }
-  return 'customer';
+  if (state.staffRole && (state.staffRole === 'admin' || state.staffRole === 'employee' || state.staffRole === 'rider')) {
+    return String(state.staffRole).toLowerCase();
+  }
+  var custScr = document.getElementById('screen-customer');
+  if ((custScr && custScr.classList.contains('active')) || state.activePhone) {
+    return 'customer';
+  }
+  return '';
+}
+
+function syncNativeNotificationConfig() {
+  try {
+    var br = window.SakuraAndroid || window.Android || window.AndroidInterface;
+    if (!br) return;
+    if (typeof br.configureNotificationSync === 'function') {
+      var fbUrl = getFirebaseBaseUrl() || '';
+      var fbAuth = (state.firebase && state.firebase.authToken) ? String(state.firebase.authToken).trim() : '';
+      var activeRole = getCurrentActiveRoleForNotif();
+      var custPhone = activeRole === 'customer' ? normalizeIndianPhone10(state.activePhone || '') : '';
+      br.configureNotificationSync(fbUrl, fbAuth, activeRole, custPhone, getDeviceNotifId());
+    }
+  } catch (e) {}
+}
+
+window.__sakuraNotifDismissedThisSession = false;
+
+function isNotificationPermissionGrantedNow() {
+  try {
+    var br = window.SakuraAndroid || window.Android || window.AndroidInterface;
+    if (br && typeof br.hasNotificationPermission === 'function') {
+      return !!br.hasNotificationPermission();
+    }
+  } catch (e) {}
+  try {
+    if (typeof Notification !== 'undefined') return Notification.permission === 'granted';
+  } catch (e) {}
+  return true;
+}
+
+function isNotificationPermissionSupportedHere() {
+  try {
+    var br = window.SakuraAndroid || window.Android || window.AndroidInterface;
+    if (br && typeof br.hasNotificationPermission === 'function') return true;
+  } catch (e) {}
+  return typeof Notification !== 'undefined';
+}
+
+function getNotifGateCopyForCurrentRole() {
+  var activeRole = getCurrentActiveRoleForNotif();
+  var isStaffHindi = (activeRole === 'rider' && (!state.settings || state.settings.riderLang !== 'en')) ||
+                     (activeRole === 'employee' && (!state.settings || state.settings.employeeLang !== 'en'));
+  if (isStaffHindi) {
+    return {
+      title: 'नोटिफिकेशन चालू करें',
+      desc: 'नए ऑर्डर, पिकअप और हैंडओवर के तुरंत अलर्ट पाने के लिए नोटिफिकेशन की अनुमति दें।',
+      allow: 'नोटिफिकेशन चालू करें',
+      settings: 'सेटिंग्स खोलें',
+      later: 'अभी नहीं',
+      blockedMsg: 'नोटिफिकेशन बंद हैं। कृपया सेटिंग्स में जाकर नोटिफिकेशन चालू करें।',
+      grantedToast: 'नोटिफिकेशन चालू हो गए!'
+    };
+  }
+  return {
+    title: 'Enable Notifications',
+    desc: 'Turn on notifications to receive instant order, pickup, and doorstep delivery alerts.',
+    allow: 'Allow Notifications',
+    settings: 'Open Notification Settings',
+    later: 'Not Now',
+    blockedMsg: 'Notifications are currently blocked. Please enable them in your device or browser settings.',
+    grantedToast: 'Notifications enabled!'
+  };
+}
+
+function checkAndPromptNotificationPermission(forceShow) {
+  syncNativeNotificationConfig();
+  var modal = document.getElementById('modal-enable-notifications');
+  if (!modal) return;
+  if (!isNotificationPermissionSupportedHere() || isNotificationPermissionGrantedNow()) {
+    modal.classList.remove('open');
+    return;
+  }
+  if (!forceShow && window.__sakuraNotifDismissedThisSession) return;
+  var termsScr = document.getElementById('screen-terms');
+  if (termsScr && termsScr.classList.contains('active')) return;
+  var locModal = document.getElementById('modal-mandatory-location');
+  if (locModal && locModal.classList.contains('open')) return;
+
+  var copy = getNotifGateCopyForCurrentRole();
+  var tEl = document.getElementById('notif-gate-title');
+  var dEl = document.getElementById('notif-gate-desc');
+  var aBtn = document.getElementById('enable-notif-allow-btn');
+  var sBtn = document.getElementById('enable-notif-settings-btn');
+  var lBtn = document.getElementById('enable-notif-later-btn');
+  var stEl = document.getElementById('notif-gate-status');
+  if (tEl) tEl.textContent = copy.title;
+  if (dEl) dEl.textContent = copy.desc;
+  if (aBtn) aBtn.textContent = copy.allow;
+  if (sBtn) {
+    sBtn.textContent = copy.settings;
+    var isNative = !!(window.SakuraAndroid && typeof window.SakuraAndroid.openNotificationSettings === 'function');
+    var isWebDenied = (!isNative && typeof Notification !== 'undefined' && Notification.permission === 'denied');
+    sBtn.style.display = isNative ? 'block' : 'none';
+    if (stEl) {
+      if (isWebDenied) { stEl.textContent = copy.blockedMsg; stEl.style.display = 'block'; }
+      else { stEl.style.display = 'none'; }
+    }
+  }
+  if (lBtn) lBtn.textContent = copy.later;
+  modal.classList.add('open');
+}
+
+function triggerAllowNotificationsAction() {
+  var copy = getNotifGateCopyForCurrentRole();
+  var stEl = document.getElementById('notif-gate-status');
+  try {
+    var br = window.SakuraAndroid || window.Android || window.AndroidInterface;
+    if (br && typeof br.requestNotificationPermissionPrompt === 'function') {
+      br.requestNotificationPermissionPrompt();
+      return;
+    }
+    if (br && typeof br.ensureNotificationPermission === 'function') {
+      br.ensureNotificationPermission();
+      return;
+    }
+  } catch (e) {}
+
+  try {
+    if (typeof Notification !== 'undefined' && typeof Notification.requestPermission === 'function') {
+      Notification.requestPermission().then(function (perm) {
+        if (perm === 'granted') {
+          var m = document.getElementById('modal-enable-notifications');
+          if (m) m.classList.remove('open');
+          showToast(copy.grantedToast);
+        } else if (stEl) {
+          stEl.textContent = copy.blockedMsg;
+          stEl.style.display = 'block';
+        }
+      }).catch(function () {
+        if (stEl) { stEl.textContent = copy.blockedMsg; stEl.style.display = 'block'; }
+      });
+    }
+  } catch (e) {}
+}
+
+window.__sakuraOnNotifPermChanged = function (granted) {
+  try {
+    var modal = document.getElementById('modal-enable-notifications');
+    if (granted) {
+      if (modal) modal.classList.remove('open');
+      showToast(getNotifGateCopyForCurrentRole().grantedToast);
+    } else {
+      window.__sakuraNotifDismissedThisSession = false;
+      setTimeout(function () { checkAndPromptNotificationPermission(false); }, 350);
+    }
+  } catch (e) {}
+};
+
+function requestNotificationPermissionSilent() {
+  syncNativeNotificationConfig();
+  checkAndPromptNotificationPermission(false);
+}
+
+function shouldCurrentDeviceReceiveNotif(nObj) {
+  if (!nObj || !nObj.targetRole) return false;
+  var activeRole = getCurrentActiveRoleForNotif();
+  if (!activeRole) return false;
+  var tRole = String(nObj.targetRole || '').toLowerCase();
+  if (tRole !== activeRole && tRole !== 'all') return false;
+  if (activeRole === 'customer') {
+    var myPhone = normalizeIndianPhone10(state.activePhone || '');
+    var targetPh = normalizeIndianPhone10(nObj.targetPhone || '');
+    if (!myPhone || !targetPh || myPhone !== targetPh) return false;
+  }
+  return true;
+}
+
+function fireSingleBeepDeviceNotification(nObj) {
+  if (!nObj || !nObj.id) return;
+  if (isNotifAlreadySeen(nObj.id)) return;
+  markNotifSeenEverywhere(nObj.id);
+
+  // 1. Native Android APK Notification (Single Beep + Heads-up + Tap-to-Open)
+  try {
+    var br = window.SakuraAndroid || window.Android || window.AndroidInterface;
+    if (br && typeof br.showNativeNotification === 'function') {
+      br.showNativeNotification(
+        String(nObj.title || 'Sakura Dry Cleaners'),
+        String(nObj.body || ''),
+        String(nObj.id),
+        String(nObj.targetRole || ''),
+        String(nObj.orderId || '')
+      );
+      return;
+    }
+  } catch (e) {}
+
+  // 2. PWA / Browser System Notification (Single Beep + Tap-to-Open via Service Worker)
+  try {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      var swOpts = {
+        body: String(nObj.body || ''),
+        icon: window.SAKURA_ACTIVE_LOGO || './icon-192.png',
+        badge: './icon-192.png',
+        tag: String(nObj.id),
+        renotify: false,
+        silent: false,
+        data: {
+          targetRole: String(nObj.targetRole || ''),
+          orderId: String(nObj.orderId || '')
+        }
+      };
+      if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+        navigator.serviceWorker.ready.then(function (reg) {
+          if (reg && reg.showNotification) {
+            reg.showNotification(String(nObj.title || 'Sakura Dry Cleaners'), swOpts);
+          }
+        }).catch(function () {});
+      } else {
+        var n = new Notification(String(nObj.title || 'Sakura Dry Cleaners'), { body: swOpts.body, icon: swOpts.icon, tag: swOpts.tag });
+        n.onclick = function () {
+          try { window.focus(); } catch (er) {}
+          handleSakuraNotificationTap(nObj.targetRole, nObj.orderId);
+        };
+      }
+    }
+  } catch (e) {}
+}
+
+function handleSakuraNotificationTap(targetRole, orderId) {
+  var role = String(targetRole || '').toLowerCase();
+  var oid = String(orderId || '').trim();
+  var activeRole = getCurrentActiveRoleForNotif();
+
+  if (role === 'customer' && activeRole === 'customer') {
+    showScreen('screen-customer');
+    switchCustomerTab('orders');
+    renderCustomerOrders();
+    return;
+  }
+
+  if ((role === 'rider' || role === 'admin' || role === 'employee') && activeRole === role && typeof ensureStaffModuleLoaded === 'function') {
+    ensureStaffModuleLoaded(function () {
+      if (typeof closeStaffAccountView === 'function') closeStaffAccountView();
+      if (role === 'rider') {
+        state.riderPage = 'queue';
+        if (typeof renderRiderPortal === 'function') renderRiderPortal();
+        if (oid && oid !== '__RIDER_DUTY__' && typeof openRiderFlowModal === 'function') {
+          var hasOrd = state.orders.some(function (o) { return o && o.orderId === oid; });
+          if (hasOrd) {
+            openRiderFlowModal(oid);
+          } else {
+            pullAllFromCloud(false, function () {
+              if (typeof renderRiderPortal === 'function') renderRiderPortal();
+              if (state.orders.some(function (o) { return o && o.orderId === oid; })) {
+                openRiderFlowModal(oid);
+              }
+            });
+          }
+        }
+      } else if (role === 'admin') {
+        if (oid === '__RIDER_DUTY__') {
+          state.adminPage = 'rider';
+        } else {
+          state.adminPage = 'controls';
+          state.adminTab = 'orders';
+        }
+        if (typeof renderAdminPortal === 'function') renderAdminPortal();
+      } else if (role === 'employee') {
+        state.empQueueFilter = 'pending';
+        if (typeof renderEmployeePortal === 'function') renderEmployeePortal();
+      }
+    });
+  }
+}
+
+window.__sakuraOnNotificationTap = function (targetRole, orderId) {
+  try { handleSakuraNotificationTap(targetRole, orderId); } catch (e) {}
+};
+
+function consumePendingAndroidNotifTap() {
+  try {
+    var br = window.SakuraAndroid || window.Android || window.AndroidInterface;
+    if (br && typeof br.consumePendingNotificationTap === 'function') {
+      var raw = String(br.consumePendingNotificationTap() || '').trim();
+      if (raw && raw.indexOf('|') !== -1) {
+        var parts = raw.split('|');
+        handleSakuraNotificationTap(parts[0], parts.slice(1).join('|'));
+      }
+    }
+  } catch (e) {}
+}
+
+function processIncomingCloudNotifications(notifMap) {
+  if (!notifMap || typeof notifMap !== 'object') return;
+  var nowMs = Date.now();
+  var isSeeded = false;
+  try { isSeeded = localStorage.getItem(SAKURA_NOTIF_SEEDED_KEY) === 'true'; } catch (e) {}
+
+  var arr = [];
+  var keys = Object.keys(notifMap);
+  for (var i = 0; i < keys.length; i++) {
+    var item = notifMap[keys[i]];
+    if (item && item.id) arr.push(item);
+  }
+  arr.sort(function (a, b) {
+    return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+  });
+
+  var byId = {};
+  for (var j = 0; j < arr.length; j++) byId[arr[j].id] = arr[j];
+  for (var k = 0; k < (state.notifications || []).length; k++) {
+    var loc = state.notifications[k];
+    if (loc && loc.id && !byId[loc.id]) byId[loc.id] = loc;
+  }
+  state.notifications = Object.keys(byId).map(function (id) { return byId[id]; }).sort(function (a, b) {
+    return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+  }).slice(0, 120);
+  writeJSON(NOTIF_LOG_KEY, state.notifications);
+
+  var myDev = getDeviceNotifId();
+  for (var m = arr.length - 1; m >= 0; m--) {
+    var n = arr[m];
+    if (!n || !n.id) continue;
+    var ageMs = nowMs - (Date.parse(n.createdAt || '') || 0);
+    if (!isSeeded && ageMs > 120000) {
+      markNotifSeenEverywhere(n.id);
+      continue;
+    }
+    if (ageMs > 20 * 60 * 1000) {
+      markNotifSeenEverywhere(n.id);
+      continue;
+    }
+    if (isNotifAlreadySeen(n.id)) continue;
+    if (n.senderDeviceId && n.senderDeviceId === myDev) {
+      markNotifSeenEverywhere(n.id);
+      continue;
+    }
+    if (shouldCurrentDeviceReceiveNotif(n)) {
+      fireSingleBeepDeviceNotification(n);
+    }
+  }
+
+  if (!isSeeded) {
+    try { localStorage.setItem(SAKURA_NOTIF_SEEDED_KEY, 'true'); } catch (e) {}
+  }
+  if (typeof syncAdminBottomNavUI === 'function') syncAdminBottomNavUI();
+  if (state.staffRole === 'admin' && state.adminPage === 'notifications' && !window.staffAccountOpen && typeof renderAdminPortal === 'function') {
+    renderAdminPortal();
+  }
+}
+
+function showRoleNotification(targetRole, title, body, opts) {
+  opts = opts || {};
+  var tRole = String(targetRole || 'customer').toLowerCase();
+  var targetPhone = opts.targetPhone ? normalizeIndianPhone10(opts.targetPhone) : '';
+  if (tRole === 'customer' && !targetPhone && opts.orderId) {
+    var foundOrd = (state.orders || []).find(function (o) { return o && o.orderId === opts.orderId; });
+    if (foundOrd && foundOrd.customerPhone) targetPhone = normalizeIndianPhone10(foundOrd.customerPhone);
+  }
+  var nObj = {
+    id: 'ntf_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
+    targetRole: tRole,
+    targetPhone: targetPhone,
+    title: String(title || 'Sakura Update'),
+    body: String(body || ''),
+    orderId: opts.orderId || '',
+    employeeId: opts.employeeId || '',
+    eventType: opts.eventType || '',
+    senderDeviceId: getDeviceNotifId(),
+    createdAt: new Date().toISOString(),
+    acked: false
+  };
+  state.notifications.unshift(nObj);
+  state.notifications = state.notifications.slice(0, 120);
+  writeJSON(NOTIF_LOG_KEY, state.notifications);
+  fbRequest('PUT', 'notifications/' + encodeURIComponent(nObj.id), nObj);
+
+  if (opts.fireLocally && shouldCurrentDeviceReceiveNotif(nObj)) {
+    fireSingleBeepDeviceNotification(nObj);
+  } else {
+    markNotifSeenEverywhere(nObj.id);
+  }
 }
 
 function ackNotificationById(notifId) {
@@ -1924,9 +2224,32 @@ function acquireDeviceGpsOnce(onSuccess, onFail, opts) {
     if (onFail) onFail(err);
   }
 
-  // 1. Optional native Android WebView bridge check if injected by APK wrapper
+  // 1. Native Android APK Bridge (Blinkit-style GPS Auto-ON Popup + FusedLocation)
   try {
     var bridge = window.SakuraAndroid || window.Android || window.AndroidInterface;
+    if (bridge && typeof bridge.ensureGpsAndFetch === 'function' && opts.userInitiated) {
+      var nativeTimer = setTimeout(function () {
+        if (!settled) startWebGeolocationFallback();
+      }, 15000);
+      window.__sakuraNativeGpsCallback = function (ok, lat, lng, errMsg) {
+        clearTimeout(nativeTimer);
+        window.__sakuraNativeGpsCallback = null;
+        if (ok && lat != null && lng != null && !isNaN(Number(lat)) && !isNaN(Number(lng))) {
+          finishOk({
+            lat: Number(Number(lat).toFixed(7)),
+            lng: Number(Number(lng).toFixed(7)),
+            accuracy: 15,
+            source: 'android_native_gps'
+          });
+        } else if (ok) {
+          startWebGeolocationFallback();
+        } else {
+          finishErr({ code: 1, message: errMsg || 'GPS turned off or permission denied.' });
+        }
+      };
+      bridge.ensureGpsAndFetch();
+      return;
+    }
     if (bridge && typeof bridge.getLastKnownLocation === 'function') {
       var raw = bridge.getLastKnownLocation();
       var parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
@@ -1941,6 +2264,8 @@ function acquireDeviceGpsOnce(onSuccess, onFail, opts) {
       }
     }
   } catch (e) {}
+
+  function startWebGeolocationFallback() {
 
   if (!navigator.geolocation) {
     if (!opts.strictGpsOnly) {
@@ -1990,6 +2315,8 @@ function acquireDeviceGpsOnce(onSuccess, onFail, opts) {
     },
     { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
   );
+  }
+  startWebGeolocationFallback();
 }
 
 function handleMandatoryLocationRequest() {
@@ -2018,12 +2345,26 @@ function handleMandatoryLocationRequest() {
       }
       showToast('Please enable Location/GPS to continue.');
     },
-    { allowNetworkFallback: false }
+    { allowNetworkFallback: false, userInitiated: true }
   );
 }
 
 document.getElementById('mandatory-loc-allow-btn').addEventListener('click', handleMandatoryLocationRequest);
 document.getElementById('mandatory-loc-retry-btn').addEventListener('click', handleMandatoryLocationRequest);
+document.getElementById('enable-notif-allow-btn').addEventListener('click', triggerAllowNotificationsAction);
+document.getElementById('enable-notif-settings-btn').addEventListener('click', function () {
+  try {
+    var br = window.SakuraAndroid || window.Android || window.AndroidInterface;
+    if (br && typeof br.openNotificationSettings === 'function') { br.openNotificationSettings(); return; }
+  } catch (e) {}
+  var stEl = document.getElementById('notif-gate-status');
+  if (stEl) { stEl.textContent = getNotifGateCopyForCurrentRole().blockedMsg; stEl.style.display = 'block'; }
+});
+document.getElementById('enable-notif-later-btn').addEventListener('click', function () {
+  window.__sakuraNotifDismissedThisSession = true;
+  var m = document.getElementById('modal-enable-notifications');
+  if (m) m.classList.remove('open');
+});
 
 var MANDATORY_MODAL_SKIPPED_KEY = 'sakura_mandatory_modal_bypass_v1';
 
@@ -2031,6 +2372,7 @@ function dismissMandatoryLocationModal() {
   var modal = document.getElementById('modal-mandatory-location');
   if (modal) modal.classList.remove('open');
   try { localStorage.setItem(MANDATORY_MODAL_SKIPPED_KEY, 'true'); } catch (e) {}
+  setTimeout(function () { checkAndPromptNotificationPermission(false); }, 450);
 }
 
 var ONE_TIME_LOC_DONE_KEY = 'sakura_one_time_loc_prompt_done_v1';
@@ -2191,7 +2533,7 @@ function updateLiveRiderModalMap(orderId) {
   var coordsEl = document.getElementById('live-rider-coords-bar');
   var mapBoxId = 'live-rider-map-box';
   var el = document.getElementById(mapBoxId);
-  if (!el || typeof L === 'undefined') return;
+  if (!el) return;
 
   var ord = state.orders.find(function (o) { return o.orderId === orderId; });
   var rl = state.riderLive || {};
@@ -2217,24 +2559,23 @@ function updateLiveRiderModalMap(orderId) {
     coordsEl.textContent = 'Rider GPS: ' + rLat.toFixed(5) + ', ' + rLng.toFixed(5) + ' • Updated: ' + updTxt;
   }
 
+  var riderPinHtml = '<div style="width:30px;height:30px;border-radius:50%;background:#16A34A;border:3px solid #FFFFFF;box-shadow:0 3px 10px rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;font-size:15px;">🛵</div>';
+  var destPinHtml = '<div style="width:18px;height:18px;border-radius:50%;background:#1D4ED8;border:3px solid #FFFFFF;box-shadow:0 2px 8px rgba(0,0,0,0.4);"></div>';
+
   if (!liveTrackerMapInst) {
-    var map = L.map(mapBoxId, { zoomControl: true, attributionControl: false }).setView([rLat, rLng], 16);
-    attachResilientMapTiles(map);
-    var destMarker = L.circleMarker([destLat, destLng], {
-      radius: 7, color: '#0A0A0A', fillColor: '#16A34A', fillOpacity: 1, weight: 2
-    }).addTo(map).bindTooltip('Destination / Pickup Pin');
-    var riderMarker = L.marker([rLat, rLng], { icon: createRiderDivIcon() }).addTo(map).bindTooltip('Live Rider');
-    liveTrackerMapInst = { map: map, destMarker: destMarker, riderMarker: riderMarker };
-    setTimeout(function () { try { map.invalidateSize(true); } catch (e) {} }, 180);
-    setTimeout(function () { try { map.invalidateSize(true); } catch (e) {} }, 550);
-  } else {
-    liveTrackerMapInst.riderMarker.setLatLng([rLat, rLng]);
-    liveTrackerMapInst.destMarker.setLatLng([destLat, destLng]);
-    liveTrackerMapInst.map.setView([rLat, rLng], 16);
-    setTimeout(function () { try { liveTrackerMapInst.map.invalidateSize(true); } catch (e) {} }, 150);
+    liveTrackerMapInst = createSakuraSlippyMap(mapBoxId, {
+      lat: rLat,
+      lng: rLng,
+      zoom: 16,
+      getFocusCoords: function () { return { lat: rLat, lng: rLng }; }
+    });
+  }
+  if (liveTrackerMapInst) {
+    liveTrackerMapInst.setMarker('dest', destLat, destLng, destPinHtml, 9, 9, 'Pickup Pin');
+    liveTrackerMapInst.setMarker('rider', rLat, rLng, riderPinHtml, 15, 15, 'Live Rider');
+    liveTrackerMapInst.setView(rLat, rLng, 16);
   }
 }
-
 
 /* =========================================================
    MODALS & GLOBAL EVENT WIRING
@@ -2287,11 +2628,46 @@ function isAndroidDeviceUser() {
   return false;
 }
 
-function getDirectApkUrlValidated() {
-  var apkUrl = String((state.settings && state.settings.apkDownloadUrl) || '').trim();
+var DEFAULT_PUBLIC_APK_URL = 'https://sakura09985.github.io/Sakura/Sakura-Dry-Cleaners.apk';
+
+function normalizeDirectApkUrl(rawUrl) {
+  var apkUrl = String(rawUrl || '').trim();
   if (!apkUrl) return '';
+  if (apkUrl.indexOf('http://') !== 0 && apkUrl.indexOf('https://') !== 0) {
+    apkUrl = 'https://' + apkUrl;
+  }
+  // 1. Convert GitHub /blob/ viewer link -> raw direct download
+  var ghBlob = apkUrl.match(/^https?:\/\/github\.com\/([^\/]+)\/([^\/]+)\/blob\/(.+)$/i);
+  if (ghBlob) {
+    return 'https://raw.githubusercontent.com/' + ghBlob[1] + '/' + ghBlob[2] + '/' + ghBlob[3];
+  }
+  // 2. Convert Google Drive share/view link -> direct APK download
+  var gDriveFile = apkUrl.match(/^https?:\/\/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
+  if (gDriveFile) {
+    return 'https://drive.usercontent.google.com/download?id=' + gDriveFile[1] + '&export=download&confirm=t';
+  }
+  var gDriveOpen = apkUrl.match(/^https?:\/\/drive\.google\.com\/(?:open|uc)\?.*?(?:[?&])id=([a-zA-Z0-9_-]+)/i);
+  if (gDriveOpen) {
+    return 'https://drive.usercontent.google.com/download?id=' + gDriveOpen[1] + '&export=download&confirm=t';
+  }
+  // 3. Convert Dropbox ?dl=0 -> ?dl=1 direct download
+  if (/^https?:\/\/(?:www\.)?dropbox\.com\//i.test(apkUrl)) {
+    if (apkUrl.indexOf('dl=0') !== -1) return apkUrl.replace('dl=0', 'dl=1');
+    if (apkUrl.indexOf('dl=1') === -1) return apkUrl + (apkUrl.indexOf('?') === -1 ? '?dl=1' : '&dl=1');
+  }
+  return apkUrl;
+}
+
+function getDirectApkUrlValidated() {
+  var raw = String((state.settings && state.settings.apkDownloadUrl) || '').trim();
+  if (!raw) return DEFAULT_PUBLIC_APK_URL;
+  var apkUrl = normalizeDirectApkUrl(raw);
+  if (!apkUrl) return DEFAULT_PUBLIC_APK_URL;
   var lower = apkUrl.split('?')[0].toLowerCase();
-  if (lower.slice(-4) === '.zip') return '';
+  if (lower.slice(-4) === '.zip') return DEFAULT_PUBLIC_APK_URL;
+  // Old broken GitHub Actions or GitHub Releases links that gave 404 -> always use live GitHub Pages direct .apk URL
+  if (/github\.com\/sakura09985\/Sakura\/(actions|releases)\//i.test(apkUrl)) return DEFAULT_PUBLIC_APK_URL;
+  if (/github\.com\/[^\/]+\/[^\/]+\/actions\/runs\//i.test(apkUrl)) return DEFAULT_PUBLIC_APK_URL;
   return apkUrl;
 }
 
@@ -2299,9 +2675,11 @@ function updateApkInstallButtons() {
   var hideApk = isRunningAsNativeApk() || isRunningAsInstalledPwa() || isIosDeviceUser();
   var loginCard = document.getElementById('pwa-apk-install-card');
   var loginBtn = document.getElementById('pwa-install-apk-btn');
+  var termsCard = document.getElementById('terms-apk-install-card');
   var accBtn = document.getElementById('account-install-apk-btn');
   if (loginCard) loginCard.style.display = hideApk ? 'none' : 'flex';
   if (loginBtn) loginBtn.style.display = hideApk ? 'none' : '';
+  if (termsCard) termsCard.style.display = hideApk ? 'none' : 'flex';
   if (accBtn) accBtn.style.display = 'none';
 }
 
@@ -2309,31 +2687,28 @@ function startDirectApkDownloadUrl(apkUrl) {
   if (!apkUrl) return;
   showToast('Downloading Sakura-Dry-Cleaners.apk...');
   try {
-    var a = document.createElement('a');
-    a.href = apkUrl;
-    a.download = 'Sakura-Dry-Cleaners.apk';
-    a.rel = 'noopener';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-  } catch (err) {}
-  try {
-    window.location.assign(apkUrl);
-  } catch (err2) {
     window.location.href = apkUrl;
+  } catch (err) {
+    try {
+      var a = document.createElement('a');
+      a.href = apkUrl;
+      a.download = 'Sakura-Dry-Cleaners.apk';
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } catch (err2) {}
   }
 }
 
 function triggerDirectApkDownload() {
-  if (isRunningAsInstalledPwa() || isIosDeviceUser()) return;
-  var rawUrl = String((state.settings && state.settings.apkDownloadUrl) || '').trim();
-  if (!rawUrl) {
-    showToast('Set your direct .APK URL in Admin -> Shop Pin, Logo & Contact first.');
+  if (isIosDeviceUser()) {
+    showToast('On iPhone, tap Share -> Add to Home Screen.');
     return;
   }
   var apkUrl = getDirectApkUrlValidated();
   if (!apkUrl) {
-    showToast('Please provide a direct .APK URL, not a .ZIP file.');
+    showToast('Direct .APK link not configured yet.');
     return;
   }
   startDirectApkDownloadUrl(apkUrl);
@@ -2344,22 +2719,23 @@ function triggerDirectApkDownload() {
     var params = new URLSearchParams(window.location.search || '');
     var hasRef = !!(params.get('ref') && params.get('ref').trim());
     var wantApk = params.get('apk') === '1' || params.get('install_apk') === '1';
-    if ((hasRef || wantApk) && isAndroidDeviceUser() && !isRunningAsInstalledPwa()) {
+    if ((hasRef || wantApk) && isAndroidDeviceUser() && !isRunningAsInstalledPwa() && !isRunningAsNativeApk()) {
       var tryAuto = function () {
         var apkUrl = getDirectApkUrlValidated();
         if (apkUrl && !window.__sakuraAutoApkTriggered) {
           window.__sakuraAutoApkTriggered = true;
-          setTimeout(function () { startDirectApkDownloadUrl(apkUrl); }, 650);
+          setTimeout(function () { startDirectApkDownloadUrl(apkUrl); }, 550);
         }
       };
       tryAuto();
       setTimeout(tryAuto, 1600);
+      setTimeout(tryAuto, 3500);
     }
   } catch (e) {}
 })();
 
 document.addEventListener('click', function (e) {
-  if (e.target.closest('#pwa-install-apk-btn') || e.target.closest('#account-install-apk-btn')) {
+  if (e.target.closest('#pwa-install-apk-btn') || e.target.closest('#terms-install-apk-btn') || e.target.closest('#account-install-apk-btn')) {
     triggerDirectApkDownload();
   }
 });
@@ -2369,8 +2745,9 @@ if (shareRefWaBtnEl) shareRefWaBtnEl.addEventListener('click', function () {
   var cust = getCurrentCustomer();
   if (!cust) return;
   var code = cust.referralCode || generateReferralCode(cust.phone);
-  var url = getReferralShareUrl(code);
-  var msg = 'Try Sakura Dry Cleaners in Panipat for Dry Cleaning, Steam Iron, Laundry, Charak, Upholstery & Footwear Care! Use my referral code *' + code + '* when signing up: ' + url;
+  var apkUrl = getDirectApkUrlValidated();
+  var shareUrl = apkUrl || getReferralShareUrl(code);
+  var msg = 'Sakura Dry Cleaners (Panipat) — Download App:\n' + shareUrl + '\n\nReferral Code: ' + code;
   window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener');
 });
 
