@@ -111,14 +111,19 @@ jobs:
           AAB_FILE=$(find android/app/build/outputs/bundle/release -name "*.aab" | head -n 1)
           cp "$AAB_FILE" "release-out/Sakura-PlayStore-v${GITHUB_RUN_NUMBER}.aab"
           cp Sakura-Dry-Cleaners.apk release-out/Sakura-Dry-Cleaners.apk
-          git checkout -- android/ 2>/dev/null || true
+          git reset --hard HEAD
+          git clean -fd -e ota-bundle.zip -e ota-version.json -e Sakura-Dry-Cleaners.apk -e release-out
+          git fetch origin main
+          git checkout -B main origin/main
+          cp -f release-out/Sakura-Dry-Cleaners.apk Sakura-Dry-Cleaners.apk
+          mv -f ota-bundle.zip ota-version.json Sakura-Dry-Cleaners.apk release-out/
+          cp -f release-out/ota-bundle.zip release-out/ota-version.json release-out/Sakura-Dry-Cleaners.apk .
           git config user.name "Sakura Auto Builder"
           git config user.email "actions@users.noreply.github.com"
           git add ota-bundle.zip ota-version.json Sakura-Dry-Cleaners.apk
           if ! git diff --cached --quiet; then
             git commit -m "chore: publish OTA v${GITHUB_RUN_NUMBER} & APK [skip ci]"
-            git pull --rebase origin main || true
-            git push
+            git push origin HEAD:main
           fi
 
       - name: Upload Play Store AAB Artifact
