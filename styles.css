@@ -2916,3 +2916,12 @@
       font-size: 12px;
       line-height: 1;
     }
+
+    /* Clean White Street Map (Removes yellow tint, sharpens dark road outlines, keeps soft green parks) */
+    .sakura-map-tiles.street-clean-white {
+      filter: grayscale(0.72) contrast(1.24) brightness(1.07);
+      -webkit-filter: grayscale(0.72) contrast(1.24) brightness(1.07);
+    }
+    .sakura-map-markers.hide-zoom-tags .sakura-map-tag {
+      display: none !important;
+    }
