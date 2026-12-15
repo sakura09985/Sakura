@@ -94,6 +94,7 @@ var DEFAULT_SETTINGS = {
   perKmRate: 15,
   maxDeliveryKm: 10,
   apkDownloadUrl: '',
+  aiProxyUrl: '',
   riderLang: 'hi',
   employeeLang: 'hi',
   bookingOpen: true,

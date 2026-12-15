@@ -33,14 +33,14 @@ function ensureStaffModuleLoaded(roleArg, onReadyArg) {
   var role = (typeof roleArg === 'string' && roleArg) ? roleArg.toLowerCase() : String(state.staffRole || 'admin').toLowerCase();
   var onReady = (typeof roleArg === 'function') ? roleArg : onReadyArg;
   var needed = [];
-  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=22-2-2');
+  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=23');
   if (role === 'rider') {
-    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=22-2-2');
+    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=23');
   } else if (role === 'employee') {
-    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=22-2-2');
+    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=23');
   } else {
-    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=22-2-2');
-    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=22-2-2');
+    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=23');
+    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=23');
   }
   if (!needed.length) {
     if (onReady) onReady();
@@ -355,6 +355,32 @@ setInterval(function () {
     pullAllFromCloud(false);
   }
 }, 15000);
+
+function ensureChatbotModuleLoaded(onReady) {
+  if (window.__SAKURA_CHATBOT_LOADED && typeof openGeminiSupportChat === 'function') {
+    if (onReady) onReady();
+    return;
+  }
+  loadScriptsSequential(['./js/chatbot.js?v=23'], function () {
+    if (onReady) { try { onReady(); } catch (err) {} }
+  }, function () {
+    showToast('Could not open support chat. Please check your connection.');
+  });
+}
+
+// Confirm healthy boot to Native Android BGMI-Style OTA Watchdog (prevents rollback!)
+try {
+  var __otaBr = window.SakuraAndroid || window.Android || window.AndroidInterface;
+  if (__otaBr && typeof __otaBr.confirmOtaBootOk === 'function') {
+    __otaBr.confirmOtaBootOk();
+  }
+} catch (e) {}
+
+window.__sakuraOnOtaReady = function (newVer) {
+  try {
+    showToast('New update (v' + newVer + ') downloaded! It will apply on next app open.');
+  } catch (e) {}
+};
 
 // Lightweight 5-second riderLive-only refresh (~180 bytes) ONLY while Admin watches Live Rider Tracking map!
 setInterval(function () {

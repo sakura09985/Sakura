@@ -1015,6 +1015,7 @@ function buildAdminBrandingHtml() {
         '<div class="form-group"><label class="form-label">Business Address</label><input id="set-addr" class="form-input" value="' + esc(state.settings.address) + '" required /></div>' +
         '<div class="form-group"><label class="form-label">Express Delivery Surcharge (%)</label><input id="set-express-pct" type="number" min="0" max="200" class="form-input" value="' + esc(state.settings.expressSurchargePct) + '" required /></div>' +
         '<div class="form-group"><label class="form-label">Direct .APK Download URL (hosted APK link, not ZIP)</label><input id="set-apk-url" type="url" class="form-input" placeholder="https://sakura09985.github.io/Sakura/Sakura-Dry-Cleaners.apk" value="' + esc(state.settings.apkDownloadUrl || '') + '" /></div>' +
+        '<div class="form-group"><label class="form-label">✨ Gemini Support Worker URL (Free Cloudflare Proxy — Optional)</label><input id="set-ai-proxy-url" type="url" class="form-input" placeholder="https://sakura-gemini-support.yourname.workers.dev" value="' + esc(state.settings.aiProxyUrl || '') + '" /></div>' +
         '<button type="submit" class="btn btn-royal btn-block">Save Business Settings</button>' +
       '</form>' +
     '</div>' +
@@ -2171,6 +2172,8 @@ staffBody.addEventListener('submit', function (e) {
     state.settings.expressSurchargePct = Number(document.getElementById('set-express-pct').value || 0);
     var apkUrlEl = document.getElementById('set-apk-url');
     if (apkUrlEl) state.settings.apkDownloadUrl = normalizeDirectApkUrl(apkUrlEl.value.trim());
+    var aiUrlEl = document.getElementById('set-ai-proxy-url');
+    if (aiUrlEl) state.settings.aiProxyUrl = aiUrlEl.value.trim();
     writeJSON(KEYS.SETTINGS, state.settings);
     pushConfigToCloud();
     showToast('Business settings saved.');

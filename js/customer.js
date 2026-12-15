@@ -1165,7 +1165,16 @@ function renderCustomerOrders() {
       '</div>';
   }
 
-  list.innerHTML = historyToolbarHtml + myOrders.map(function (ord) {
+  var supportHelpBarHtml =
+    '<div class="card card-royal" style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+      '<div style="min-width:0;flex:1;">' +
+        '<div style="font-size:12.5px;font-weight:900;color:var(--black);">✨ Need help with an order?</div>' +
+        '<div style="font-size:11px;color:var(--muted);">24/7 AI Support • Powered by Gemini</div>' +
+      '</div>' +
+      '<button type="button" class="btn btn-royal btn-sm" style="white-space:nowrap;padding:7px 11px;font-size:11.5px;" data-open-gemini-support="1">💬 Support</button>' +
+    '</div>';
+
+  list.innerHTML = supportHelpBarHtml + historyToolbarHtml + myOrders.map(function (ord) {
     var dateStr = new Date(ord.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
     var isCancelled = ord.status === 'Cancelled';
     var isDelivered = ord.status === 'Delivered';
@@ -1894,6 +1903,18 @@ document.getElementById('topbar-weather-pill').addEventListener('click', functio
       });
     }
 
+    if (e.target.closest('#open-gemini-support-btn') || e.target.closest('[data-open-gemini-support]')) {
+      e.preventDefault();
+      if (typeof openGeminiSupportChat === 'function') {
+        openGeminiSupportChat();
+      } else if (typeof ensureChatbotModuleLoaded === 'function') {
+        showToast('Opening Sakura Support...');
+        ensureChatbotModuleLoaded(function () {
+          if (typeof openGeminiSupportChat === 'function') openGeminiSupportChat();
+        });
+      }
+      return;
+    }
     if (e.target.closest('#open-delete-account-btn')) {
       e.preventDefault();
       var chkCust = getCurrentCustomer();
