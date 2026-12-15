@@ -12,7 +12,7 @@
   <link id="sakura-favicon" rel="icon" type="image/png" href="./icon-192.png" />
   <link id="sakura-apple-icon" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="sakura-manifest" rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css?v=21" />
+  <link rel="stylesheet" href="./styles.css?v=21-2" />
 
   <script>
     (function () {
@@ -244,7 +244,7 @@
               </div>
               <div style="font-size:11.5px;color:var(--muted);">Tap on the map or drag the blue pin directly onto your house/street entrance:</div>
               <div id="login-map-box" class="map-picker-box"></div>
-              <div id="login-pin-status" class="pin-status-pill">⚠️ Location pin required: Tap "Locate Me" or tap your house on the map above.</div>
+              <div id="login-pin-status" class="pin-status-pill">🔒 Live GPS pin required: Turn ON GPS and tap "Locate Me" to lock your exact location.</div>
             </div>
 
             <div class="form-group">
@@ -628,7 +628,7 @@
               <button type="button" id="modal-gps-btn" class="btn btn-royal btn-sm">📍 Locate Me (GPS)</button>
             </div>
             <div id="modal-map-box" class="map-picker-box" style="height:190px;"></div>
-            <div id="modal-pin-status" class="pin-status-pill">⚠️ Tap "Locate Me" or tap your exact house on the map.</div>
+            <div id="modal-pin-status" class="pin-status-pill">🔒 Turn ON GPS and tap "Locate Me" to lock your exact location.</div>
           </div>
           <div class="form-group">
             <label class="form-label" style="margin-bottom:5px;">Full Address *</label>
@@ -682,6 +682,24 @@
         <button type="button" class="btn btn-subtle btn-sm" data-close-modal="modal-terms-view">✕</button>
       </div>
       <div id="modal-terms-clone" style="max-height:65vh;overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <!-- 4z. Mandatory Live Accurate GPS Verification Gate (Before Every Booking) -->
+  <div id="modal-booking-gps-gate" class="modal-backdrop" style="z-index:976;">
+    <div class="modal-card" style="text-align:center;max-width:390px;">
+      <div style="font-size:34px;margin-bottom:6px;">🛰️</div>
+      <div style="font-size:17.5px;font-weight:900;margin-bottom:6px;">Verify Live GPS Location</div>
+      <div id="booking-gps-desc" style="font-size:13px;color:var(--muted);margin-bottom:12px;line-height:1.48;">
+        Accurate live GPS is required before booking to prevent fake orders and confirm doorstep pickup availability in your area.
+      </div>
+      <div id="booking-gps-status" class="pin-status-pill" style="margin-bottom:14px;">Checking your live GPS location...</div>
+      <button type="button" id="booking-gps-retry-btn" class="btn btn-royal btn-block" style="font-size:14px;margin-bottom:8px;">
+        📍 Turn ON GPS &amp; Verify Location
+      </button>
+      <button type="button" id="booking-gps-cancel-btn" class="btn btn-subtle btn-block btn-sm">
+        Cancel Booking
+      </button>
     </div>
   </div>
 
@@ -875,7 +893,7 @@
             <input class="form-input" id="edit-prof-addr-text" type="text" style="padding:9px 12px;font-size:13.5px;" placeholder="New address (House, Street, Area)" required />
           </div>
           <div id="edit-prof-map-box" class="map-picker-box" style="height:170px;margin-top:4px;"></div>
-          <div id="edit-prof-pin-status" class="pin-status-pill">Tap map or Locate Me to set location pin.</div>
+          <div id="edit-prof-pin-status" class="pin-status-pill">Tap "Locate Me" with GPS ON to update your verified location pin.</div>
         </div>
 
         <button type="submit" class="btn btn-royal btn-block" style="margin-top:14px;">Save Changes</button>
@@ -921,11 +939,11 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="./js/core.js?v=21"></script>
-  <script src="./js/map.js?v=21"></script>
-  <script src="./js/weather.js?v=21"></script>
-  <script src="./js/customer.js?v=21"></script>
-  <script src="./js/boot.js?v=21"></script>
+  <script src="./js/core.js?v=21-2"></script>
+  <script src="./js/map.js?v=21-2"></script>
+  <script src="./js/weather.js?v=21-2"></script>
+  <script src="./js/customer.js?v=21-2"></script>
+  <script src="./js/boot.js?v=21-2"></script>
   <script>
     (function () {
       function forceHideSplashFallback() {

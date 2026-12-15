@@ -1,16 +1,9 @@
 #!/usr/bin/env python3
 """
-Sakura Dry Cleaners — Android Native & Play Store Patcher (v19)
-1. Patches AndroidManifest.xml (Location, Camera, Gallery, POST_NOTIFICATIONS, VIBRATE, <queries>)
-2. Adds free Google Play Services Location (play-services-location:21.3.0) in android/app/build.gradle
-3. Auto-increments versionCode & versionName for Google Play Store uploads
-4. Optional Play Store Release Keystore signing via GitHub Secrets
-5. Injects into MainActivity.java:
-   - Native Android Single-Beep High-Priority Notifications (NotificationChannel + NotificationCompat)
-   - Android 13+ POST_NOTIFICATIONS runtime permission
-   - Tap-to-Open Deep Linking into exact Order / Customer Details (onCreate + onNewIntent)
-   - Native Background Firebase Notification Poller (works even when minimized/screen locked!)
-   - Blinkit-style GPS Auto-ON popup + Camera/Gallery permissions
+Sakura Dry Cleaners — Android Native & Play Store Patcher (v21.2)
+- Sticky Foreground Service (SakuraNotifService) + Boot/Doze Watchdog Receiver (SakuraNotifReceiver)
+  so single-beep notifications keep arriving for Customer, Rider, Employee & Admin even when the app is closed!
+- Blinkit-style GPS Auto-ON + Mock-GPS spoof blocker + Native Excel Document Picker + Persistent Notification Gate
 """
 import os
 import re
@@ -27,6 +20,10 @@ perms = [
     '<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />',
     '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />',
     '<uses-permission android:name="android.permission.VIBRATE" />',
+    '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />',
+    '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />',
+    '<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />',
+    '<uses-permission android:name="android.permission.WAKE_LOCK" />',
     '<uses-permission android:name="android.permission.CAMERA" />',
     '<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />',
     '<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />',
@@ -49,14 +46,43 @@ if "android.media.action.IMAGE_CAPTURE" not in m:
         '            <action android:name="android.intent.action.GET_CONTENT" />\n'
         '            <data android:mimeType="image/*" />\n'
         '        </intent>\n'
+        '        <intent>\n'
+        '            <action android:name="android.intent.action.OPEN_DOCUMENT" />\n'
+        '            <data android:mimeType="*/*" />\n'
+        '        </intent>\n'
+        '        <intent>\n'
+        '            <action android:name="android.intent.action.GET_CONTENT" />\n'
+        '            <data android:mimeType="*/*" />\n'
+        '        </intent>\n'
         '    </queries>\n'
         '    <application'
     )
     m = m.replace("<application", queries_block, 1)
 
+if "SakuraNotifService" not in m:
+    bg_components = (
+        '        <service\n'
+        '            android:name=".SakuraNotifService"\n'
+        '            android:enabled="true"\n'
+        '            android:exported="false"\n'
+        '            android:foregroundServiceType="dataSync" />\n'
+        '        <receiver\n'
+        '            android:name=".SakuraNotifReceiver"\n'
+        '            android:enabled="true"\n'
+        '            android:exported="false">\n'
+        '            <intent-filter>\n'
+        '                <action android:name="android.intent.action.BOOT_COMPLETED" />\n'
+        '                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />\n'
+        '                <action android:name="com.sakura.drycleaners.ACTION_POLL_NOTIFS" />\n'
+        '            </intent-filter>\n'
+        '        </receiver>\n'
+        '    </application>'
+    )
+    m = m.replace("</application>", bg_components, 1)
+
 with open(manifest_path, "w", encoding="utf-8") as f:
     f.write(m)
-print("OK: Patched AndroidManifest.xml")
+print("OK: Patched AndroidManifest.xml with ForegroundService + Boot/Alarm Receiver")
 
 # 2. Patch android/app/build.gradle
 gradle_path = "android/app/build.gradle"
@@ -73,8 +99,8 @@ try:
     run_num = max(1, int(run_num_raw))
 except ValueError:
     run_num = 1
-ver_code = 40 + run_num
-ver_name = f"2.0.{run_num}"
+ver_code = 50 + run_num
+ver_name = f"2.1.{run_num}"
 
 if re.search(r'versionCode\s+\d+', g):
     g = re.sub(r'versionCode\s+\d+', f'versionCode {ver_code}', g, count=1)
@@ -107,43 +133,534 @@ else:
 with open(gradle_path, "w", encoding="utf-8") as f:
     f.write(g)
 
-# 3. Auto-detect MainActivity.java & inject Native Notifications + Background Poller + GPS + Camera Bridge
+# 3. Locate MainActivity.java package folder
 matches = glob.glob("android/app/src/main/java/**/MainActivity.java", recursive=True)
 if not matches:
     raise RuntimeError("MainActivity.java not found!")
 
 main_act = matches[0]
+pkg_dir = os.path.dirname(main_act)
 with open(main_act, "r", encoding="utf-8") as f:
     old_java = f.read()
 
 pkg_m = re.search(r'^package\s+[\w.]+;', old_java, re.MULTILINE)
 pkg_line = pkg_m.group(0) if pkg_m else "package com.sakura.drycleaners;"
 
-java_code = r"""__PKG__
+helper_java = r"""__PKG__
 
 import android.Manifest;
-import android.app.Activity;
+import android.app.AlarmManager;
+import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
-import android.content.IntentSender;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.location.Location;
 import android.media.AudioAttributes;
 import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.SystemClock;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
+import org.json.JSONObject;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.text.SimpleDateFormat;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.Locale;
+import java.util.Set;
+import java.util.TimeZone;
+
+public class SakuraNotificationHelper {
+    public static final String NOTIF_CHANNEL_ID = "sakura_order_alerts_v1";
+    public static final String BG_CHANNEL_ID = "sakura_bg_listener_v1";
+    public static final int BG_SERVICE_NOTIF_ID = 9091;
+    public static final String PREFS_NAME = "sakura_native_notif_prefs";
+    public static final String EXTRA_NOTIF_ROLE = "sakura_notif_role";
+    public static final String EXTRA_NOTIF_ORDER_ID = "sakura_notif_order_id";
+    public static final String ACTION_POLL_NOTIFS = "com.sakura.drycleaners.ACTION_POLL_NOTIFS";
+
+    public static void createChannels(Context ctx) {
+        if (ctx == null || Build.VERSION.SDK_INT < 26) return;
+        try {
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+
+            NotificationChannel alertCh = new NotificationChannel(
+                NOTIF_CHANNEL_ID,
+                "Sakura Order & Delivery Alerts",
+                NotificationManager.IMPORTANCE_HIGH
+            );
+            alertCh.setDescription("Single-beep order status, pickup, handover and rider arrival alerts.");
+            alertCh.enableVibration(true);
+            alertCh.setVibrationPattern(new long[]{0, 180});
+            Uri soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+            AudioAttributes aa = new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build();
+            alertCh.setSound(soundUri, aa);
+            nm.createNotificationChannel(alertCh);
+
+            NotificationChannel bgCh = new NotificationChannel(
+                BG_CHANNEL_ID,
+                "Sakura Background Alert Sync",
+                NotificationManager.IMPORTANCE_MIN
+            );
+            bgCh.setDescription("Silent background connection for instant order alerts when app is closed.");
+            bgCh.setSound(null, null);
+            bgCh.enableVibration(false);
+            bgCh.setShowBadge(false);
+            nm.createNotificationChannel(bgCh);
+        } catch (Exception ignored) {}
+    }
+
+    public static boolean hasNotificationPermission(Context ctx) {
+        if (ctx == null) return false;
+        try {
+            boolean enabled = NotificationManagerCompat.from(ctx).areNotificationsEnabled();
+            if (Build.VERSION.SDK_INT >= 33) {
+                boolean perm = ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+                return perm && enabled;
+            }
+            return enabled;
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    public static synchronized boolean isNotifIdSeen(Context ctx, String notifId) {
+        if (ctx == null || notifId == null || notifId.isEmpty()) return true;
+        try {
+            SharedPreferences sp = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            Set<String> set = sp.getStringSet("seen_ids", new HashSet<>());
+            return set != null && set.contains(notifId);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public static synchronized void markNotifIdSeen(Context ctx, String notifId) {
+        if (ctx == null || notifId == null || notifId.isEmpty()) return;
+        try {
+            SharedPreferences sp = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            Set<String> prev = sp.getStringSet("seen_ids", new HashSet<>());
+            Set<String> next = new HashSet<>();
+            if (prev != null) next.addAll(prev);
+            next.add(notifId);
+            if (next.size() > 350) {
+                Iterator<String> it = next.iterator();
+                while (next.size() > 260 && it.hasNext()) {
+                    it.next();
+                    it.remove();
+                }
+            }
+            sp.edit().putStringSet("seen_ids", next).apply();
+        } catch (Exception ignored) {}
+    }
+
+    public static String normalizePhone10(String raw) {
+        if (raw == null) return "";
+        String d = raw.replaceAll("\\D", "");
+        if (d.length() == 12 && d.startsWith("91")) d = d.substring(2);
+        if (d.length() == 11 && d.startsWith("0")) d = d.substring(1);
+        return d;
+    }
+
+    public static long parseIsoToMillis(String iso) {
+        if (iso == null || iso.isEmpty()) return 0L;
+        try {
+            String cleaned = iso.replace("Z", "+0000");
+            if (cleaned.contains(".")) {
+                int dot = cleaned.indexOf('.');
+                int tz = cleaned.indexOf('+', dot);
+                if (tz == -1) tz = cleaned.indexOf('-', dot);
+                if (tz > dot) {
+                    cleaned = cleaned.substring(0, dot) + cleaned.substring(tz);
+                }
+            }
+            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.US);
+            sdf.setTimeZone(TimeZone.getTimeZone("UTC"));
+            return sdf.parse(cleaned).getTime();
+        } catch (Exception e) {
+            return System.currentTimeMillis();
+        }
+    }
+
+    public static Notification buildSilentForegroundNotification(Context ctx) {
+        createChannels(ctx);
+        Intent openIntent = new Intent(ctx, MainActivity.class);
+        openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 23) piFlags |= PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent pi = PendingIntent.getActivity(ctx, 9091, openIntent, piFlags);
+        int smallIcon = ctx.getApplicationInfo().icon != 0 ? ctx.getApplicationInfo().icon : android.R.drawable.ic_dialog_info;
+
+        return new NotificationCompat.Builder(ctx, BG_CHANNEL_ID)
+            .setSmallIcon(smallIcon)
+            .setContentTitle("Sakura Dry Cleaners")
+            .setContentText("Live order alerts active")
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setSilent(true)
+            .setOngoing(true)
+            .setShowWhen(false)
+            .setContentIntent(pi)
+            .build();
+    }
+
+    public static void postSingleBeepNotification(Context ctx, String title, String body, String notifId, String targetRole, String orderId) {
+        if (ctx == null) return;
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                return;
+            }
+        }
+        try {
+            createChannels(ctx);
+            Intent tapIntent = new Intent(ctx, MainActivity.class);
+            tapIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            tapIntent.putExtra(EXTRA_NOTIF_ROLE, targetRole == null ? "" : targetRole);
+            tapIntent.putExtra(EXTRA_NOTIF_ORDER_ID, orderId == null ? "" : orderId);
+
+            int reqCode = (notifId != null ? notifId.hashCode() : (int) System.currentTimeMillis()) & 0x7FFFFFFF;
+            int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) piFlags |= PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pi = PendingIntent.getActivity(ctx, reqCode, tapIntent, piFlags);
+
+            Uri soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+            int smallIcon = ctx.getApplicationInfo().icon != 0 ? ctx.getApplicationInfo().icon : android.R.drawable.ic_dialog_info;
+
+            NotificationCompat.Builder builder = new NotificationCompat.Builder(ctx, NOTIF_CHANNEL_ID)
+                .setSmallIcon(smallIcon)
+                .setContentTitle(title == null ? "Sakura Dry Cleaners" : title)
+                .setContentText(body == null ? "" : body)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(body == null ? "" : body))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setSound(soundUri)
+                .setVibrate(new long[]{0, 180})
+                .setOnlyAlertOnce(true)
+                .setAutoCancel(true)
+                .setContentIntent(pi);
+
+            NotificationManagerCompat.from(ctx).notify(reqCode, builder.build());
+        } catch (Exception ignored) {}
+    }
+
+    public static void pollFirebaseOnce(Context ctx) {
+        if (ctx == null) return;
+        HttpURLConnection conn = null;
+        try {
+            SharedPreferences sp = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            String fbBase = sp.getString("fb_url", "").trim();
+            String fbAuth = sp.getString("fb_auth", "").trim();
+            String activeRole = sp.getString("active_role", "").trim().toLowerCase(Locale.US);
+            String custPhone = normalizePhone10(sp.getString("cust_phone", ""));
+            String myDevId = sp.getString("device_id", "").trim();
+
+            if (fbBase.isEmpty() || activeRole.isEmpty()) return;
+            if (fbBase.endsWith("/")) fbBase = fbBase.substring(0, fbBase.length() - 1);
+            String urlStr = fbBase + "/sakura/notifications.json";
+            if (!fbAuth.isEmpty()) {
+                urlStr += "?auth=" + URLEncoder.encode(fbAuth, "UTF-8");
+            }
+
+            conn = (HttpURLConnection) new URL(urlStr).openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(7000);
+            conn.setReadTimeout(7000);
+            if (conn.getResponseCode() != 200) return;
+
+            BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = br.readLine()) != null) sb.append(line);
+            br.close();
+
+            String bodyStr = sb.toString().trim();
+            if (bodyStr.isEmpty() || "null".equals(bodyStr) || bodyStr.charAt(0) != '{') return;
+
+            JSONObject root = new JSONObject(bodyStr);
+            long nowMs = System.currentTimeMillis();
+            boolean seeded = sp.getBoolean("native_seeded", false);
+
+            Iterator<String> keys = root.keys();
+            while (keys.hasNext()) {
+                String k = keys.next();
+                JSONObject n = root.optJSONObject(k);
+                if (n == null) continue;
+                String id = n.optString("id", k);
+                if (id.isEmpty() || isNotifIdSeen(ctx, id)) continue;
+
+                long createdMs = parseIsoToMillis(n.optString("createdAt", ""));
+                long ageMs = nowMs - createdMs;
+                if ((!seeded && ageMs > 120000L) || ageMs > 60L * 60L * 1000L) {
+                    markNotifIdSeen(ctx, id);
+                    continue;
+                }
+
+                String senderDev = n.optString("senderDeviceId", "");
+                if (!myDevId.isEmpty() && myDevId.equals(senderDev)) {
+                    markNotifIdSeen(ctx, id);
+                    continue;
+                }
+
+                String tRole = n.optString("targetRole", "").trim().toLowerCase(Locale.US);
+                if (!tRole.equals(activeRole) && !"all".equals(tRole)) continue;
+
+                if ("customer".equals(activeRole)) {
+                    String tPhone = normalizePhone10(n.optString("targetPhone", ""));
+                    if (custPhone.isEmpty() || tPhone.isEmpty() || !custPhone.equals(tPhone)) continue;
+                }
+
+                markNotifIdSeen(ctx, id);
+                postSingleBeepNotification(
+                    ctx,
+                    n.optString("title", "Sakura Dry Cleaners"),
+                    n.optString("body", ""),
+                    id,
+                    tRole,
+                    n.optString("orderId", "")
+                );
+            }
+
+            if (!seeded) {
+                sp.edit().putBoolean("native_seeded", true).apply();
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (conn != null) {
+                try { conn.disconnect(); } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    public static boolean isLoggedInForAlerts(Context ctx) {
+        if (ctx == null) return false;
+        try {
+            SharedPreferences sp = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            String fbBase = sp.getString("fb_url", "").trim();
+            String activeRole = sp.getString("active_role", "").trim();
+            return !fbBase.isEmpty() && !activeRole.isEmpty();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public static void scheduleWatchdogAlarm(Context ctx, long delayMs) {
+        if (ctx == null) return;
+        try {
+            AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+            if (am == null) return;
+            Intent intent = new Intent(ctx, SakuraNotifReceiver.class);
+            intent.setAction(ACTION_POLL_NOTIFS);
+            int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) piFlags |= PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pi = PendingIntent.getBroadcast(ctx, 9092, intent, piFlags);
+            long triggerAt = SystemClock.elapsedRealtime() + Math.max(3000L, delayMs);
+            if (Build.VERSION.SDK_INT >= 23) {
+                am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi);
+            } else {
+                am.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    public static void cancelWatchdogAlarm(Context ctx) {
+        if (ctx == null) return;
+        try {
+            AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+            if (am == null) return;
+            Intent intent = new Intent(ctx, SakuraNotifReceiver.class);
+            intent.setAction(ACTION_POLL_NOTIFS);
+            int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) piFlags |= PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pi = PendingIntent.getBroadcast(ctx, 9092, intent, piFlags);
+            am.cancel(pi);
+        } catch (Exception ignored) {}
+    }
+
+    public static void syncServiceState(Context ctx) {
+        if (ctx == null) return;
+        try {
+            Intent svc = new Intent(ctx, SakuraNotifService.class);
+            if (isLoggedInForAlerts(ctx)) {
+                scheduleWatchdogAlarm(ctx, 60000L);
+                try {
+                    ContextCompat.startForegroundService(ctx, svc);
+                } catch (Exception ignored) {}
+            } else {
+                cancelWatchdogAlarm(ctx);
+                try { ctx.stopService(svc); } catch (Exception ignored) {}
+            }
+        } catch (Exception ignored) {}
+    }
+}
+"""
+
+service_java = r"""__PKG__
+
+import android.app.Notification;
+import android.app.Service;
+import android.content.Intent;
+import android.os.Build;
+import android.os.IBinder;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+public class SakuraNotifService extends Service {
+    private static final int FGS_TYPE_DATA_SYNC = 1;
+    private ScheduledExecutorService poller;
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        promoteToForeground();
+        startPoller();
+    }
+
+    private void promoteToForeground() {
+        try {
+            Notification notif = SakuraNotificationHelper.buildSilentForegroundNotification(getApplicationContext());
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(SakuraNotificationHelper.BG_SERVICE_NOTIF_ID, notif, FGS_TYPE_DATA_SYNC);
+            } else {
+                startForeground(SakuraNotificationHelper.BG_SERVICE_NOTIF_ID, notif);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void startPoller() {
+        try {
+            if (poller != null && !poller.isShutdown()) return;
+            poller = Executors.newSingleThreadScheduledExecutor();
+            poller.scheduleWithFixedDelay(() -> {
+                try {
+                    if (!SakuraNotificationHelper.isLoggedInForAlerts(getApplicationContext())) {
+                        stopSelf();
+                        return;
+                    }
+                    SakuraNotificationHelper.pollFirebaseOnce(getApplicationContext());
+                } catch (Exception ignored) {}
+            }, 3, 12, TimeUnit.SECONDS);
+        } catch (Exception ignored) {}
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (!SakuraNotificationHelper.isLoggedInForAlerts(getApplicationContext())) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        promoteToForeground();
+        startPoller();
+        SakuraNotificationHelper.scheduleWatchdogAlarm(getApplicationContext(), 60000L);
+        return START_STICKY;
+    }
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        super.onTaskRemoved(rootIntent);
+        if (SakuraNotificationHelper.isLoggedInForAlerts(getApplicationContext())) {
+            SakuraNotificationHelper.scheduleWatchdogAlarm(getApplicationContext(), 4000L);
+        }
+    }
+
+    public void onTimeout(int startId) {
+        if (SakuraNotificationHelper.isLoggedInForAlerts(getApplicationContext())) {
+            SakuraNotificationHelper.scheduleWatchdogAlarm(getApplicationContext(), 30000L);
+        }
+        stopSelf();
+    }
+
+    public void onTimeout(int startId, int fgsType) {
+        onTimeout(startId);
+    }
+
+    @Override
+    public void onDestroy() {
+        try {
+            if (poller != null) {
+                poller.shutdownNow();
+                poller = null;
+            }
+        } catch (Exception ignored) {}
+        if (SakuraNotificationHelper.isLoggedInForAlerts(getApplicationContext())) {
+            SakuraNotificationHelper.scheduleWatchdogAlarm(getApplicationContext(), 15000L);
+        }
+        super.onDestroy();
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
+}
+"""
+
+receiver_java = r"""__PKG__
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import androidx.core.content.ContextCompat;
+
+public class SakuraNotifReceiver extends BroadcastReceiver {
+    @Override
+    public void onReceive(final Context context, Intent intent) {
+        if (context == null) return;
+        final Context appCtx = context.getApplicationContext();
+        if (!SakuraNotificationHelper.isLoggedInForAlerts(appCtx)) {
+            SakuraNotificationHelper.cancelWatchdogAlarm(appCtx);
+            return;
+        }
+        SakuraNotificationHelper.scheduleWatchdogAlarm(appCtx, 60000L);
+        try {
+            ContextCompat.startForegroundService(appCtx, new Intent(appCtx, SakuraNotifService.class));
+        } catch (Exception ignored) {}
+
+        final PendingResult pending = goAsync();
+        new Thread(() -> {
+            try {
+                SakuraNotificationHelper.pollFirebaseOnce(appCtx);
+            } catch (Exception ignored) {
+            } finally {
+                try { pending.finish(); } catch (Exception ignored) {}
+            }
+        }).start();
+    }
+}
+"""
+
+main_activity_java = r"""__PKG__
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Intent;
+import android.content.IntentSender;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.location.Location;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.OpenableColumns;
 import android.provider.Settings;
+import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import androidx.annotation.NonNull;
 import androidx.core.app.ActivityCompat;
-import androidx.core.app.NotificationCompat;
-import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
 import com.google.android.gms.common.api.ResolvableApiException;
@@ -155,26 +672,8 @@ import com.google.android.gms.location.LocationSettingsResponse;
 import com.google.android.gms.location.Priority;
 import com.google.android.gms.location.SettingsClient;
 import com.google.android.gms.tasks.Task;
-import org.json.JSONObject;
-import android.database.Cursor;
-import android.provider.OpenableColumns;
-import android.util.Base64;
-import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.net.URLEncoder;
-import java.text.SimpleDateFormat;
-import java.util.HashSet;
-import java.util.Iterator;
-import java.util.Locale;
-import java.util.Set;
-import java.util.TimeZone;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 
 public class MainActivity extends BridgeActivity {
     private static final int REQ_LOC_PERM = 4101;
@@ -183,11 +682,6 @@ public class MainActivity extends BridgeActivity {
     private static final int REQ_NOTIF_PERM = 4104;
     private static final int REQ_PICK_EXCEL = 4105;
 
-    private static final String NOTIF_CHANNEL_ID = "sakura_order_alerts_v1";
-    private static final String PREFS_NAME = "sakura_native_notif_prefs";
-    private static final String EXTRA_NOTIF_ROLE = "sakura_notif_role";
-    private static final String EXTRA_NOTIF_ORDER_ID = "sakura_notif_order_id";
-
     private volatile double cachedLat = Double.NaN;
     private volatile double cachedLng = Double.NaN;
     private volatile String pendingTapRole = "";
@@ -195,13 +689,12 @@ public class MainActivity extends BridgeActivity {
     private volatile boolean permRequestInFlight = false;
     private volatile boolean pendingNotifPermQueued = false;
     private FusedLocationProviderClient fusedClient;
-    private ScheduledExecutorService bgPoller;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         fusedClient = LocationServices.getFusedLocationProviderClient(this);
-        createSakuraNotificationChannel();
+        SakuraNotificationHelper.createChannels(getApplicationContext());
         captureNotificationIntent(getIntent());
         try {
             WebView wv = getBridge().getWebView();
@@ -210,7 +703,14 @@ public class MainActivity extends BridgeActivity {
                 wv.getSettings().setGeolocationEnabled(true);
             }
         } catch (Exception ignored) {}
-        startBackgroundNotificationPoller();
+        SakuraNotificationHelper.syncServiceState(getApplicationContext());
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        notifyJsNotifPermission(SakuraNotificationHelper.hasNotificationPermission(getApplicationContext()));
+        SakuraNotificationHelper.syncServiceState(getApplicationContext());
     }
 
     @Override
@@ -222,22 +722,39 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
-    public void onResume() {
-        super.onResume();
-        notifyJsNotifPermission(hasNotificationPermissionInternal());
+    public void onDestroy() {
+        super.onDestroy();
     }
 
-    private boolean hasNotificationPermissionInternal() {
+    private void captureNotificationIntent(Intent intent) {
+        if (intent == null) return;
         try {
-            boolean enabled = NotificationManagerCompat.from(this).areNotificationsEnabled();
-            if (Build.VERSION.SDK_INT >= 33) {
-                boolean perm = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
-                return perm && enabled;
+            String role = intent.getStringExtra(SakuraNotificationHelper.EXTRA_NOTIF_ROLE);
+            String oid = intent.getStringExtra(SakuraNotificationHelper.EXTRA_NOTIF_ORDER_ID);
+            if (role != null && !role.trim().isEmpty()) {
+                pendingTapRole = role.trim();
+                pendingTapOrderId = (oid != null) ? oid.trim() : "";
             }
-            return enabled;
-        } catch (Exception e) {
-            return true;
-        }
+        } catch (Exception ignored) {}
+    }
+
+    private void dispatchPendingNotifTapToJs() {
+        final String role = pendingTapRole;
+        final String oid = pendingTapOrderId;
+        if (role == null || role.isEmpty()) return;
+        runOnUiThread(() -> {
+            try {
+                WebView wv = getBridge().getWebView();
+                if (wv == null) return;
+                String safeRole = role.replace("'", "");
+                String safeOid = (oid == null ? "" : oid).replace("'", "");
+                String js = "if(window.__sakuraOnNotificationTap){window.__sakuraOnNotificationTap('"
+                    + safeRole + "','" + safeOid + "');}";
+                wv.evaluateJavascript(js, null);
+                pendingTapRole = "";
+                pendingTapOrderId = "";
+            } catch (Exception ignored) {}
+        });
     }
 
     private void notifyJsNotifPermission(final boolean granted) {
@@ -366,300 +883,62 @@ public class MainActivity extends BridgeActivity {
         }).start();
     }
 
-    @Override
-    public void onDestroy() {
-        try {
-            if (bgPoller != null) bgPoller.shutdownNow();
-        } catch (Exception ignored) {}
-        super.onDestroy();
-    }
-
-    private void createSakuraNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= 26) {
-            try {
-                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-                if (nm == null) return;
-                NotificationChannel ch = new NotificationChannel(
-                    NOTIF_CHANNEL_ID,
-                    "Sakura Order & Delivery Alerts",
-                    NotificationManager.IMPORTANCE_HIGH
-                );
-                ch.setDescription("Single-beep order status, pickup, handover and rider arrival notifications.");
-                ch.enableVibration(true);
-                ch.setVibrationPattern(new long[]{0, 180});
-                Uri soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-                AudioAttributes aa = new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build();
-                ch.setSound(soundUri, aa);
-                nm.createNotificationChannel(ch);
-            } catch (Exception ignored) {}
-        }
-    }
-
-    private void captureNotificationIntent(Intent intent) {
-        if (intent == null) return;
-        try {
-            String role = intent.getStringExtra(EXTRA_NOTIF_ROLE);
-            String oid = intent.getStringExtra(EXTRA_NOTIF_ORDER_ID);
-            if (role != null && !role.trim().isEmpty()) {
-                pendingTapRole = role.trim();
-                pendingTapOrderId = (oid != null) ? oid.trim() : "";
-            }
-        } catch (Exception ignored) {}
-    }
-
-    private void dispatchPendingNotifTapToJs() {
-        final String role = pendingTapRole;
-        final String oid = pendingTapOrderId;
-        if (role == null || role.isEmpty()) return;
-        runOnUiThread(() -> {
-            try {
-                WebView wv = getBridge().getWebView();
-                if (wv == null) return;
-                String safeRole = role.replace("'", "");
-                String safeOid = (oid == null ? "" : oid).replace("'", "");
-                String js = "if(window.__sakuraOnNotificationTap){window.__sakuraOnNotificationTap('"
-                    + safeRole + "','" + safeOid + "');}";
-                wv.evaluateJavascript(js, null);
-                pendingTapRole = "";
-                pendingTapOrderId = "";
-            } catch (Exception ignored) {}
-        });
-    }
-
-    private synchronized boolean isNotifIdSeenNative(String notifId) {
-        if (notifId == null || notifId.isEmpty()) return true;
-        try {
-            SharedPreferences sp = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-            Set<String> set = sp.getStringSet("seen_ids", new HashSet<>());
-            return set != null && set.contains(notifId);
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    private synchronized void markNotifIdSeenNative(String notifId) {
-        if (notifId == null || notifId.isEmpty()) return;
-        try {
-            SharedPreferences sp = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-            Set<String> prev = sp.getStringSet("seen_ids", new HashSet<>());
-            Set<String> next = new HashSet<>();
-            if (prev != null) next.addAll(prev);
-            next.add(notifId);
-            if (next.size() > 300) {
-                Iterator<String> it = next.iterator();
-                while (next.size() > 240 && it.hasNext()) {
-                    it.next();
-                    it.remove();
-                }
-            }
-            sp.edit().putStringSet("seen_ids", next).apply();
-        } catch (Exception ignored) {}
-    }
-
-    private String normalizePhone10(String raw) {
-        if (raw == null) return "";
-        String d = raw.replaceAll("\\D", "");
-        if (d.length() == 12 && d.startsWith("91")) d = d.substring(2);
-        if (d.length() == 11 && d.startsWith("0")) d = d.substring(1);
-        return d;
-    }
-
-    private long parseIsoToMillis(String iso) {
-        if (iso == null || iso.isEmpty()) return 0L;
-        try {
-            String cleaned = iso.replace("Z", "+0000");
-            if (cleaned.contains(".")) {
-                int dot = cleaned.indexOf('.');
-                int tz = cleaned.indexOf('+', dot);
-                if (tz == -1) tz = cleaned.indexOf('-', dot);
-                if (tz > dot) {
-                    cleaned = cleaned.substring(0, dot) + cleaned.substring(tz);
-                }
-            }
-            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.US);
-            sdf.setTimeZone(TimeZone.getTimeZone("UTC"));
-            return sdf.parse(cleaned).getTime();
-        } catch (Exception e) {
-            return System.currentTimeMillis();
-        }
-    }
-
-    private void postSingleBeepNotification(String title, String body, String notifId, String targetRole, String orderId) {
-        if (Build.VERSION.SDK_INT >= 33) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                return;
-            }
-        }
-        try {
-            createSakuraNotificationChannel();
-            Intent tapIntent = new Intent(this, MainActivity.class);
-            tapIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            tapIntent.putExtra(EXTRA_NOTIF_ROLE, targetRole == null ? "" : targetRole);
-            tapIntent.putExtra(EXTRA_NOTIF_ORDER_ID, orderId == null ? "" : orderId);
-
-            int reqCode = (notifId != null ? notifId.hashCode() : (int) System.currentTimeMillis()) & 0x7FFFFFFF;
-            int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
-            if (Build.VERSION.SDK_INT >= 23) piFlags |= PendingIntent.FLAG_IMMUTABLE;
-            PendingIntent pi = PendingIntent.getActivity(this, reqCode, tapIntent, piFlags);
-
-            Uri soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-            int smallIcon = getApplicationInfo().icon != 0 ? getApplicationInfo().icon : android.R.drawable.ic_dialog_info;
-
-            NotificationCompat.Builder builder = new NotificationCompat.Builder(this, NOTIF_CHANNEL_ID)
-                .setSmallIcon(smallIcon)
-                .setContentTitle(title == null ? "Sakura Dry Cleaners" : title)
-                .setContentText(body == null ? "" : body)
-                .setStyle(new NotificationCompat.BigTextStyle().bigText(body == null ? "" : body))
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-                .setSound(soundUri)
-                .setVibrate(new long[]{0, 180})
-                .setOnlyAlertOnce(true)
-                .setAutoCancel(true)
-                .setContentIntent(pi);
-
-            NotificationManagerCompat.from(this).notify(reqCode, builder.build());
-        } catch (Exception ignored) {}
-    }
-
-    private void startBackgroundNotificationPoller() {
-        try {
-            if (bgPoller != null && !bgPoller.isShutdown()) return;
-            bgPoller = Executors.newSingleThreadScheduledExecutor();
-            bgPoller.scheduleWithFixedDelay(this::pollFirebaseNotificationsNative, 10, 10, TimeUnit.SECONDS);
-        } catch (Exception ignored) {}
-    }
-
-    private void pollFirebaseNotificationsNative() {
-        HttpURLConnection conn = null;
-        try {
-            SharedPreferences sp = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-            String fbBase = sp.getString("fb_url", "").trim();
-            String fbAuth = sp.getString("fb_auth", "").trim();
-            String activeRole = sp.getString("active_role", "").trim().toLowerCase(Locale.US);
-            String custPhone = normalizePhone10(sp.getString("cust_phone", ""));
-            String myDevId = sp.getString("device_id", "").trim();
-
-            if (fbBase.isEmpty() || activeRole.isEmpty()) return;
-            if (fbBase.endsWith("/")) fbBase = fbBase.substring(0, fbBase.length() - 1);
-            String urlStr = fbBase + "/sakura/notifications.json";
-            if (!fbAuth.isEmpty()) {
-                urlStr += "?auth=" + URLEncoder.encode(fbAuth, "UTF-8");
-            }
-
-            conn = (HttpURLConnection) new URL(urlStr).openConnection();
-            conn.setRequestMethod("GET");
-            conn.setConnectTimeout(6000);
-            conn.setReadTimeout(6000);
-            if (conn.getResponseCode() != 200) return;
-
-            BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"));
-            StringBuilder sb = new StringBuilder();
-            String line;
-            while ((line = br.readLine()) != null) sb.append(line);
-            br.close();
-
-            String bodyStr = sb.toString().trim();
-            if (bodyStr.isEmpty() || "null".equals(bodyStr) || bodyStr.charAt(0) != '{') return;
-
-            JSONObject root = new JSONObject(bodyStr);
-            long nowMs = System.currentTimeMillis();
-            boolean seeded = sp.getBoolean("native_seeded", false);
-
-            Iterator<String> keys = root.keys();
-            while (keys.hasNext()) {
-                String k = keys.next();
-                JSONObject n = root.optJSONObject(k);
-                if (n == null) continue;
-                String id = n.optString("id", k);
-                if (id.isEmpty() || isNotifIdSeenNative(id)) continue;
-
-                long createdMs = parseIsoToMillis(n.optString("createdAt", ""));
-                long ageMs = nowMs - createdMs;
-                if ((!seeded && ageMs > 120000L) || ageMs > 20L * 60L * 1000L) {
-                    markNotifIdSeenNative(id);
-                    continue;
-                }
-
-                String senderDev = n.optString("senderDeviceId", "");
-                if (!myDevId.isEmpty() && myDevId.equals(senderDev)) {
-                    markNotifIdSeenNative(id);
-                    continue;
-                }
-
-                String tRole = n.optString("targetRole", "").trim().toLowerCase(Locale.US);
-                if (!tRole.equals(activeRole) && !"all".equals(tRole)) continue;
-
-                if ("customer".equals(activeRole)) {
-                    String tPhone = normalizePhone10(n.optString("targetPhone", ""));
-                    if (custPhone.isEmpty() || tPhone.isEmpty() || !custPhone.equals(tPhone)) continue;
-                }
-
-                markNotifIdSeenNative(id);
-                postSingleBeepNotification(
-                    n.optString("title", "Sakura Dry Cleaners"),
-                    n.optString("body", ""),
-                    id,
-                    tRole,
-                    n.optString("orderId", "")
-                );
-            }
-
-            if (!seeded) {
-                sp.edit().putBoolean("native_seeded", true).apply();
-            }
-        } catch (Exception ignored) {
-        } finally {
-            if (conn != null) {
-                try { conn.disconnect(); } catch (Exception ignored) {}
-            }
-        }
-    }
-
     private boolean hasLocationPermission() {
         return ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
             || ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
     }
 
-    private void notifyJsGps(final boolean ok, final Double lat, final Double lng, final String errMsg) {
+    private void notifyJsGps(final boolean ok, final Double lat, final Double lng, final String errMsg, final Float acc) {
         runOnUiThread(() -> {
             try {
                 WebView wv = getBridge().getWebView();
                 if (wv == null) return;
                 String latArg = (lat != null && !Double.isNaN(lat)) ? String.valueOf(lat) : "null";
                 String lngArg = (lng != null && !Double.isNaN(lng)) ? String.valueOf(lng) : "null";
+                String accArg = (acc != null && !Float.isNaN(acc)) ? String.valueOf(Math.round(acc)) : "null";
                 String safeErr = errMsg == null ? "" : errMsg.replace("'", "");
                 String js = "if(window.__sakuraOnNativeGpsResult){window.__sakuraOnNativeGpsResult("
-                    + (ok ? "true" : "false") + "," + latArg + "," + lngArg + ",'" + safeErr + "');}";
+                    + (ok ? "true" : "false") + "," + latArg + "," + lngArg + ",'" + safeErr + "'," + accArg + ");}";
                 wv.evaluateJavascript(js, null);
             } catch (Exception ignored) {}
         });
     }
 
+    @SuppressWarnings("deprecation")
+    private boolean isMockLocation(Location loc) {
+        if (loc == null) return false;
+        try {
+            return loc.isFromMockProvider();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private void fetchNativeLocationAndNotify() {
         if (!hasLocationPermission()) {
-            notifyJsGps(false, null, null, "Location permission not granted");
+            notifyJsGps(false, null, null, "Location permission not granted", null);
             return;
         }
         try {
             fusedClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
                 .addOnSuccessListener(this, (Location loc) -> {
                     if (loc != null) {
+                        if (isMockLocation(loc)) {
+                            notifyJsGps(false, null, null, "Mock or fake GPS detected. Disable fake GPS apps to continue.", null);
+                            return;
+                        }
                         cachedLat = loc.getLatitude();
                         cachedLng = loc.getLongitude();
-                        notifyJsGps(true, cachedLat, cachedLng, "");
+                        notifyJsGps(true, cachedLat, cachedLng, "", loc.getAccuracy());
                     } else {
                         tryLastKnownOrFallback();
                     }
                 })
                 .addOnFailureListener(this, e -> tryLastKnownOrFallback());
         } catch (SecurityException se) {
-            notifyJsGps(false, null, null, "Location permission denied");
+            notifyJsGps(false, null, null, "Location permission denied", null);
         } catch (Exception ex) {
-            notifyJsGps(true, null, null, "");
+            notifyJsGps(false, null, null, "Could not acquire live GPS fix", null);
         }
     }
 
@@ -667,17 +946,20 @@ public class MainActivity extends BridgeActivity {
         try {
             fusedClient.getLastLocation()
                 .addOnSuccessListener(this, (Location loc) -> {
-                    if (loc != null) {
-                        cachedLat = loc.getLatitude();
-                        cachedLng = loc.getLongitude();
-                        notifyJsGps(true, cachedLat, cachedLng, "");
-                    } else {
-                        notifyJsGps(true, null, null, "");
+                    if (loc != null && !isMockLocation(loc)) {
+                        long ageMs = System.currentTimeMillis() - loc.getTime();
+                        if (ageMs < 120000L) {
+                            cachedLat = loc.getLatitude();
+                            cachedLng = loc.getLongitude();
+                            notifyJsGps(true, cachedLat, cachedLng, "", loc.getAccuracy());
+                            return;
+                        }
                     }
+                    notifyJsGps(false, null, null, "Could not lock fresh GPS signal. Move near open sky and retry.", null);
                 })
-                .addOnFailureListener(this, e -> notifyJsGps(true, null, null, ""));
+                .addOnFailureListener(this, e -> notifyJsGps(false, null, null, "GPS unavailable. Please turn ON High-Accuracy Location.", null));
         } catch (Exception e) {
-            notifyJsGps(true, null, null, "");
+            notifyJsGps(false, null, null, "GPS unavailable. Please turn ON Location.", null);
         }
     }
 
@@ -715,7 +997,7 @@ public class MainActivity extends BridgeActivity {
         try {
             startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
         } catch (Exception ignored) {}
-        notifyJsGps(false, null, null, "Please enable Location in Settings");
+        notifyJsGps(false, null, null, "Please enable Location in Settings", null);
     }
 
     private void maybeRequestQueuedNotificationPerm() {
@@ -741,13 +1023,17 @@ public class MainActivity extends BridgeActivity {
             if (hasLocationPermission()) {
                 promptTurnOnDeviceGps();
             } else {
-                notifyJsGps(false, null, null, "Location permission denied");
+                notifyJsGps(false, null, null, "Location permission denied", null);
                 maybeRequestQueuedNotificationPerm();
             }
         } else if (requestCode == REQ_MEDIA_PERM) {
             maybeRequestQueuedNotificationPerm();
         } else if (requestCode == REQ_NOTIF_PERM) {
-            notifyJsNotifPermission(hasNotificationPermissionInternal());
+            boolean granted = SakuraNotificationHelper.hasNotificationPermission(getApplicationContext());
+            notifyJsNotifPermission(granted);
+            if (granted) {
+                SakuraNotificationHelper.syncServiceState(getApplicationContext());
+            }
         }
     }
 
@@ -758,7 +1044,7 @@ public class MainActivity extends BridgeActivity {
             if (resultCode == Activity.RESULT_OK) {
                 fetchNativeLocationAndNotify();
             } else {
-                notifyJsGps(false, null, null, "GPS turn-on cancelled");
+                notifyJsGps(false, null, null, "GPS turn-on cancelled", null);
             }
             maybeRequestQueuedNotificationPerm();
         } else if (requestCode == REQ_PICK_EXCEL) {
@@ -776,7 +1062,7 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public boolean hasNotificationPermission() {
-            return hasNotificationPermissionInternal();
+            return SakuraNotificationHelper.hasNotificationPermission(getApplicationContext());
         }
 
         @JavascriptInterface
@@ -787,13 +1073,14 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void requestNotificationPermissionPrompt() {
             runOnUiThread(() -> {
-                createSakuraNotificationChannel();
-                if (hasNotificationPermissionInternal()) {
+                SakuraNotificationHelper.createChannels(getApplicationContext());
+                if (SakuraNotificationHelper.hasNotificationPermission(getApplicationContext())) {
                     notifyJsNotifPermission(true);
+                    SakuraNotificationHelper.syncServiceState(getApplicationContext());
                     return;
                 }
                 if (Build.VERSION.SDK_INT >= 33) {
-                    SharedPreferences sp = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                    SharedPreferences sp = getSharedPreferences(SakuraNotificationHelper.PREFS_NAME, MODE_PRIVATE);
                     int askedCount = sp.getInt("notif_asked_count", 0);
                     boolean showRat = ActivityCompat.shouldShowRequestPermissionRationale(MainActivity.this, Manifest.permission.POST_NOTIFICATIONS);
                     if (askedCount >= 1 && !showRat) {
@@ -816,7 +1103,7 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void ensureNotificationPermission() {
             runOnUiThread(() -> {
-                createSakuraNotificationChannel();
+                SakuraNotificationHelper.createChannels(getApplicationContext());
                 if (Build.VERSION.SDK_INT >= 33) {
                     if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                         if (permRequestInFlight) {
@@ -837,7 +1124,7 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void configureNotificationSync(String fbUrl, String fbAuth, String activeRole, String custPhone, String deviceId) {
             try {
-                SharedPreferences sp = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                SharedPreferences sp = getSharedPreferences(SakuraNotificationHelper.PREFS_NAME, MODE_PRIVATE);
                 sp.edit()
                     .putString("fb_url", fbUrl == null ? "" : fbUrl)
                     .putString("fb_auth", fbAuth == null ? "" : fbAuth)
@@ -845,23 +1132,24 @@ public class MainActivity extends BridgeActivity {
                     .putString("cust_phone", custPhone == null ? "" : custPhone)
                     .putString("device_id", deviceId == null ? "" : deviceId)
                     .apply();
+                SakuraNotificationHelper.syncServiceState(getApplicationContext());
             } catch (Exception ignored) {}
         }
 
         @JavascriptInterface
         public void showNativeNotification(String title, String body, String notifId, String targetRole, String orderId) {
-            markNotifIdSeenNative(notifId);
-            postSingleBeepNotification(title, body, notifId, targetRole, orderId);
+            SakuraNotificationHelper.markNotifIdSeen(getApplicationContext(), notifId);
+            SakuraNotificationHelper.postSingleBeepNotification(getApplicationContext(), title, body, notifId, targetRole, orderId);
         }
 
         @JavascriptInterface
         public void markNotificationSeen(String notifId) {
-            markNotifIdSeenNative(notifId);
+            SakuraNotificationHelper.markNotifIdSeen(getApplicationContext(), notifId);
         }
 
         @JavascriptInterface
         public boolean isNotificationSeen(String notifId) {
-            return isNotifIdSeenNative(notifId);
+            return SakuraNotificationHelper.isNotifIdSeen(getApplicationContext(), notifId);
         }
 
         @JavascriptInterface
@@ -924,6 +1212,15 @@ public class MainActivity extends BridgeActivity {
 }
 """
 
-with open(main_act, "w", encoding="utf-8") as f:
-    f.write(java_code.replace("__PKG__", pkg_line))
-print("OK: Injected Native Single-Beep Notifications + Background Poller + GPS + Camera bridge into:", main_act)
+out_files = {
+    "SakuraNotificationHelper.java": helper_java,
+    "SakuraNotifService.java": service_java,
+    "SakuraNotifReceiver.java": receiver_java,
+    "MainActivity.java": main_activity_java,
+}
+
+for fname, code_tpl in out_files.items():
+    target_path = os.path.join(pkg_dir, fname)
+    with open(target_path, "w", encoding="utf-8") as f:
+        f.write(code_tpl.replace("__PKG__", pkg_line))
+    print("OK: Wrote", target_path)
