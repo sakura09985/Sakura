@@ -509,11 +509,11 @@
       position: sticky;
       top: 0;
       z-index: 100;
-      min-height: 62px;
+      min-height: 70px;
       overflow: hidden;
       background: #0A0A0E;
       color: #FFFFFF;
-      padding: calc(9px + var(--safe-top)) 10px 9px;
+      padding: calc(10px + var(--safe-top)) 12px 10px;
       border-bottom: 2px solid #1D4ED8;
       display: flex;
       align-items: center;
@@ -877,15 +877,15 @@
     .topbar-brand {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
       min-width: 0;
       flex: 1 1 auto;
     }
 
     .topbar-title {
-      font-size: 14.5px;
+      font-size: 16px;
       font-weight: 800;
-      letter-spacing: -0.025em;
+      letter-spacing: -0.02em;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -893,12 +893,16 @@
 
     @media (max-width: 350px) {
       .topbar-title {
-        font-size: 13px;
+        font-size: 14.5px;
+      }
+      .topbar-brand .sakura-logo-img {
+        width: 34px !important;
+        height: 34px !important;
       }
     }
 
     .topbar-sub {
-      font-size: 10.5px;
+      font-size: 11px;
       color: #E4E4E7;
       white-space: nowrap;
       overflow: hidden;
@@ -907,7 +911,7 @@
     }
 
     #catalog-container {
-      scroll-margin-top: 80px;
+      scroll-margin-top: 84px;
     }
 
     #help-contact-card a,
@@ -924,9 +928,9 @@
       display: inline-flex;
       align-items: center;
       justify-content: flex-end;
-      gap: 4px;
+      gap: 5px;
       flex-shrink: 0;
-      max-width: 112px;
+      max-width: 132px;
       cursor: pointer;
       text-align: right;
       padding: 1px 0;
@@ -942,16 +946,16 @@
       justify-content: center;
       gap: 1px;
       min-width: 0;
-      max-width: 78px;
+      max-width: 88px;
     }
 
     .topbar-wx-main {
-      font-size: 10.5px;
+      font-size: 12px;
       font-weight: 800;
       line-height: 1.15;
       color: #FFFFFF;
       letter-spacing: -0.02em;
-      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.78);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -959,18 +963,18 @@
     }
 
     .topbar-wx-meta {
-      font-size: 8.5px;
+      font-size: 9.5px;
       font-weight: 700;
-      line-height: 1.1;
+      line-height: 1.15;
       color: #E0F2FE;
-      text-shadow: 0 1px 5px rgba(0, 0, 0, 0.75);
+      text-shadow: 0 1px 5px rgba(0, 0, 0, 0.78);
       white-space: nowrap;
     }
 
     .topbar-wx-art-box {
       position: relative;
-      width: 26px;
-      height: 26px;
+      width: 36px;
+      height: 36px;
       flex-shrink: 0;
       display: flex;
       align-items: center;
@@ -978,8 +982,8 @@
     }
 
     .topbar-wx-svg {
-      width: 26px;
-      height: 26px;
+      width: 36px;
+      height: 36px;
       display: block;
       overflow: visible;
     }
@@ -1462,23 +1466,111 @@
       position: fixed;
       bottom: calc(64px + var(--safe-bottom));
       left: 50%;
-      transform: translateX(-50%);
+      transform: translate3d(-50%, 0, 0);
       width: min(94vw, 680px);
       z-index: 115;
       display: none;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
+      flex-direction: column;
+      gap: 6px;
       background: linear-gradient(135deg, #090C14 0%, #1E3A8A 100%);
       color: #FFFFFF;
       border: 1.5px solid #3B82F6;
       border-radius: 14px;
-      padding: 10px 14px;
+      padding: 6px 12px 10px;
       box-shadow: 0 10px 26px rgba(10, 10, 10, 0.36);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+      touch-action: pan-x;
+      will-change: transform, opacity;
     }
 
     .floating-rider-bar.visible {
       display: flex;
+    }
+
+    .floating-rider-bar.minimized {
+      transform: translate3d(-50%, 115px, 0);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .floating-rider-handle {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      padding: 1px 0 2px;
+      cursor: grab;
+    }
+
+    .floating-rider-handle span {
+      width: 36px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(191, 219, 254, 0.55);
+    }
+
+    .floating-rider-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .floating-rider-hide-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      border: 1px solid rgba(147, 197, 253, 0.45);
+      background: rgba(15, 23, 42, 0.55);
+      color: #FFFFFF;
+      font-size: 16px;
+      font-weight: 900;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .floating-rider-hide-btn:active {
+      transform: scale(0.92);
+    }
+
+    .floating-rider-restore {
+      position: fixed;
+      bottom: calc(64px + var(--safe-bottom));
+      right: 14px;
+      z-index: 116;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #090C14 0%, #1D4ED8 100%);
+      color: #FFFFFF;
+      border: 1.5px solid #60A5FA;
+      font-size: 12px;
+      font-weight: 800;
+      box-shadow: 0 6px 18px rgba(10, 10, 10, 0.38);
+      cursor: pointer;
+      touch-action: pan-x;
+    }
+
+    .floating-rider-restore.visible {
+      display: inline-flex;
+    }
+
+    .floating-rider-restore:active {
+      transform: scale(0.95);
+    }
+
+    .floating-rider-restore-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #22C55E;
+      box-shadow: 0 0 8px rgba(34, 197, 94, 0.9);
+      flex-shrink: 0;
     }
 
     /* Keep topbar dark/black in both Light and Dark mode across tabs */

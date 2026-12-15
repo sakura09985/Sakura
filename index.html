@@ -12,7 +12,7 @@
   <link id="sakura-favicon" rel="icon" type="image/png" href="./icon-192.png" />
   <link id="sakura-apple-icon" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="sakura-manifest" rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css?v=22-1" />
+  <link rel="stylesheet" href="./styles.css?v=22-2-2" />
 
   <script>
     (function () {
@@ -273,7 +273,7 @@
       <header class="app-topbar">
         <div class="topbar-inner">
           <div class="topbar-brand">
-            <img data-sakura-logo src="./icon-192.png" alt="Sakura Dry Cleaners" class="sakura-logo-img" style="width:30px;height:30px;flex-shrink:0;" />
+            <img data-sakura-logo src="./icon-192.png" alt="Sakura Dry Cleaners" class="sakura-logo-img" style="width:38px;height:38px;flex-shrink:0;" />
             <div style="min-width:0;flex:1;">
               <div class="topbar-title">Sakura Dry Cleaners</div>
               <div class="topbar-sub" id="topbar-address-trigger" title="Tap to switch address">📍 <span id="topbar-address-text">Saved Address</span> ▾</div>
@@ -452,12 +452,23 @@
       </main>
 
       <div id="floating-rider-bar" class="floating-rider-bar" role="region" aria-label="Live Rider Tracking">
-        <div style="min-width:0;flex:1;">
-          <div id="floating-rider-title" style="font-size:13px;font-weight:900;color:#FFFFFF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🛵 Rider Assigned</div>
-          <div id="floating-rider-sub" style="font-size:11.5px;color:#BFDBFE;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Tap View to track live location</div>
+        <div class="floating-rider-handle" aria-hidden="true"><span></span></div>
+        <div class="floating-rider-row">
+          <div style="min-width:0;flex:1;">
+            <div id="floating-rider-title" style="font-size:13px;font-weight:900;color:#FFFFFF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🛵 Rider Assigned</div>
+            <div id="floating-rider-sub" style="font-size:11.5px;color:#BFDBFE;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Swipe down or tap ▾ to hide • Tap View to track</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            <button type="button" id="floating-rider-view-btn" class="btn btn-royal btn-sm" style="white-space:nowrap;padding:7px 11px;">🗺️ View</button>
+            <button type="button" id="floating-rider-hide-btn" class="floating-rider-hide-btn" title="Hide Rider Bar" aria-label="Hide Rider Bar">▾</button>
+          </div>
         </div>
-        <button type="button" id="floating-rider-view-btn" class="btn btn-royal btn-sm" style="white-space:nowrap;padding:8px 12px;">🗺️ View</button>
       </div>
+
+      <button type="button" id="floating-rider-restore-btn" class="floating-rider-restore" aria-label="Show Rider Tracker">
+        <span class="floating-rider-restore-dot" aria-hidden="true"></span>
+        <span>▲ Track Rider</span>
+      </button>
 
       <nav class="bottom-nav" aria-label="Primary Navigation">
         <div class="bottom-nav-inner">
@@ -756,16 +767,20 @@
     </div>
   </div>
 
-  <!-- 4b. Play Store Account Deletion Confirmation Modal -->
+  <!-- 4b. Play Store Account Deletion Confirmation Modal (Protected against active orders) -->
   <div id="modal-delete-account" class="modal-backdrop">
     <div class="modal-card" style="max-width:420px;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
         <div style="font-size:16px;font-weight:800;color:var(--red);">🗑️ Delete My Account</div>
         <button type="button" class="btn btn-subtle btn-sm" data-close-modal="modal-delete-account">✕</button>
       </div>
-      <div style="font-size:13px;color:var(--text-secondary);line-height:1.5;margin-bottom:12px;">
+      <div id="delete-account-default-desc" style="font-size:13px;color:var(--text-secondary);line-height:1.5;margin-bottom:12px;">
         This will permanently delete your customer profile, saved addresses, and active login session from this device and Sakura Dry Cleaners cloud records.
       </div>
+      <div id="delete-account-block-box" style="display:none;padding:11px 12px;border-radius:11px;background:var(--danger-soft);border:1.5px solid var(--danger-border);color:var(--text-secondary);font-size:12.5px;line-height:1.5;margin-bottom:12px;"></div>
+      <button type="button" id="delete-account-goto-orders-btn" class="btn btn-royal btn-block btn-sm" style="display:none;margin-bottom:8px;">
+        📦 View Active Orders
+      </button>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
         <button type="button" class="btn btn-subtle btn-sm" data-close-modal="modal-delete-account">Cancel</button>
         <button type="button" id="confirm-delete-account-btn" class="btn btn-danger btn-sm">Yes, Delete</button>
@@ -939,11 +954,11 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="./js/core.js?v=22-1"></script>
-  <script src="./js/map.js?v=22-1"></script>
-  <script src="./js/weather.js?v=22-1"></script>
-  <script src="./js/customer.js?v=22-1"></script>
-  <script src="./js/boot.js?v=22-1"></script>
+  <script src="./js/core.js?v=22-2-2"></script>
+  <script src="./js/map.js?v=22-2-2"></script>
+  <script src="./js/weather.js?v=22-2-2"></script>
+  <script src="./js/customer.js?v=22-2-2"></script>
+  <script src="./js/boot.js?v=22-2-2"></script>
   <script>
     (function () {
       function forceHideSplashFallback() {
