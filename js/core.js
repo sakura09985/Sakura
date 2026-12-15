@@ -2642,8 +2642,26 @@ function startContinuousRiderLiveLocation(orderId, riderId) {
   }, Math.min(5000, intervalMs));
 }
 
+window.__sakuraRiderBarMinimized = false;
+window.__sakuraRiderBarArrivedNotifiedKey = '';
+
+function setFloatingRiderBarMinimized(minimized) {
+  window.__sakuraRiderBarMinimized = !!minimized;
+  var bar = document.getElementById('floating-rider-bar');
+  var restoreBtn = document.getElementById('floating-rider-restore-btn');
+  if (!bar) return;
+  var isActive = bar.classList.contains('visible');
+  bar.style.transform = '';
+  bar.style.transition = '';
+  bar.classList.toggle('minimized', isActive && window.__sakuraRiderBarMinimized);
+  if (restoreBtn) {
+    restoreBtn.classList.toggle('visible', isActive && window.__sakuraRiderBarMinimized);
+  }
+}
+
 function updateFloatingRiderTrackerBar() {
   var bar = document.getElementById('floating-rider-bar');
+  var restoreBtn = document.getElementById('floating-rider-restore-btn');
   var titleEl = document.getElementById('floating-rider-title');
   var subEl = document.getElementById('floating-rider-sub');
   if (!bar || !titleEl || !subEl) return;
@@ -2653,29 +2671,112 @@ function updateFloatingRiderTrackerBar() {
   if (cust && Array.isArray(state.orders)) {
     for (var i = 0; i < state.orders.length; i++) {
       var o = state.orders[i];
-      if (o && o.customerPhone === cust.phone && (o.riderAppointed || o.riderArrivedAtLocation) && o.status !== 'Delivered' && o.status !== 'Cancelled') {
+      if (o && normalizeIndianPhone10(o.customerPhone) === normalizeIndianPhone10(cust.phone) && (o.riderAppointed || o.riderArrivedAtLocation || o.riderDeliveryArrived) && o.status !== 'Delivered' && o.status !== 'Cancelled') {
         activeOrd = o;
         break;
       }
     }
   }
 
-  if (!activeOrd && !(state.riderLive && state.riderLive.active)) {
+  if (!activeOrd) {
     bar.classList.remove('visible');
+    bar.classList.remove('minimized');
+    if (restoreBtn) restoreBtn.classList.remove('visible');
     return;
   }
 
-  var oid = activeOrd ? activeOrd.orderId : (state.riderLive.orderId || 'Active Order');
-  var arrived = activeOrd ? !!activeOrd.riderArrivedAtLocation : !!state.riderLive.arrivedOrderId;
-  titleEl.textContent = arrived
-    ? ('📍 Rider Arrived at Location (' + oid + ')')
-    : ('🛵 Rider Appointed (' + oid + ')');
+  var oid = activeOrd.orderId;
+  var delArrived = !!activeOrd.riderDeliveryArrived;
+  var arrived = delArrived || !!activeOrd.riderArrivedAtLocation;
+  var arrivalKey = oid + ':' + (delArrived ? 'del' : (arrived ? 'pick' : 'way'));
+
+  // Auto-expand once if rider freshly arrives at the customer's doorstep so they never miss it!
+  if (arrived && window.__sakuraRiderBarArrivedNotifiedKey !== arrivalKey) {
+    window.__sakuraRiderBarArrivedNotifiedKey = arrivalKey;
+    window.__sakuraRiderBarMinimized = false;
+  }
+
+  titleEl.textContent = delArrived
+    ? ('📍 Rider at Doorstep for Delivery (' + oid + ')')
+    : (arrived ? ('📍 Rider Arrived at Location (' + oid + ')') : ('🛵 Rider Appointed (' + oid + ')'));
   subEl.textContent = arrived
-    ? 'Rider has reached your pickup location • Tap View to track'
-    : 'Rider is heading to your location • Tap View to track live';
+    ? 'Swipe down or tap ▾ to hide • Tap View to track'
+    : 'Rider is heading to your location • Swipe down to hide';
   bar.setAttribute('data-track-order-id', oid);
   bar.classList.add('visible');
+  bar.classList.toggle('minimized', !!window.__sakuraRiderBarMinimized);
+  if (restoreBtn) {
+    restoreBtn.classList.toggle('visible', !!window.__sakuraRiderBarMinimized);
+  }
 }
+
+(function initFloatingRiderBarGestures() {
+  var bar = document.getElementById('floating-rider-bar');
+  var hideBtn = document.getElementById('floating-rider-hide-btn');
+  var restoreBtn = document.getElementById('floating-rider-restore-btn');
+
+  if (hideBtn) {
+    hideBtn.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      setFloatingRiderBarMinimized(true);
+    });
+  }
+
+  if (restoreBtn) {
+    restoreBtn.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      setFloatingRiderBarMinimized(false);
+    });
+    var rStartY = 0;
+    restoreBtn.addEventListener('touchstart', function (ev) {
+      if (ev.touches.length === 1) rStartY = ev.touches[0].clientY;
+    }, { passive: true });
+    restoreBtn.addEventListener('touchend', function (ev) {
+      var t = ev.changedTouches && ev.changedTouches[0];
+      if (t && (rStartY - t.clientY) >= 18) {
+        setFloatingRiderBarMinimized(false);
+      }
+    });
+  }
+
+  if (bar) {
+    var startY = 0;
+    var curDy = 0;
+    var swiping = false;
+    bar.addEventListener('touchstart', function (ev) {
+      if (ev.target && ev.target.closest && ev.target.closest('button')) return;
+      if (ev.touches.length === 1) {
+        swiping = true;
+        startY = ev.touches[0].clientY;
+        curDy = 0;
+        bar.style.transition = 'none';
+      }
+    }, { passive: true });
+    bar.addEventListener('touchmove', function (ev) {
+      if (!swiping || ev.touches.length !== 1) return;
+      var dy = ev.touches[0].clientY - startY;
+      if (dy > 0) {
+        curDy = Math.min(120, dy);
+        bar.style.transform = 'translate3d(-50%, ' + curDy + 'px, 0)';
+      }
+    }, { passive: true });
+    bar.addEventListener('touchend', function () {
+      if (!swiping) return;
+      swiping = false;
+      bar.style.transition = '';
+      if (curDy >= 28) {
+        setFloatingRiderBarMinimized(true);
+      } else {
+        bar.style.transform = '';
+      }
+    });
+    bar.addEventListener('touchcancel', function () {
+      swiping = false;
+      bar.style.transition = '';
+      bar.style.transform = '';
+    });
+  }
+})();
 
 var liveTrackerMapInst = null;
 function openLiveRiderTrackerModal(orderId) {

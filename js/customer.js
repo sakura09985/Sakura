@@ -1884,14 +1884,73 @@ document.getElementById('topbar-weather-pill').addEventListener('click', functio
       handleSwitchLogoutAction();
       return;
     }
+    function getCustomerBlockingActiveOrders(phone) {
+      var myPh = normalizeIndianPhone10(phone || '');
+      if (!myPh || !Array.isArray(state.orders)) return [];
+      return state.orders.filter(function (o) {
+        if (!o || normalizeIndianPhone10(o.customerPhone) !== myPh) return false;
+        var st = String(o.status || 'Pickup Requested');
+        return st !== 'Delivered' && st !== 'Cancelled';
+      });
+    }
+
     if (e.target.closest('#open-delete-account-btn')) {
       e.preventDefault();
+      var chkCust = getCurrentCustomer();
+      var activeOrds = chkCust ? getCustomerBlockingActiveOrders(chkCust.phone) : [];
+      var defDesc = document.getElementById('delete-account-default-desc');
+      var blkBox = document.getElementById('delete-account-block-box');
+      var goOrdBtn = document.getElementById('delete-account-goto-orders-btn');
+      var confBtn = document.getElementById('confirm-delete-account-btn');
+
+      if (activeOrds.length > 0) {
+        var summaryList = activeOrds.slice(0, 4).map(function (ao) {
+          return '<div style="margin-top:4px;font-weight:800;color:var(--black);">• ' + esc(ao.orderId) + ' (' + esc(ao.status || 'Pickup Requested') + ')</div>';
+        }).join('') + (activeOrds.length > 4 ? ('<div style="margin-top:3px;font-weight:700;">+ ' + (activeOrds.length - 4) + ' more active order(s)</div>') : '');
+        if (defDesc) defDesc.style.display = 'none';
+        if (blkBox) {
+          blkBox.innerHTML =
+            '<strong style="color:var(--red);display:block;margin-bottom:4px;">🔒 Account Deletion Blocked</strong>' +
+            'You cannot delete your account while you have <strong>' + activeOrds.length + ' active order(s)</strong> in progress (including Pickup Requested). Please cancel pending pickup requests or wait until all current orders are completed.' +
+            summaryList;
+          blkBox.style.display = 'block';
+        }
+        if (goOrdBtn) goOrdBtn.style.display = 'block';
+        if (confBtn) {
+          confBtn.disabled = true;
+          confBtn.style.opacity = '0.45';
+          confBtn.style.cursor = 'not-allowed';
+        }
+      } else {
+        if (defDesc) defDesc.style.display = 'block';
+        if (blkBox) blkBox.style.display = 'none';
+        if (goOrdBtn) goOrdBtn.style.display = 'none';
+        if (confBtn) {
+          confBtn.disabled = false;
+          confBtn.style.opacity = '';
+          confBtn.style.cursor = '';
+        }
+      }
       openModal('modal-delete-account');
       return;
     }
+
+    if (e.target.closest('#delete-account-goto-orders-btn')) {
+      e.preventDefault();
+      closeModal('modal-delete-account');
+      switchCustomerTab('orders');
+      renderCustomerOrders();
+      return;
+    }
+
     if (e.target.closest('#confirm-delete-account-btn')) {
       e.preventDefault();
       var delCust = getCurrentCustomer();
+      var blockingNow = delCust ? getCustomerBlockingActiveOrders(delCust.phone) : [];
+      if (blockingNow.length > 0) {
+        showToast('Cannot delete account while ' + blockingNow.length + ' active order(s) are in progress. Cancel or complete them first.');
+        return;
+      }
       if (delCust && delCust.phone) {
         var delPh = delCust.phone;
         delete state.customers[delPh];
