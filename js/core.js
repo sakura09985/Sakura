@@ -95,6 +95,9 @@ var DEFAULT_SETTINGS = {
   maxDeliveryKm: 10,
   apkDownloadUrl: '',
   aiProxyUrl: '',
+  riderName: 'Sakura Delivery Partner',
+  riderPhone: '',
+  riderPhoto: '',
   riderLang: 'hi',
   employeeLang: 'hi',
   bookingOpen: true,
@@ -2779,62 +2782,227 @@ function updateFloatingRiderTrackerBar() {
   }
 })();
 
+var DEFAULT_RIDER_AVATAR_SVG = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">' +
+  '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0F172A"/><stop offset="100%" stop-color="#1D4ED8"/></linearGradient></defs>' +
+  '<rect width="120" height="120" rx="60" fill="url(#g)"/>' +
+  '<circle cx="60" cy="45" r="20" fill="#FDE68A"/>' +
+  '<path d="M36 42 C36 22 84 22 84 42 Z" fill="#16A34A"/>' +
+  '<rect x="34" y="39" width="52" height="7" rx="3.5" fill="#FFFFFF"/>' +
+  '<path d="M24 114 C24 82 96 82 96 114 Z" fill="#FFFFFF"/>' +
+  '<path d="M44 86 L60 100 L76 86 Z" fill="#1D4ED8"/>' +
+  '</svg>'
+);
+
 var liveTrackerMapInst = null;
+var liveTrackerRouteCache = { key: '', ts: 0, points: [], etaMin: null, distKm: null };
+var liveTrackerRouteInFlight = false;
+var liveTrackerInitialFitted = false;
+
+function fetchLiveRoadRouteForTracker(rLat, rLng, dLat, dLng, onDone) {
+  var key = rLat.toFixed(4) + ',' + rLng.toFixed(4) + '->' + dLat.toFixed(4) + ',' + dLng.toFixed(4);
+  var nowMs = Date.now();
+  if (liveTrackerRouteCache.key === key && liveTrackerRouteCache.points.length >= 2 && (nowMs - liveTrackerRouteCache.ts) < 20000) {
+    if (onDone) onDone(liveTrackerRouteCache);
+    return;
+  }
+  if (liveTrackerRouteInFlight) return;
+  liveTrackerRouteInFlight = true;
+
+  var url = 'https://router.project-osrm.org/route/v1/driving/' +
+    rLng.toFixed(6) + ',' + rLat.toFixed(6) + ';' +
+    dLng.toFixed(6) + ',' + dLat.toFixed(6) +
+    '?overview=full&geometries=geojson';
+
+  var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  var tmr = setTimeout(function () { if (ctrl) { try { ctrl.abort(); } catch (e) {} } }, 4500);
+
+  fetch(url, { signal: ctrl ? ctrl.signal : undefined })
+    .then(function (r) { clearTimeout(tmr); return r.ok ? r.json() : null; })
+    .then(function (json) {
+      liveTrackerRouteInFlight = false;
+      var route = json && json.routes && json.routes[0];
+      var coords = route && route.geometry && Array.isArray(route.geometry.coordinates) ? route.geometry.coordinates : null;
+      if (coords && coords.length >= 2) {
+        var pts = [];
+        for (var i = 0; i < coords.length; i++) {
+          pts.push({ lat: Number(coords[i][1]), lng: Number(coords[i][0]) });
+        }
+        liveTrackerRouteCache = {
+          key: key,
+          ts: Date.now(),
+          points: pts,
+          etaMin: Math.max(1, Math.round(Number(route.duration || 60) / 60)),
+          distKm: Number(route.distance || 0) / 1000
+        };
+        if (onDone) onDone(liveTrackerRouteCache);
+      }
+    })
+    .catch(function () {
+      clearTimeout(tmr);
+      liveTrackerRouteInFlight = false;
+    });
+}
+
 function openLiveRiderTrackerModal(orderId) {
   activeTrackerOrderId = orderId || '';
+  liveTrackerInitialFitted = false;
+  if (liveTrackerMapInst) {
+    try { liveTrackerMapInst.destroy(); } catch (e) {}
+    liveTrackerMapInst = null;
+  }
   openModal('modal-live-rider');
+  // Immediately pull freshest rider GPS from Firebase while rendering map!
+  if (typeof pullRiderLiveOnly === 'function') {
+    pullRiderLiveOnly(function () {
+      updateLiveRiderModalMap(activeTrackerOrderId);
+    });
+  }
   setTimeout(function () {
     updateLiveRiderModalMap(activeTrackerOrderId);
-  }, 120);
+  }, 90);
 }
 
 function updateLiveRiderModalMap(orderId) {
+  var modal = document.getElementById('modal-live-rider');
+  if (!modal || !modal.classList.contains('open')) return;
+
   var titleEl = document.getElementById('live-rider-modal-title');
+  var etaHeadEl = document.getElementById('live-rider-eta-headline');
+  var etaBadgeEl = document.getElementById('live-rider-eta-badge');
   var infoEl = document.getElementById('live-rider-modal-info');
+  var progEl = document.getElementById('live-rider-progress-fill');
   var coordsEl = document.getElementById('live-rider-coords-bar');
+  var photoEl = document.getElementById('live-rider-photo-img');
+  var nameEl = document.getElementById('live-rider-name-txt');
+  var phoneEl = document.getElementById('live-rider-phone-txt');
+  var callLink = document.getElementById('live-rider-call-link');
+  var waLink = document.getElementById('live-rider-wa-link');
   var mapBoxId = 'live-rider-map-box';
   var el = document.getElementById(mapBoxId);
   if (!el) return;
 
-  var ord = state.orders.find(function (o) { return o.orderId === orderId; });
+  var ord = state.orders.find(function (o) { return o && o.orderId === orderId; });
   var rl = state.riderLive || {};
+  var shopLat = Number(state.settings.shopLat || 29.3854421);
+  var shopLng = Number(state.settings.shopLng || 76.9487159);
+
   var rLat = (rl.lat != null && !isNaN(Number(rl.lat)))
     ? Number(rl.lat)
-    : ((ord && ord.riderLastLat != null) ? Number(ord.riderLastLat) : Number(state.settings.shopLat || 29.3854421));
+    : ((ord && ord.riderLastLat != null) ? Number(ord.riderLastLat) : shopLat);
   var rLng = (rl.lng != null && !isNaN(Number(rl.lng)))
     ? Number(rl.lng)
-    : ((ord && ord.riderLastLng != null) ? Number(ord.riderLastLng) : Number(state.settings.shopLng || 76.9487159));
+    : ((ord && ord.riderLastLng != null) ? Number(ord.riderLastLng) : shopLng);
 
-  var destLat = (ord && ord.lat != null) ? Number(ord.lat) : Number(state.settings.shopLat || 29.3854421);
-  var destLng = (ord && ord.lng != null) ? Number(ord.lng) : Number(state.settings.shopLng || 76.9487159);
-  var distToDest = computeDistanceKm(rLat, rLng, destLat, destLng);
+  var destLat = (ord && ord.lat != null) ? Number(ord.lat) : shopLat;
+  var destLng = (ord && ord.lng != null) ? Number(ord.lng) : shopLng;
+  var crowDistKm = computeDistanceKm(rLat, rLng, destLat, destLng);
 
-  if (titleEl) titleEl.textContent = '🛵 Live Rider Location' + (orderId ? (' — ' + orderId) : '');
+  var isArrived = !!(ord && (ord.riderDeliveryArrived || (ord.riderArrivedAtLocation && ord.status === 'Pickup Requested')));
+  var isDelPhase = !!(ord && (ord.status === 'Ready for Delivery' || ord.riderDeliveryArrived));
+
+  // Populate Rider Identity (Name + Photo + Phone + 1-Tap Call / WhatsApp) — ZERO ADS!
+  var rName = (state.settings && state.settings.riderName && state.settings.riderName.trim())
+    ? state.settings.riderName.trim()
+    : 'Sakura Delivery Partner';
+  var rawPh = (state.settings && state.settings.riderPhone && state.settings.riderPhone.trim())
+    ? state.settings.riderPhone.trim()
+    : ((state.settings && state.settings.displayPhone) || '9350726785');
+  var cleanPh10 = normalizeIndianPhone10(rawPh) || '9350726785';
+  var rPhoto = (state.settings && state.settings.riderPhoto && state.settings.riderPhoto.trim())
+    ? state.settings.riderPhoto.trim()
+    : DEFAULT_RIDER_AVATAR_SVG;
+
+  if (photoEl && photoEl.getAttribute('src') !== rPhoto) photoEl.src = rPhoto;
+  if (nameEl) nameEl.textContent = rName;
+  if (phoneEl) phoneEl.textContent = '+91 ' + cleanPh10;
+  if (callLink) callLink.href = 'tel:+91' + cleanPh10;
+  if (waLink) waLink.href = 'https://wa.me/91' + cleanPh10;
+
+  // Compute live ETA & progress bar (prefers OSRM real road ETA when ready, falls back smoothly!)
+  var useRoad = liveTrackerRouteCache.points.length >= 2 && (Date.now() - liveTrackerRouteCache.ts) < 60000;
+  var showDistKm = useRoad && liveTrackerRouteCache.distKm != null ? liveTrackerRouteCache.distKm : (crowDistKm * 1.25);
+  var showEtaMin = useRoad && liveTrackerRouteCache.etaMin != null
+    ? liveTrackerRouteCache.etaMin
+    : Math.max(1, Math.round((showDistKm / 20) * 60));
+
+  var updTxt = rl.updatedAt ? new Date(rl.updatedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : 'Live';
+  var distTxt = showDistKm < 1 ? (Math.round(showDistKm * 1000) + ' m away') : (showDistKm.toFixed(2) + ' km away');
+
+  if (titleEl) titleEl.textContent = (orderId ? (orderId + ' • ') : '') + (isArrived ? 'ARRIVED' : 'LIVE TRACKING');
+  if (etaHeadEl) {
+    etaHeadEl.textContent = isArrived
+      ? (isDelPhase ? '🎉 Rider arrived for delivery!' : '📍 Rider arrived at your doorstep!')
+      : (isDelPhase ? ('🛵 Delivering in ' + showEtaMin + ' min') : ('🛵 Arriving in ' + showEtaMin + ' min'));
+  }
+  if (etaBadgeEl) {
+    etaBadgeEl.textContent = isArrived ? 'HERE' : (showEtaMin + ' min');
+    etaBadgeEl.style.background = isArrived ? '#16A34A' : '#0C831F';
+  }
   if (infoEl) {
-    infoEl.textContent =
-      (ord ? ('Order: ' + ord.orderId + ' • ' + ord.customerName + ' • ' + ord.addressText) : 'Live Rider GPS Feed') +
-      (distToDest != null ? (' • Distance to destination: ' + distToDest.toFixed(2) + ' km') : '');
+    infoEl.textContent = isArrived
+      ? ('At your doorstep • Updated ' + updTxt)
+      : (distTxt + ' • Live GPS updated ' + updTxt);
+  }
+  if (progEl) {
+    var progPct = isArrived ? 100 : Math.max(18, Math.min(92, Math.round((1 - Math.min(showDistKm, 4) / 4) * 100)));
+    progEl.style.width = progPct + '%';
   }
   if (coordsEl) {
-    var updTxt = rl.updatedAt ? new Date(rl.updatedAt).toLocaleTimeString('en-IN') : 'Live';
-    coordsEl.textContent = 'Rider GPS: ' + rLat.toFixed(5) + ', ' + rLng.toFixed(5) + ' • Updated: ' + updTxt;
+    coordsEl.textContent = ord
+      ? ('📦 ' + ord.orderId + ' • ' + (ord.status || 'Pickup Requested') + ' • 📍 ' + (ord.addressText || ''))
+      : ('📍 Live Rider GPS • Updated ' + updTxt);
   }
 
-  var riderPinHtml = '<div style="width:30px;height:30px;border-radius:50%;background:#16A34A;border:3px solid #FFFFFF;box-shadow:0 3px 10px rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;font-size:15px;">🛵</div>';
-  var destPinHtml = '<div style="width:18px;height:18px;border-radius:50%;background:#1D4ED8;border:3px solid #FFFFFF;box-shadow:0 2px 8px rgba(0,0,0,0.4);"></div>';
+  var riderPinHtml = '<div class="live-scooter-pin">🛵</div>';
+  var destPinHtml = '<div class="live-home-pin"><span>🏠</span></div>';
 
   if (!liveTrackerMapInst) {
     liveTrackerMapInst = createSakuraSlippyMap(mapBoxId, {
-      lat: rLat,
-      lng: rLng,
-      zoom: 16,
-      getFocusCoords: function () { return { lat: rLat, lng: rLng }; }
+      lat: (rLat + destLat) / 2,
+      lng: (rLng + destLng) / 2,
+      zoom: 15,
+      getFocusCoords: function () {
+        var cur = state.riderLive || {};
+        return (cur.lat != null && !isNaN(Number(cur.lat)))
+          ? { lat: Number(cur.lat), lng: Number(cur.lng) }
+          : { lat: rLat, lng: rLng };
+      }
     });
   }
+
   if (liveTrackerMapInst) {
-    liveTrackerMapInst.setMarker('dest', destLat, destLng, destPinHtml, 9, 9, 'Pickup Pin');
-    liveTrackerMapInst.setMarker('rider', rLat, rLng, riderPinHtml, 15, 15, 'Live Rider');
-    liveTrackerMapInst.setView(rLat, rLng, 16);
+    liveTrackerMapInst.setMarker('dest', destLat, destLng, destPinHtml, 14, 28, 'Your Doorstep');
+    // Smooth glide enabled on Rider pin!
+    liveTrackerMapInst.setMarker('rider', rLat, rLng, riderPinHtml, 19, 19, rName.split(' ')[0] || 'Rider', null, true);
+
+    if (!liveTrackerInitialFitted) {
+      liveTrackerInitialFitted = true;
+      liveTrackerMapInst.fitPoints([{ lat: rLat, lng: rLng }, { lat: destLat, lng: destLng }]);
+    }
+
+    // Show immediate dashed fallback line until OSRM real-road route arrives!
+    if (liveTrackerRouteCache.points.length >= 2) {
+      liveTrackerMapInst.setRoute(liveTrackerRouteCache.points, { dashed: false, color: '#0C831F' });
+    } else if (!isArrived) {
+      liveTrackerMapInst.setRoute([{ lat: rLat, lng: rLng }, { lat: destLat, lng: destLng }], { dashed: true, color: '#0C831F' });
+    }
+
+    if (!isArrived && crowDistKm > 0.04) {
+      fetchLiveRoadRouteForTracker(rLat, rLng, destLat, destLng, function (routeInfo) {
+        if (liveTrackerMapInst && routeInfo && routeInfo.points.length >= 2) {
+          liveTrackerMapInst.setRoute(routeInfo.points, { dashed: false, color: '#0C831F' });
+          if (etaBadgeEl) etaBadgeEl.textContent = routeInfo.etaMin + ' min';
+          if (etaHeadEl) etaHeadEl.textContent = isDelPhase ? ('🛵 Delivering in ' + routeInfo.etaMin + ' min') : ('🛵 Arriving in ' + routeInfo.etaMin + ' min');
+          if (infoEl) {
+            var dStr = routeInfo.distKm < 1 ? (Math.round(routeInfo.distKm * 1000) + ' m away') : (routeInfo.distKm.toFixed(2) + ' km away');
+            infoEl.textContent = dStr + ' • Live GPS updated ' + updTxt;
+          }
+        }
+      });
+    } else if (isArrived) {
+      liveTrackerMapInst.clearRoute();
+    }
   }
 }
 
@@ -2849,6 +3017,11 @@ function openModal(id) {
 function closeModal(id) {
   var m = document.getElementById(id);
   if (m) m.classList.remove('open');
+  if (id === 'modal-live-rider' && liveTrackerMapInst) {
+    try { liveTrackerMapInst.destroy(); } catch (e) {}
+    liveTrackerMapInst = null;
+    liveTrackerInitialFitted = false;
+  }
 }
 
 

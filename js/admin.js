@@ -574,6 +574,22 @@ function buildAdminRiderPageHtml() {
         '</div>' +
       '</div>' +
     '</div>' +
+    '<div class="card" style="margin-bottom:12px;">' +
+      '<div style="font-size:14.5px;font-weight:900;margin-bottom:4px;">👤 Rider Profile (Shown to Customers on Live Map)</div>' +
+      '<div style="font-size:11.5px;color:var(--muted);margin-bottom:10px;">Name, mobile number &amp; photo shown in the Blinkit-style live tracking card.</div>' +
+      '<div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">' +
+        '<img src="' + esc((state.settings && state.settings.riderPhoto) ? state.settings.riderPhoto : DEFAULT_RIDER_AVATAR_SVG) + '" alt="Rider Photo" style="width:52px;height:52px;border-radius:50%;object-fit:cover;border:2px solid var(--royal);flex-shrink:0;" />' +
+        '<div style="flex:1;min-width:0;">' +
+          '<label class="btn btn-outline btn-sm" style="margin:0;cursor:pointer;display:inline-flex;">📷 Upload Rider Photo<input type="file" id="admin-rider-photo-upload" accept="image/*" style="display:none;" /></label>' +
+          (state.settings && state.settings.riderPhoto ? ' <button type="button" id="admin-rider-photo-remove" class="btn btn-subtle btn-sm" style="padding:5px 8px;font-size:11px;color:var(--red);">Remove</button>' : '') +
+        '</div>' +
+      '</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">' +
+        '<input id="admin-rider-name-inp" class="form-input" style="padding:8px 10px;font-size:12.5px;" placeholder="Rider Name" value="' + esc((state.settings && state.settings.riderName) || 'Sakura Delivery Partner') + '" />' +
+        '<input id="admin-rider-phone-inp" class="form-input" style="padding:8px 10px;font-size:12.5px;" placeholder="Rider 10-digit Phone" value="' + esc((state.settings && state.settings.riderPhone) || (state.settings && state.settings.displayPhone) || '') + '" />' +
+      '</div>' +
+      '<button type="button" id="admin-save-rider-profile-btn" class="btn btn-royal btn-block btn-sm">Save Rider Profile</button>' +
+    '</div>' +
     '<div style="font-size:14px;font-weight:800;margin-bottom:8px;">Active Rider Tasks (' + activeRiderOrders.length + ')</div>' +
     '<div style="display:flex;flex-direction:column;gap:10px;">' + ordersHtml + '</div>'
   );
@@ -1547,6 +1563,36 @@ staffBody.addEventListener('change', function (e) {
       img.src = ev.target.result;
     };
     reader.readAsDataURL(file);
+    return;
+  }
+
+  if (e.target.id === 'admin-rider-photo-upload') {
+    var rFile = e.target.files && e.target.files[0];
+    if (!rFile) return;
+    showToast('Processing rider photo...');
+    var rReader = new FileReader();
+    rReader.onload = function (ev) {
+      var img = new Image();
+      img.onload = function () {
+        var size = 160;
+        var side = Math.min(img.width, img.height);
+        var sx = Math.round((img.width - side) / 2);
+        var sy = Math.round((img.height - side) / 2);
+        var canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        var ctx = canvas.getContext('2d');
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        var dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+        state.settings.riderPhoto = dataUrl;
+        writeJSON(KEYS.SETTINGS, state.settings);
+        pushConfigToCloud();
+        renderAdminPortal();
+        showToast('Rider photo saved & synced!');
+      };
+      img.src = ev.target.result;
+    };
+    rReader.readAsDataURL(rFile);
   }
 });
 
@@ -2217,6 +2263,27 @@ document.addEventListener('click', function (e) {
   if (ordF) {
     adminOrderStatusFilter = ordF.getAttribute('data-admin-ord-filter') || 'ALL';
     renderAdminPortal();
+    return;
+  }
+  if (e.target.closest('#admin-save-rider-profile-btn')) {
+    var rnEl = document.getElementById('admin-rider-name-inp');
+    var rpEl = document.getElementById('admin-rider-phone-inp');
+    var rNameVal = rnEl ? rnEl.value.trim() : '';
+    var rPhoneVal = rpEl ? normalizeIndianPhone10(rpEl.value.trim()) : '';
+    state.settings.riderName = rNameVal || 'Sakura Delivery Partner';
+    state.settings.riderPhone = rPhoneVal || state.settings.displayPhone || '9350726785';
+    writeJSON(KEYS.SETTINGS, state.settings);
+    pushConfigToCloud();
+    renderAdminPortal();
+    showToast('Rider profile saved & synced to customers!');
+    return;
+  }
+  if (e.target.closest('#admin-rider-photo-remove')) {
+    state.settings.riderPhoto = '';
+    writeJSON(KEYS.SETTINGS, state.settings);
+    pushConfigToCloud();
+    renderAdminPortal();
+    showToast('Rider photo removed.');
     return;
   }
   var gpsSecBtn = e.target.closest('[data-set-rider-gps-sec]');

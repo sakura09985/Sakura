@@ -33,14 +33,14 @@ function ensureStaffModuleLoaded(roleArg, onReadyArg) {
   var role = (typeof roleArg === 'string' && roleArg) ? roleArg.toLowerCase() : String(state.staffRole || 'admin').toLowerCase();
   var onReady = (typeof roleArg === 'function') ? roleArg : onReadyArg;
   var needed = [];
-  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=23-1');
+  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=23-2');
   if (role === 'rider') {
-    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=23-1');
+    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=23-2');
   } else if (role === 'employee') {
-    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=23-1');
+    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=23-2');
   } else {
-    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=23-1');
-    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=23-1');
+    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=23-2');
+    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=23-2');
   }
   if (!needed.length) {
     if (onReady) onReady();
@@ -292,17 +292,12 @@ document.addEventListener('click', function (e) {
     openLiveRiderTrackerModal(openLiveBtn.getAttribute('data-open-live-rider') || '');
     return;
   }
-  if (e.target.id === 'refresh-live-rider-btn') {
-    acquireDeviceGpsOnce(
-      function (fix) {
-        publishRiderLiveCoords(fix.lat, fix.lng, { orderId: activeTrackerOrderId, accuracy: fix.accuracy });
-        showToast('Live GPS updated!');
-      },
-      function () {
-        updateLiveRiderModalMap(activeTrackerOrderId);
-        showToast('Showing latest synced rider location.');
-      }
-    );
+  if (e.target.closest('#refresh-live-rider-btn')) {
+    showToast('Syncing live rider location...');
+    pullRiderLiveOnly(function () {
+      updateLiveRiderModalMap(activeTrackerOrderId);
+    });
+    return;
   }
 });
 
@@ -319,7 +314,7 @@ document.addEventListener('click', function (ev) {
     if (!tgt) return;
     var isImageFileInput = (tgt.tagName === 'INPUT' && tgt.type === 'file' && String(tgt.accept || '').toLowerCase().indexOf('image') !== -1);
     var isPhotoTrigger = isImageFileInput ||
-      !!(tgt.closest && tgt.closest('label.photo-picker-btn, [data-order-photo-file], [data-rider-flow-photo-file], [data-admin-bill-photo-file], #admin-logo-upload'));
+      !!(tgt.closest && tgt.closest('label.photo-picker-btn, [data-order-photo-file], [data-rider-flow-photo-file], [data-admin-bill-photo-file], #admin-logo-upload, #admin-rider-photo-upload'));
     if (isPhotoTrigger) {
       var br = window.SakuraAndroid || window.Android || window.AndroidInterface;
       if (br && typeof br.ensureCameraAndGalleryPermissions === 'function') {
@@ -361,7 +356,7 @@ function ensureChatbotModuleLoaded(onReady) {
     if (onReady) onReady();
     return;
   }
-  loadScriptsSequential(['./js/chatbot.js?v=23-1'], function () {
+  loadScriptsSequential(['./js/chatbot.js?v=23-2'], function () {
     if (onReady) { try { onReady(); } catch (err) {} }
   }, function () {
     showToast('Could not open support chat. Please check your connection.');
@@ -382,10 +377,13 @@ window.__sakuraOnOtaReady = function (newVer) {
   } catch (e) {}
 };
 
-// Lightweight 5-second riderLive-only refresh (~180 bytes) ONLY while Admin watches Live Rider Tracking map!
+// Lightweight 5-second riderLive-only refresh (~180 bytes) while Admin OR Customer watches Live Rider Tracking!
 setInterval(function () {
   if (document.visibilityState !== 'visible' || !getFirebaseBaseUrl()) return;
-  if (state.staffRole === 'admin' && state.adminPage === 'rider' && !window.staffAccountOpen) {
+  var liveModal = document.getElementById('modal-live-rider');
+  var watchingModal = !!(liveModal && liveModal.classList.contains('open'));
+  var watchingAdminRider = (state.staffRole === 'admin' && state.adminPage === 'rider' && !window.staffAccountOpen);
+  if (watchingModal || watchingAdminRider) {
     pullRiderLiveOnly();
   }
 }, 5000);

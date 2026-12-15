@@ -47,12 +47,14 @@ function createSakuraSlippyMap(containerId, cfg) {
   var streetProviderIdx = 0;
   var streetFailCount = 0;
 
+  var isRetina = !document.documentElement.classList.contains('low-ram-mode') && (window.devicePixelRatio || 1) >= 1.5;
   var STREET_PROVIDERS = [
     function (z, x, y) {
-      return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/' + z + '/' + y + '/' + x;
+      var sub = ['a', 'b', 'c', 'd'][(Math.abs(x + y)) % 4];
+      return 'https://' + sub + '.basemaps.cartocdn.com/rastertiles/voyager/' + z + '/' + x + '/' + y + (isRetina ? '@2x.png' : '.png');
     },
     function (z, x, y) {
-      return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/' + z + '/' + y + '/' + x;
+      return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/' + z + '/' + y + '/' + x;
     },
     function (z, x, y) {
       return 'https://tile.openstreetmap.org/' + z + '/' + x + '/' + y + '.png';
@@ -76,6 +78,24 @@ function createSakuraSlippyMap(containerId, cfg) {
 
   var tilesLayer = document.createElement('div');
   tilesLayer.className = 'sakura-map-tiles';
+
+  var svgNS = 'http://www.w3.org/2000/svg';
+  var routeSvg = document.createElementNS(svgNS, 'svg');
+  routeSvg.setAttribute('class', 'sakura-map-route');
+  var routeGlowLine = document.createElementNS(svgNS, 'polyline');
+  routeGlowLine.setAttribute('fill', 'none');
+  routeGlowLine.setAttribute('stroke', 'rgba(12, 131, 31, 0.24)');
+  routeGlowLine.setAttribute('stroke-width', '10');
+  routeGlowLine.setAttribute('stroke-linecap', 'round');
+  routeGlowLine.setAttribute('stroke-linejoin', 'round');
+  var routeMainLine = document.createElementNS(svgNS, 'polyline');
+  routeMainLine.setAttribute('fill', 'none');
+  routeMainLine.setAttribute('stroke', '#0C831F');
+  routeMainLine.setAttribute('stroke-width', '4.5');
+  routeMainLine.setAttribute('stroke-linecap', 'round');
+  routeMainLine.setAttribute('stroke-linejoin', 'round');
+  routeSvg.appendChild(routeGlowLine);
+  routeSvg.appendChild(routeMainLine);
 
   var markersLayer = document.createElement('div');
   markersLayer.className = 'sakura-map-markers';
@@ -114,6 +134,7 @@ function createSakuraSlippyMap(containerId, cfg) {
   ctrlRight.appendChild(btnRecenter);
 
   stage.appendChild(tilesLayer);
+  stage.appendChild(routeSvg);
   stage.appendChild(markersLayer);
   el.appendChild(stage);
   el.appendChild(ctrlLeft);
@@ -127,6 +148,8 @@ function createSakuraSlippyMap(containerId, cfg) {
   }
 
   var tileNodes = {}; // key -> <img>
+  var routePoints = []; // [{lat, lng}, ...]
+  var routeDashed = false;
   var markers = {};   // id -> { lat, lng, el, anchorX, anchorY }
   var destroyed = false;
 
@@ -198,6 +221,24 @@ function createSakuraSlippyMap(containerId, cfg) {
       }
     }
 
+    // Draw live road route SVG polyline cleanly
+    if (routePoints.length >= 2) {
+      var ptsStr = [];
+      for (var ri = 0; ri < routePoints.length; ri++) {
+        var rp = sakuraLatLngToPx(routePoints[ri].lat, routePoints[ri].lng, zoom);
+        ptsStr.push((rp.x - vx).toFixed(1) + ',' + (rp.y - vy).toFixed(1));
+      }
+      var joinedPts = ptsStr.join(' ');
+      routeGlowLine.setAttribute('points', joinedPts);
+      routeMainLine.setAttribute('points', joinedPts);
+      routeMainLine.setAttribute('stroke-dasharray', routeDashed ? '8 7' : 'none');
+      routeSvg.style.display = 'block';
+    } else {
+      routeGlowLine.setAttribute('points', '');
+      routeMainLine.setAttribute('points', '');
+      routeSvg.style.display = 'none';
+    }
+
     // Position all markers cleanly
     var mKeys = Object.keys(markers);
     for (var mi = 0; mi < mKeys.length; mi++) {
@@ -209,16 +250,16 @@ function createSakuraSlippyMap(containerId, cfg) {
     }
   }
 
-  function setMarker(id, lat, lng, htmlInner, anchorX, anchorY, labelText, onClickCb) {
+  function setMarker(id, lat, lng, htmlInner, anchorX, anchorY, labelText, onClickCb, smoothGlide) {
     var cleanLat = Number(Number(lat).toFixed(7));
     var cleanLng = Number(Number(lng).toFixed(7));
     var fullHtml = htmlInner + (labelText ? ('<div class="sakura-map-tag">' + esc(labelText) + '</div>') : '');
     if (!markers[id]) {
       var wrap = document.createElement('div');
-      wrap.className = 'sakura-map-marker' + (typeof onClickCb === 'function' ? ' is-clickable' : '');
+      wrap.className = 'sakura-map-marker' + (typeof onClickCb === 'function' ? ' is-clickable' : '') + (smoothGlide ? ' smooth-glide' : '');
       wrap.innerHTML = fullHtml;
       markersLayer.appendChild(wrap);
-      markers[id] = { lat: cleanLat, lng: cleanLng, el: wrap, anchorX: anchorX || 12, anchorY: anchorY || 12, onClick: onClickCb || null };
+      markers[id] = { lat: cleanLat, lng: cleanLng, el: wrap, anchorX: anchorX || 12, anchorY: anchorY || 12, onClick: onClickCb || null, htmlCache: fullHtml };
       wrap.addEventListener('click', function (ev) {
         if (markers[id] && typeof markers[id].onClick === 'function') {
           ev.stopPropagation();
@@ -230,10 +271,27 @@ function createSakuraSlippyMap(containerId, cfg) {
       markers[id].lng = cleanLng;
       markers[id].anchorX = anchorX != null ? anchorX : markers[id].anchorX;
       markers[id].anchorY = anchorY != null ? anchorY : markers[id].anchorY;
-      markers[id].el.innerHTML = fullHtml;
+      if (markers[id].htmlCache !== fullHtml) {
+        markers[id].el.innerHTML = fullHtml;
+        markers[id].htmlCache = fullHtml;
+      }
       markers[id].onClick = onClickCb || null;
       markers[id].el.classList.toggle('is-clickable', typeof onClickCb === 'function');
+      markers[id].el.classList.toggle('smooth-glide', !!smoothGlide);
     }
+    render();
+  }
+
+  function setRoute(points, opts) {
+    opts = opts || {};
+    routePoints = Array.isArray(points) ? points : [];
+    routeDashed = !!opts.dashed;
+    if (opts.color) routeMainLine.setAttribute('stroke', opts.color);
+    render();
+  }
+
+  function clearRoute() {
+    routePoints = [];
     render();
   }
 
@@ -500,6 +558,8 @@ function createSakuraSlippyMap(containerId, cfg) {
     render: render,
     setView: setView,
     setMarker: setMarker,
+    setRoute: setRoute,
+    clearRoute: clearRoute,
     clearMarkers: clearMarkers,
     fitPoints: fitPoints,
     destroy: function () {
