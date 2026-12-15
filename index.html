@@ -12,7 +12,7 @@
   <link id="sakura-favicon" rel="icon" type="image/png" href="./icon-192.png" />
   <link id="sakura-apple-icon" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="sakura-manifest" rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css?v=22-2-2" />
+  <link rel="stylesheet" href="./styles.css?v=23" />
 
   <script>
     (function () {
@@ -437,6 +437,10 @@
                 <div><strong>Instagram:</strong> <a id="contact-ig-link" href="https://instagram.com/sakuradrycleaner" target="_blank" rel="noopener" style="color:var(--royal-deep);font-weight:700;text-decoration:none !important;">@sakuradrycleaner</a></div>
                 <div><strong>Gmail:</strong> <a id="contact-email-link" href="mailto:sakuradrycleaner@gmail.com" style="color:var(--royal-deep);font-weight:700;text-decoration:none !important;">sakuradrycleaner@gmail.com</a></div>
               </div>
+              <button type="button" id="open-gemini-support-btn" class="btn btn-royal btn-block btn-sm" style="margin-top:10px;padding:10px 12px;display:flex;align-items:center;justify-content:center;gap:6px;">
+                <span>✨ Chat with Support</span>
+                <span style="font-size:10px;padding:2px 6px;border-radius:999px;background:rgba(255,255,255,0.2);font-weight:800;">Powered by Gemini</span>
+              </button>
             </div>
 
             <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
@@ -952,13 +956,43 @@
     </div>
   </div>
 
+  <!-- 9. Customer Support Chatbot Modal (Powered by Gemini — Read-Only Reassuring Help) -->
+  <div id="modal-gemini-support" class="modal-backdrop" style="z-index:982;">
+    <div class="modal-card gemini-chat-card">
+      <div class="gemini-chat-header">
+        <div style="min-width:0;flex:1;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <strong style="font-size:15px;color:#FFFFFF;">✨ Sakura Support</strong>
+            <span class="gemini-powered-pill">Powered by Gemini</span>
+          </div>
+          <div style="font-size:11px;color:#BFDBFE;margin-top:2px;">Instant help while Sakura support reviews your request</div>
+        </div>
+        <button type="button" class="btn btn-subtle btn-sm" style="background:rgba(255,255,255,0.14);color:#FFFFFF;border-color:rgba(255,255,255,0.25);" data-close-modal="modal-gemini-support">✕</button>
+      </div>
+
+      <div id="gemini-chat-messages" class="gemini-chat-messages"></div>
+
+      <div class="gemini-quick-chips" id="gemini-quick-chips">
+        <button type="button" class="gemini-chip" data-gemini-q="Where is my order?">📦 Where is my order?</button>
+        <button type="button" class="gemini-chip" data-gemini-q="I want to cancel my order">❌ Cancel order</button>
+        <button type="button" class="gemini-chip" data-gemini-q="How does Express delivery and pricing work?">⚡ Express &amp; rates</button>
+        <button type="button" class="gemini-chip" data-gemini-q="How do I contact Sakura support team?">📞 Talk to support</button>
+      </div>
+
+      <form id="gemini-chat-form" class="gemini-chat-input-row">
+        <input type="text" id="gemini-chat-input" class="form-input" style="padding:9px 11px;font-size:13px;" placeholder="Ask a question about your order or care..." maxlength="280" autocomplete="off" />
+        <button type="submit" id="gemini-chat-send-btn" class="btn btn-royal btn-sm" style="padding:9px 14px;white-space:nowrap;">Send</button>
+      </form>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
-  <script src="./js/core.js?v=22-2-2"></script>
-  <script src="./js/map.js?v=22-2-2"></script>
-  <script src="./js/weather.js?v=22-2-2"></script>
-  <script src="./js/customer.js?v=22-2-2"></script>
-  <script src="./js/boot.js?v=22-2-2"></script>
+  <script src="./js/core.js?v=23"></script>
+  <script src="./js/map.js?v=23"></script>
+  <script src="./js/weather.js?v=23"></script>
+  <script src="./js/customer.js?v=23"></script>
+  <script src="./js/boot.js?v=23"></script>
   <script>
     (function () {
       function forceHideSplashFallback() {

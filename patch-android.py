@@ -99,8 +99,9 @@ try:
     run_num = max(1, int(run_num_raw))
 except ValueError:
     run_num = 1
-ver_code = 60 + run_num
-ver_name = f"2.2.{run_num}"
+ver_code = 70 + run_num
+ver_name = f"2.3.{run_num}"
+bundled_ota_ver = run_num
 
 if re.search(r'versionCode\s+\d+', g):
     g = re.sub(r'versionCode\s+\d+', f'versionCode {ver_code}', g, count=1)
@@ -654,6 +655,8 @@ import android.location.Location;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.util.Base64;
@@ -689,6 +692,8 @@ public class MainActivity extends BridgeActivity {
     private volatile boolean permRequestInFlight = false;
     private volatile boolean pendingNotifPermQueued = false;
     private FusedLocationProviderClient fusedClient;
+    private volatile boolean otaBootConfirmed = false;
+    private volatile boolean runningFromOta = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -704,6 +709,38 @@ public class MainActivity extends BridgeActivity {
             }
         } catch (Exception ignored) {}
         SakuraNotificationHelper.syncServiceState(getApplicationContext());
+
+        // BGMI-Style Local OTA Loader + Crash-Safe Auto-Rollback Watchdog
+        String activeOtaDir = SakuraOtaUpdater.getActiveOtaDirIfValid(getApplicationContext());
+        if (activeOtaDir != null) {
+            try {
+                runningFromOta = true;
+                getBridge().setServerBasePath(activeOtaDir);
+                new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                    if (runningFromOta && !otaBootConfirmed && !isFinishing()) {
+                        SakuraOtaUpdater.rollbackActiveOta(getApplicationContext());
+                        recreate();
+                    }
+                }, 8000L);
+            } catch (Exception e) {
+                runningFromOta = false;
+                SakuraOtaUpdater.rollbackActiveOta(getApplicationContext());
+            }
+        }
+
+        // Silent background check for newer OTA web bundle (~170 KB) 4s after launch
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            SakuraOtaUpdater.checkAndDownloadAsync(getApplicationContext(), (int newVer) -> {
+                runOnUiThread(() -> {
+                    try {
+                        WebView wv = getBridge().getWebView();
+                        if (wv != null) {
+                            wv.evaluateJavascript("if(window.__sakuraOnOtaReady){window.__sakuraOnOtaReady(" + newVer + ");}", null);
+                        }
+                    } catch (Exception ignored) {}
+                });
+            });
+        }, 4000L);
     }
 
     @Override
@@ -1056,6 +1093,17 @@ public class MainActivity extends BridgeActivity {
 
     private class SakuraNativeBridge {
         @JavascriptInterface
+        public void confirmOtaBootOk() {
+            otaBootConfirmed = true;
+            SakuraOtaUpdater.markActiveOtaHealthy(getApplicationContext());
+        }
+
+        @JavascriptInterface
+        public int getInstalledOtaVersion() {
+            return SakuraOtaUpdater.getEffectiveVersion(getApplicationContext());
+        }
+
+        @JavascriptInterface
         public void pickExcelFile() {
             runOnUiThread(() -> launchExcelDocumentPicker());
         }
@@ -1212,15 +1260,281 @@ public class MainActivity extends BridgeActivity {
 }
 """
 
+
+ota_updater_java = r"""__PKG__
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import org.json.JSONObject;
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+public class SakuraOtaUpdater {
+    public static final int BUNDLED_OTA_VERSION = __BUNDLED_OTA_VER__;
+    private static final String OTA_PREFS = "sakura_ota_updater_prefs";
+    private static final String OTA_MANIFEST_URL = "https://sakura09985.github.io/Sakura/ota-version.json";
+    private static final String DEFAULT_BUNDLE_URL = "https://sakura09985.github.io/Sakura/ota-bundle.zip";
+    private static volatile boolean checkInFlight = false;
+
+    public interface OnOtaReadyListener {
+        void onReady(int newVersion);
+    }
+
+    public static int getEffectiveVersion(Context ctx) {
+        if (ctx == null) return BUNDLED_OTA_VERSION;
+        SharedPreferences sp = ctx.getSharedPreferences(OTA_PREFS, Context.MODE_PRIVATE);
+        int activeVer = sp.getInt("active_ota_ver", 0);
+        return Math.max(BUNDLED_OTA_VERSION, activeVer);
+    }
+
+    public static String getActiveOtaDirIfValid(Context ctx) {
+        if (ctx == null) return null;
+        try {
+            SharedPreferences sp = ctx.getSharedPreferences(OTA_PREFS, Context.MODE_PRIVATE);
+            int activeVer = sp.getInt("active_ota_ver", 0);
+            int failedVer = sp.getInt("failed_ota_ver", 0);
+            String dirPath = sp.getString("active_ota_dir", "");
+            if (activeVer <= BUNDLED_OTA_VERSION || activeVer == failedVer || dirPath == null || dirPath.isEmpty()) {
+                return null;
+            }
+            File dir = new File(dirPath);
+            File idx = new File(dir, "index.html");
+            File core = new File(dir, "js/core.js");
+            if (dir.isDirectory() && idx.isFile() && idx.length() > 1000 && core.isFile() && core.length() > 1000) {
+                return dir.getAbsolutePath();
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    public static void markActiveOtaHealthy(Context ctx) {
+        if (ctx == null) return;
+        try {
+            SharedPreferences sp = ctx.getSharedPreferences(OTA_PREFS, Context.MODE_PRIVATE);
+            int activeVer = sp.getInt("active_ota_ver", 0);
+            if (activeVer > 0) {
+                sp.edit().putInt("healthy_ota_ver", activeVer).apply();
+            }
+        } catch (Exception ignored) {}
+    }
+
+    public static void rollbackActiveOta(Context ctx) {
+        if (ctx == null) return;
+        try {
+            SharedPreferences sp = ctx.getSharedPreferences(OTA_PREFS, Context.MODE_PRIVATE);
+            int badVer = sp.getInt("active_ota_ver", 0);
+            sp.edit()
+                .putInt("failed_ota_ver", badVer)
+                .remove("active_ota_ver")
+                .remove("active_ota_dir")
+                .apply();
+        } catch (Exception ignored) {}
+    }
+
+    public static void checkAndDownloadAsync(final Context ctx, final OnOtaReadyListener listener) {
+        if (ctx == null || checkInFlight) return;
+        checkInFlight = true;
+        new Thread(() -> {
+            try {
+                checkAndDownloadBlocking(ctx.getApplicationContext(), listener);
+            } catch (Exception ignored) {
+            } finally {
+                checkInFlight = false;
+            }
+        }).start();
+    }
+
+    private static void checkAndDownloadBlocking(Context ctx, OnOtaReadyListener listener) {
+        HttpURLConnection conn = null;
+        try {
+            SharedPreferences sp = ctx.getSharedPreferences(OTA_PREFS, Context.MODE_PRIVATE);
+            int currentVer = getEffectiveVersion(ctx);
+            int failedVer = sp.getInt("failed_ota_ver", 0);
+
+            String manifestUrl = OTA_MANIFEST_URL + "?t=" + System.currentTimeMillis();
+            conn = (HttpURLConnection) new URL(manifestUrl).openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(8000);
+            conn.setUseCaches(false);
+            if (conn.getResponseCode() != 200) return;
+
+            BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = br.readLine()) != null) sb.append(line);
+            br.close();
+
+            JSONObject meta = new JSONObject(sb.toString().trim());
+            int remoteVer = meta.optInt("version", 0);
+            String bundleUrl = meta.optString("bundleUrl", DEFAULT_BUNDLE_URL).trim();
+            if (bundleUrl.isEmpty()) bundleUrl = DEFAULT_BUNDLE_URL;
+            if (remoteVer <= currentVer || remoteVer == failedVer) return;
+
+            File otaRoot = new File(ctx.getFilesDir(), "sakura_ota");
+            if (!otaRoot.exists()) otaRoot.mkdirs();
+
+            File zipFile = new File(otaRoot, "bundle_v" + remoteVer + ".zip");
+            if (!downloadFile(bundleUrl + "?v=" + remoteVer, zipFile)) {
+                safeDelete(zipFile);
+                return;
+            }
+
+            File stagingDir = new File(otaRoot, "v" + remoteVer + "_staging");
+            safeDelete(stagingDir);
+            stagingDir.mkdirs();
+
+            boolean okZip = unzipSafely(zipFile, stagingDir);
+            safeDelete(zipFile);
+            if (!okZip) {
+                safeDelete(stagingDir);
+                return;
+            }
+
+            File idx = new File(stagingDir, "index.html");
+            File core = new File(stagingDir, "js/core.js");
+            if (!idx.isFile() || idx.length() < 1000 || !core.isFile() || core.length() < 1000) {
+                safeDelete(stagingDir);
+                return;
+            }
+
+            File finalDir = new File(otaRoot, "v" + remoteVer);
+            safeDelete(finalDir);
+            if (!stagingDir.renameTo(finalDir)) {
+                safeDelete(stagingDir);
+                return;
+            }
+
+            sp.edit()
+                .putInt("active_ota_ver", remoteVer)
+                .putString("active_ota_dir", finalDir.getAbsolutePath())
+                .apply();
+
+            cleanupOldVersions(otaRoot, finalDir.getName());
+            if (listener != null) listener.onReady(remoteVer);
+        } catch (Exception ignored) {
+        } finally {
+            if (conn != null) { try { conn.disconnect(); } catch (Exception ignored) {} }
+        }
+    }
+
+    private static boolean downloadFile(String urlStr, File destFile) {
+        HttpURLConnection conn = null;
+        InputStream in = null;
+        BufferedOutputStream out = null;
+        try {
+            conn = (HttpURLConnection) new URL(urlStr).openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(10000);
+            conn.setReadTimeout(20000);
+            conn.setUseCaches(false);
+            if (conn.getResponseCode() != 200) return false;
+
+            in = new BufferedInputStream(conn.getInputStream());
+            out = new BufferedOutputStream(new FileOutputStream(destFile));
+            byte[] buf = new byte[8192];
+            int total = 0;
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                total += n;
+                if (total > 15 * 1024 * 1024) return false;
+                out.write(buf, 0, n);
+            }
+            out.flush();
+            return total > 2000;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (out != null) { try { out.close(); } catch (Exception ignored) {} }
+            if (in != null) { try { in.close(); } catch (Exception ignored) {} }
+            if (conn != null) { try { conn.disconnect(); } catch (Exception ignored) {} }
+        }
+    }
+
+    private static boolean unzipSafely(File zipFile, File targetDir) {
+        ZipInputStream zis = null;
+        try {
+            String canonicalTarget = targetDir.getCanonicalPath() + File.separator;
+            zis = new ZipInputStream(new BufferedInputStream(new FileInputStream(zipFile)));
+            ZipEntry entry;
+            byte[] buf = new byte[8192];
+            while ((entry = zis.getNextEntry()) != null) {
+                String name = entry.getName();
+                if (name == null || name.isEmpty()) continue;
+                File outFile = new File(targetDir, name);
+                String canonicalOut = outFile.getCanonicalPath();
+                if (!canonicalOut.startsWith(canonicalTarget)) {
+                    return false;
+                }
+                if (entry.isDirectory()) {
+                    outFile.mkdirs();
+                } else {
+                    File parent = outFile.getParentFile();
+                    if (parent != null && !parent.exists()) parent.mkdirs();
+                    BufferedOutputStream bos = new BufferedOutputStream(new FileOutputStream(outFile));
+                    try {
+                        int n;
+                        while ((n = zis.read(buf)) != -1) bos.write(buf, 0, n);
+                        bos.flush();
+                    } finally {
+                        bos.close();
+                    }
+                }
+                zis.closeEntry();
+            }
+            return true;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (zis != null) { try { zis.close(); } catch (Exception ignored) {} }
+        }
+    }
+
+    private static void cleanupOldVersions(File otaRoot, String keepName) {
+        try {
+            File[] children = otaRoot.listFiles();
+            if (children == null) return;
+            for (File f : children) {
+                if (f != null && !f.getName().equals(keepName)) {
+                    safeDelete(f);
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private static void safeDelete(File f) {
+        if (f == null || !f.exists()) return;
+        if (f.isDirectory()) {
+            File[] kids = f.listFiles();
+            if (kids != null) {
+                for (File k : kids) safeDelete(k);
+            }
+        }
+        try { f.delete(); } catch (Exception ignored) {}
+    }
+}
+"""
+
 out_files = {
     "SakuraNotificationHelper.java": helper_java,
     "SakuraNotifService.java": service_java,
     "SakuraNotifReceiver.java": receiver_java,
+    "SakuraOtaUpdater.java": ota_updater_java,
     "MainActivity.java": main_activity_java,
 }
 
 for fname, code_tpl in out_files.items():
     target_path = os.path.join(pkg_dir, fname)
     with open(target_path, "w", encoding="utf-8") as f:
-        f.write(code_tpl.replace("__PKG__", pkg_line))
+        f.write(code_tpl.replace("__PKG__", pkg_line).replace("__BUNDLED_OTA_VER__", str(bundled_ota_ver)))
     print("OK: Wrote", target_path)
