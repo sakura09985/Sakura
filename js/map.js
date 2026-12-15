@@ -34,11 +34,13 @@ function sakuraPxToLatLng(x, y, zoom) {
 
 function createSakuraSlippyMap(containerId, cfg) {
   cfg = cfg || {};
-  var el = document.getElementById(containerId);
+  var el = (typeof containerId === 'string') ? document.getElementById(containerId) : containerId;
   if (!el) return null;
 
-  var centerLat = (cfg.lat != null && !isNaN(Number(cfg.lat))) ? Number(cfg.lat) : Number(state.settings.shopLat || 29.3854421);
-  var centerLng = (cfg.lng != null && !isNaN(Number(cfg.lng))) ? Number(cfg.lng) : Number(state.settings.shopLng || 76.9487159);
+  var rawLat = (cfg.lat != null) ? cfg.lat : cfg.centerLat;
+  var rawLng = (cfg.lng != null) ? cfg.lng : cfg.centerLng;
+  var centerLat = (rawLat != null && !isNaN(Number(rawLat))) ? Number(rawLat) : Number(state.settings.shopLat || 29.3854421);
+  var centerLng = (rawLng != null && !isNaN(Number(rawLng))) ? Number(rawLng) : Number(state.settings.shopLng || 76.9487159);
   var zoom = Math.max(10, Math.min(18, Number(cfg.zoom || 16)));
   var mode = 'street'; // 'street' | 'satellite'
   var streetProviderIdx = 0;
@@ -414,7 +416,9 @@ function createSakuraSlippyMap(containerId, cfg) {
   };
 }
 
-function initInteractiveMap(containerId, initialLat, initialLng, hasInitialPin, onPinChanged) {
+function initInteractiveMap(containerId, initialLat, initialLng, hasInitialPin, onPinChanged, opts) {
+  opts = opts || {};
+  var allowManualTap = opts.allowManualTap !== false;
   var el = document.getElementById(containerId);
   if (!el) return null;
 
@@ -430,11 +434,11 @@ function initInteractiveMap(containerId, initialLat, initialLng, hasInitialPin, 
     lat: centerLat,
     lng: centerLng,
     zoom: hasInitialPin ? 16 : 15,
-    hintText: '👆 Tap map to pin • Drag to move',
+    hintText: allowManualTap ? '👆 Tap map to pin • Drag to move' : '🛰️ Live GPS Pin Only (Manual pinning disabled)',
     getFocusCoords: function () { return currentPin || { lat: shopLatNum, lng: shopLngNum }; },
-    onMapTap: function (lat, lng) {
-      setPin(lat, lng, false);
-    }
+    onMapTap: allowManualTap
+      ? function (lat, lng) { setPin(lat, lng, false); }
+      : function () { showToast('Manual pinning is disabled. Turn ON GPS and tap "Locate Me".'); }
   });
   if (!mapEngine) return null;
 

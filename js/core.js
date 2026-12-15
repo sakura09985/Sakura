@@ -36,6 +36,27 @@ var KEYS = {
 };
 
 // Exact Sakura Dry Cleaners coordinates: 29.3854421, 76.9487159
+var PERSONAL_RIDER_LANG_KEY = 'sakura_personal_rider_lang_v1';
+var PERSONAL_EMP_LANG_KEY = 'sakura_personal_emp_lang_v1';
+
+function getPersonalPortalLang(role) {
+  try {
+    var key = (role === 'rider') ? PERSONAL_RIDER_LANG_KEY : PERSONAL_EMP_LANG_KEY;
+    var saved = localStorage.getItem(key);
+    if (saved === 'en' || saved === 'hi') return saved;
+  } catch (e) {}
+  return 'hi';
+}
+
+function setPersonalPortalLang(role, lang) {
+  var clean = (lang === 'en') ? 'en' : 'hi';
+  try {
+    var key = (role === 'rider') ? PERSONAL_RIDER_LANG_KEY : PERSONAL_EMP_LANG_KEY;
+    localStorage.setItem(key, clean);
+  } catch (e) {}
+  return clean;
+}
+
 var DEFAULT_SETTINGS = {
   businessName: 'Sakura Dry Cleaners',
   address: 'Virat Nagar Phase 2, Panipat, Haryana, India',
@@ -1206,7 +1227,10 @@ function rerenderActiveViews() {
     if (state.staffRole === 'admin' && state.adminPage === 'controls' && state.adminTab !== 'orders') return;
     if (state.staffRole === 'admin' && typeof renderAdminPortal === 'function') renderAdminPortal();
     if (state.staffRole === 'employee' && typeof renderEmployeePortal === 'function') renderEmployeePortal();
-    if (state.staffRole === 'rider' && typeof renderRiderPortal === 'function') renderRiderPortal();
+    if (state.staffRole === 'rider') {
+      if (typeof refreshRiderFullMapInPlace === 'function' && refreshRiderFullMapInPlace()) return;
+      if (typeof renderRiderPortal === 'function') renderRiderPortal();
+    }
   }
 }
 
@@ -1791,8 +1815,8 @@ function isNotificationPermissionSupportedHere() {
 
 function getNotifGateCopyForCurrentRole() {
   var activeRole = getCurrentActiveRoleForNotif();
-  var isStaffHindi = (activeRole === 'rider' && (!state.settings || state.settings.riderLang !== 'en')) ||
-                     (activeRole === 'employee' && (!state.settings || state.settings.employeeLang !== 'en'));
+  var isStaffHindi = (activeRole === 'rider' && getPersonalPortalLang('rider') !== 'en') ||
+                     (activeRole === 'employee' && getPersonalPortalLang('employee') !== 'en');
   if (isStaffHindi) {
     return {
       title: 'नोटिफिकेशन चालू करें',
@@ -2231,17 +2255,17 @@ function acquireDeviceGpsOnce(onSuccess, onFail, opts) {
       var nativeTimer = setTimeout(function () {
         if (!settled) startWebGeolocationFallback();
       }, 15000);
-      window.__sakuraNativeGpsCallback = function (ok, lat, lng, errMsg) {
+      window.__sakuraNativeGpsCallback = function (ok, lat, lng, errMsg, acc) {
         clearTimeout(nativeTimer);
         window.__sakuraNativeGpsCallback = null;
         if (ok && lat != null && lng != null && !isNaN(Number(lat)) && !isNaN(Number(lng))) {
           finishOk({
             lat: Number(Number(lat).toFixed(7)),
             lng: Number(Number(lng).toFixed(7)),
-            accuracy: 15,
+            accuracy: (acc != null && !isNaN(Number(acc))) ? Number(acc) : 15,
             source: 'android_native_gps'
           });
-        } else if (ok) {
+        } else if (ok && !opts.strictGpsOnly) {
           startWebGeolocationFallback();
         } else {
           finishErr({ code: 1, message: errMsg || 'GPS turned off or permission denied.' });
@@ -2250,7 +2274,7 @@ function acquireDeviceGpsOnce(onSuccess, onFail, opts) {
       bridge.ensureGpsAndFetch();
       return;
     }
-    if (bridge && typeof bridge.getLastKnownLocation === 'function') {
+    if (!opts.strictGpsOnly && bridge && typeof bridge.getLastKnownLocation === 'function') {
       var raw = bridge.getLastKnownLocation();
       var parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
       if (parsed && parsed.lat != null && parsed.lng != null) {
@@ -2268,17 +2292,55 @@ function acquireDeviceGpsOnce(onSuccess, onFail, opts) {
   function startWebGeolocationFallback() {
 
   if (!navigator.geolocation) {
-    if (!opts.strictGpsOnly) {
+    if (!opts.strictGpsOnly && opts.allowNetworkFallback) {
       tryNetworkApproxLocation(finishOk, function () {
         finishErr({ code: 2, message: 'Geolocation not supported on this device.' });
       });
     } else {
-      finishErr({ code: 2, message: 'Geolocation not supported on this device.' });
+      finishErr({ code: 2, message: 'Accurate GPS is not available on this device.' });
     }
     return;
   }
 
-  // 2. Try High Accuracy GPS first, then Relaxed/Cached GPS, then Network Location fallback
+  if (opts.strictGpsOnly) {
+    navigator.geolocation.getCurrentPosition(
+      function (pos) {
+        finishOk({
+          lat: Number(pos.coords.latitude.toFixed(7)),
+          lng: Number(pos.coords.longitude.toFixed(7)),
+          accuracy: pos.coords.accuracy || null,
+          speed: pos.coords.speed || null,
+          heading: pos.coords.heading || null,
+          source: 'gps_high'
+        });
+      },
+      function (err1) {
+        if (err1 && err1.code === 1) {
+          finishErr({ code: 1, message: 'Location permission denied. Please allow Location access.' });
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(
+          function (pos2) {
+            finishOk({
+              lat: Number(pos2.coords.latitude.toFixed(7)),
+              lng: Number(pos2.coords.longitude.toFixed(7)),
+              accuracy: pos2.coords.accuracy || null,
+              speed: pos2.coords.speed || null,
+              heading: pos2.coords.heading || null,
+              source: 'gps_high_retry'
+            });
+          },
+          function (err2) {
+            finishErr(err2 || err1 || { code: 2, message: 'Accurate GPS signal unavailable. Please turn ON Location/GPS.' });
+          },
+          { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 }
+        );
+      },
+      { enableHighAccuracy: true, timeout: 14000, maximumAge: 0 }
+    );
+    return;
+  }
+
   navigator.geolocation.getCurrentPosition(
     function (pos) {
       finishOk({

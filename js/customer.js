@@ -49,7 +49,7 @@ function renderLoginScreen() {
   if (lastNameEl) lastNameEl.value = '';
   var st = document.getElementById('login-pin-status');
   st.className = 'pin-status-pill';
-  st.textContent = '⚠️ Location pin required: Tap "Locate Me" or tap your house on the map above.';
+  st.textContent = '🔒 Live GPS pin required: Turn ON GPS and tap "Locate Me" to verify your location.';
 
   var pendingRef = localStorage.getItem(KEYS.PENDING_REF) || '';
   document.getElementById('login-ref').value = pendingRef;
@@ -86,39 +86,45 @@ applyThemeMode(state.theme);
     apkCard.style.display = isInstalledApkOrStandaloneApp() ? 'none' : 'flex';
   }
   setTimeout(function () {
-    initInteractiveMap('login-map-box', state.settings.shopLat, state.settings.shopLng, true, function (lat, lng) {
+    initInteractiveMap('login-map-box', state.settings.shopLat, state.settings.shopLng, false, function (lat, lng) {
       updateLoginPinBanner(lat, lng);
-    });
+    }, { allowManualTap: false });
     acquireDeviceGpsOnce(
       function (fix) {
+        if (!fix || fix.source === 'network') return;
         var inst = mapInstances['login-map-box'];
         if (inst && inst.setPin) inst.setPin(fix.lat, fix.lng, true);
         else updateLoginPinBanner(fix.lat, fix.lng);
       },
       function () {},
-      { allowNetworkFallback: true }
+      { allowNetworkFallback: false, strictGpsOnly: true }
     );
   }, 120);
 }
 
 document.getElementById('login-gps-btn').addEventListener('click', function () {
   var st = document.getElementById('login-pin-status');
-  st.textContent = 'Fetching GPS location...';
+  st.className = 'pin-status-pill';
+  st.textContent = '🛰️ Locking accurate live GPS location...';
   acquireDeviceGpsOnce(
     function (fix) {
+      if (!fix || fix.source === 'network') {
+        st.textContent = '⚠️ Accurate GPS signal required. Please turn ON High-Accuracy GPS and try again.';
+        return;
+      }
       var inst = mapInstances['login-map-box'];
       if (inst && inst.setPin) inst.setPin(fix.lat, fix.lng, true);
       else updateLoginPinBanner(fix.lat, fix.lng);
-      showToast(fix.source === 'network' ? 'Approximate network location pinned—drag pin to exact house!' : 'GPS location pinned!');
+      showToast('Live GPS location verified & pinned!');
     },
     function (err) {
       var reason = (err && err.code === 1)
-        ? 'Location permission denied. Enable Location in phone/browser settings OR tap directly on the map above.'
-        : '⚠️ GPS unavailable/timed out. Please turn ON phone GPS or tap directly on the map above.';
+        ? '🚫 Location permission denied. Please allow Location permission and turn ON GPS to continue.'
+        : '⚠️ Accurate GPS unavailable. Please turn ON phone GPS/Location and tap "Locate Me" again.';
       st.textContent = reason;
-      showToast('Tap directly on map to drop pin if GPS is off.');
+      showToast('Please enable Location permission & GPS to continue.');
     },
-    { allowNetworkFallback: true, userInitiated: true }
+    { allowNetworkFallback: false, strictGpsOnly: true, userInitiated: true }
   );
 });
 
@@ -187,7 +193,7 @@ document.getElementById('login-form').addEventListener('submit', function (e) {
   var combinedName = (cleanFirst + (cleanLast ? (' ' + cleanLast) : '')).trim();
   var name = titleSel + ' ' + combinedName;
   if (!state.loginPinCoords || state.loginPinCoords.lat == null) {
-    showToast('Location pin is mandatory! Tap "Locate Me" or drop a pin on the map.');
+    showToast('Accurate live GPS pin is mandatory! Turn ON GPS and tap "Locate Me".');
     return;
   }
 
@@ -833,12 +839,14 @@ function showOrderConfirmedOverlay(orderId, deliveryType, deliveryFee) {
 }
 
 var pendingPickupBookingPayload = null;
+var pendingBookingGpsPayload = null;
 
-function openPrePickupInstructionsGate(isInstantPickup, noteText, onAfterConfirm) {
+function openPrePickupInstructionsGate(isInstantPickup, noteText, onAfterConfirm, verifiedGpsFix) {
   pendingPickupBookingPayload = {
     isInstantPickup: !!isInstantPickup,
     noteText: String(noteText || ''),
-    onAfterConfirm: typeof onAfterConfirm === 'function' ? onAfterConfirm : null
+    onAfterConfirm: typeof onAfterConfirm === 'function' ? onAfterConfirm : null,
+    verifiedGpsFix: verifiedGpsFix || null
   };
   var cb = document.getElementById('pickup-instructions-agree-cb');
   var btn = document.getElementById('confirm-pickup-instructions-btn');
@@ -847,7 +855,97 @@ function openPrePickupInstructionsGate(isInstantPickup, noteText, onAfterConfirm
   openModal('modal-pickup-instructions');
 }
 
-function createAndDispatchOrder(isInstantPickup, noteText, skipInstructionsGate, onDispatched) {
+function runBookingLiveGpsCheck() {
+  var st = document.getElementById('booking-gps-status');
+  var retryBtn = document.getElementById('booking-gps-retry-btn');
+  if (st) {
+    st.className = 'pin-status-pill';
+    st.style.borderColor = '';
+    st.style.color = '';
+    st.textContent = '🛰️ Fetching accurate live GPS... Please allow Location & keep GPS ON.';
+  }
+  if (retryBtn) { retryBtn.disabled = true; retryBtn.textContent = '🛰️ Verifying Live GPS...'; }
+
+  acquireDeviceGpsOnce(
+    function (fix) {
+      if (retryBtn) { retryBtn.disabled = false; retryBtn.textContent = '📍 Turn ON GPS & Verify Location'; }
+      if (!fix || fix.lat == null || fix.lng == null || fix.source === 'network') {
+        if (st) {
+          st.style.borderColor = 'var(--red)';
+          st.style.color = 'var(--red)';
+          st.textContent = '🚫 Accurate hardware GPS fix required (no network approximation). Please turn ON GPS and try again.';
+        }
+        return;
+      }
+      if (fix.accuracy != null && Number(fix.accuracy) > 450) {
+        if (st) {
+          st.style.borderColor = 'var(--red)';
+          st.style.color = 'var(--red)';
+          st.textContent = '⚠️ Weak GPS accuracy (~' + Math.round(fix.accuracy) + 'm). Move near a window or open sky and tap Verify again.';
+        }
+        return;
+      }
+
+      var liveDist = computeDistanceKm(state.settings.shopLat, state.settings.shopLng, fix.lat, fix.lng);
+      var liveDelInfo = calculateDeliveryCharge(liveDist);
+      if (liveDelInfo.outOfRange) {
+        if (st) {
+          st.style.borderColor = 'var(--red)';
+          st.style.color = 'var(--red)';
+          st.textContent = '🚫 Out of service area: Your live GPS is ' + liveDist.toFixed(2) + ' km away. Pickup is only available within ' + liveDelInfo.maxKm + ' km of Sakura Dry Cleaners.';
+        }
+        return;
+      }
+
+      var cust = getCurrentCustomer();
+      var addr = getActiveAddress(cust);
+      if (cust && addr) {
+        addr.lat = fix.lat;
+        addr.lng = fix.lng;
+        addr.mapsUrl = 'https://maps.google.com/?q=' + fix.lat + ',' + fix.lng;
+        addr.gpsVerifiedAt = new Date().toISOString();
+        writeJSON(KEYS.CUSTOMERS, state.customers);
+        pushCustomerToCloud(cust);
+        refreshCustomerUI();
+      }
+
+      var verifiedPayload = pendingBookingGpsPayload;
+      pendingBookingGpsPayload = null;
+      closeModal('modal-booking-gps-gate');
+      if (verifiedPayload) {
+        openPrePickupInstructionsGate(
+          verifiedPayload.isInstantPickup,
+          verifiedPayload.noteText,
+          verifiedPayload.onAfterConfirm,
+          fix
+        );
+      }
+    },
+    function (err) {
+      if (retryBtn) { retryBtn.disabled = false; retryBtn.textContent = '📍 Turn ON GPS & Verify Location'; }
+      if (st) {
+        st.style.borderColor = 'var(--red)';
+        st.style.color = 'var(--red)';
+        st.textContent = (err && err.code === 1)
+          ? '🚫 Location permission denied. You must allow Location permission and turn ON GPS to book a pickup.'
+          : ('🚫 GPS is OFF or unavailable (' + ((err && err.message) ? err.message : 'Enable GPS') + '). Turn ON GPS to continue.');
+      }
+    },
+    { allowNetworkFallback: false, strictGpsOnly: true, userInitiated: true }
+  );
+}
+
+function openBookingLiveGpsGate(isInstantPickup, noteText, onAfterConfirm) {
+  pendingBookingGpsPayload = {
+    isInstantPickup: !!isInstantPickup,
+    noteText: String(noteText || ''),
+    onAfterConfirm: typeof onAfterConfirm === 'function' ? onAfterConfirm : null
+  };
+  openModal('modal-booking-gps-gate');
+  runBookingLiveGpsCheck();
+}
+
+function createAndDispatchOrder(isInstantPickup, noteText, skipInstructionsGate, onDispatched, verifiedGpsFix) {
   if (state.settings && state.settings.bookingOpen === false) {
     showToast(state.settings.bookingClosedMsg || 'Bookings are temporarily paused.');
     return;
@@ -871,17 +969,6 @@ function createAndDispatchOrder(isInstantPickup, noteText, skipInstructionsGate,
       return;
     }
   } catch (e) {}
-  if (addr.lat == null || addr.lng == null) {
-    showToast('Please pin your doorstep location on the map first.');
-    openAddressBookModal();
-    return;
-  }
-
-  var delInfo = getAddressDeliveryInfo(addr);
-  if (delInfo.outOfRange) {
-    showToast('Sorry! Doorstep pickup is only available within ' + delInfo.maxKm + ' km of Sakura Dry Cleaners.');
-    return;
-  }
   state.cart = normalizeCartState(state.cart);
   var cartIds = Object.keys(state.cart).filter(function (id) { return getCartItemQty(id) > 0; });
   var snapshotItems = [];
@@ -906,10 +993,27 @@ function createAndDispatchOrder(isInstantPickup, noteText, skipInstructionsGate,
     return;
   }
 
-  if (!skipInstructionsGate) {
-    openPrePickupInstructionsGate(isInstantPickup, noteText, onDispatched);
+  if (!verifiedGpsFix || verifiedGpsFix.lat == null || verifiedGpsFix.lng == null) {
+    openBookingLiveGpsGate(isInstantPickup, noteText, onDispatched);
     return;
   }
+
+  if (!skipInstructionsGate) {
+    openPrePickupInstructionsGate(isInstantPickup, noteText, onDispatched, verifiedGpsFix);
+    return;
+  }
+
+  var liveAddrSnapshot = Object.assign({}, addr, {
+    lat: verifiedGpsFix.lat,
+    lng: verifiedGpsFix.lng,
+    mapsUrl: 'https://maps.google.com/?q=' + verifiedGpsFix.lat + ',' + verifiedGpsFix.lng
+  });
+  var delInfo = getAddressDeliveryInfo(liveAddrSnapshot);
+  if (delInfo.outOfRange) {
+    showToast('Sorry! Doorstep pickup is only available within ' + delInfo.maxKm + ' km of Sakura Dry Cleaners.');
+    return;
+  }
+  addr = liveAddrSnapshot;
 
   var wasOffline = isAppOffline();
   var placedIso = new Date().toISOString();
@@ -922,6 +1026,8 @@ function createAndDispatchOrder(isInstantPickup, noteText, skipInstructionsGate,
     orderId: orderId,
     createdAt: placedIso,
     pickupInstructionsAcceptedAt: placedIso,
+    gpsVerifiedAt: placedIso,
+    gpsAccuracyM: verifiedGpsFix.accuracy != null ? Math.round(Number(verifiedGpsFix.accuracy)) : null,
     bookedOffline: wasOffline,
     receivedAt: wasOffline ? null : placedIso,
     pendingOnlineAlert: wasOffline,
@@ -1299,7 +1405,20 @@ document.getElementById('instant-pickup-btn').addEventListener('click', function
       var payload = pendingPickupBookingPayload;
       pendingPickupBookingPayload = null;
       closeModal('modal-pickup-instructions');
-      createAndDispatchOrder(payload.isInstantPickup, payload.noteText, true, payload.onAfterConfirm);
+      createAndDispatchOrder(payload.isInstantPickup, payload.noteText, true, payload.onAfterConfirm, payload.verifiedGpsFix);
+    });
+  }
+  var gpsRetryBtn = document.getElementById('booking-gps-retry-btn');
+  var gpsCancelBtn = document.getElementById('booking-gps-cancel-btn');
+  if (gpsRetryBtn) {
+    gpsRetryBtn.addEventListener('click', function () {
+      runBookingLiveGpsCheck();
+    });
+  }
+  if (gpsCancelBtn) {
+    gpsCancelBtn.addEventListener('click', function () {
+      pendingBookingGpsPayload = null;
+      closeModal('modal-booking-gps-gate');
     });
   }
 })();
@@ -1355,12 +1474,12 @@ function openAddressBookModal() {
   state.modalPinCoords = null;
   var st = document.getElementById('modal-pin-status');
   st.className = 'pin-status-pill';
-  st.textContent = '⚠️ Tap "Locate Me" or tap your exact house on the map.';
+  st.textContent = '🔒 Turn ON GPS and tap "Locate Me" to lock your live location.';
   document.getElementById('new-addr-text').value = '';
   renderAddressModalList();
   openModal('modal-address');
   setTimeout(function () {
-    initInteractiveMap('modal-map-box', state.settings.shopLat, state.settings.shopLng, false, updateModalPinBanner);
+    initInteractiveMap('modal-map-box', state.settings.shopLat, state.settings.shopLng, false, updateModalPinBanner, { allowManualTap: false });
   }, 120);
 }
 
@@ -1372,22 +1491,27 @@ if (openAddAddrBtnEl) openAddAddrBtnEl.addEventListener('click', openAddressBook
 
 document.getElementById('modal-gps-btn').addEventListener('click', function () {
   var st = document.getElementById('modal-pin-status');
-  st.textContent = 'Fetching GPS location...';
+  st.className = 'pin-status-pill';
+  st.textContent = '🛰️ Locking accurate live GPS location...';
   acquireDeviceGpsOnce(
     function (fix) {
+      if (!fix || fix.source === 'network') {
+        st.textContent = '⚠️ Accurate GPS required. Turn ON High-Accuracy GPS and retry.';
+        return;
+      }
       var inst = mapInstances['modal-map-box'];
       if (inst && inst.setPin) inst.setPin(fix.lat, fix.lng, true);
       else updateModalPinBanner(fix.lat, fix.lng);
-      showToast('GPS location pinned!');
+      showToast('Live GPS location verified & pinned!');
     },
     function (err) {
       var reason = (err && err.code === 1)
-        ? 'Location permission denied. Enable Location permission OR tap directly on the map above.'
-        : '⚠️ GPS unavailable. Please turn ON phone GPS or tap directly on the map above.';
+        ? '🚫 Location permission denied. Enable Location permission and turn ON GPS.'
+        : '⚠️ Accurate GPS unavailable. Please turn ON phone GPS and tap "Locate Me".';
       st.textContent = reason;
-      showToast('Tap directly on map to drop pin if GPS is off.');
+      showToast('Turn ON GPS & allow Location permission to pin address.');
     },
-    { allowNetworkFallback: true, userInitiated: true }
+    { allowNetworkFallback: false, strictGpsOnly: true, userInitiated: true }
   );
 });
 
@@ -1414,7 +1538,7 @@ document.getElementById('add-address-form').addEventListener('submit', function 
   var text = document.getElementById('new-addr-text').value.trim();
   if (!text) return;
   if (!state.modalPinCoords || state.modalPinCoords.lat == null) {
-    showToast('Please pin your location on the map before saving.');
+    showToast('Live GPS location pin is required. Turn ON GPS and tap "Locate Me".');
     return;
   }
   var lat = state.modalPinCoords.lat;
@@ -1530,14 +1654,21 @@ document.getElementById('topbar-weather-pill').addEventListener('click', functio
     if (alInp) alInp.value = (activeAddr && activeAddr.label) || 'Home';
     if (atInp) atInp.value = (activeAddr && activeAddr.text) || '';
 
-    var startLat = (activeAddr && activeAddr.lat != null) ? Number(activeAddr.lat) : Number(state.settings.shopLat || 29.3854421);
-    var startLng = (activeAddr && activeAddr.lng != null) ? Number(activeAddr.lng) : Number(state.settings.shopLng || 76.9487159);
-    updateEditProfilePin(startLat, startLng);
+    var hasSavedPin = !!(activeAddr && activeAddr.lat != null && activeAddr.lng != null);
+    var startLat = hasSavedPin ? Number(activeAddr.lat) : Number(state.settings.shopLat || 29.3854421);
+    var startLng = hasSavedPin ? Number(activeAddr.lng) : Number(state.settings.shopLng || 76.9487159);
+    if (hasSavedPin) {
+      updateEditProfilePin(startLat, startLng);
+    } else {
+      editPinCoords = null;
+      var epSt = document.getElementById('edit-prof-pin-status');
+      if (epSt) { epSt.className = 'pin-status-pill'; epSt.textContent = '🔒 Tap "Locate Me" with GPS ON to lock your live location.'; }
+    }
 
     var modalEl = document.getElementById('modal-edit-profile');
     if (modalEl) modalEl.classList.add('open');
     setTimeout(function () {
-      try { initInteractiveMap('edit-prof-map-box', startLat, startLng, true, updateEditProfilePin); } catch (err) {}
+      try { initInteractiveMap('edit-prof-map-box', startLat, startLng, hasSavedPin, updateEditProfilePin, { allowManualTap: false }); } catch (err) {}
     }, 120);
   }
 
@@ -1577,14 +1708,25 @@ document.getElementById('topbar-weather-pill').addEventListener('click', functio
   var editGpsBtn = document.getElementById('edit-prof-gps-btn');
   if (editGpsBtn) {
     editGpsBtn.addEventListener('click', function () {
+      var epSt = document.getElementById('edit-prof-pin-status');
+      if (epSt) { epSt.className = 'pin-status-pill'; epSt.textContent = '🛰️ Locking accurate live GPS location...'; }
       acquireDeviceGpsOnce(function (fix) {
+        if (!fix || fix.source === 'network') {
+          if (epSt) epSt.textContent = '⚠️ Accurate GPS required. Turn ON GPS and retry.';
+          return;
+        }
         var inst = mapInstances['edit-prof-map-box'];
         if (inst && inst.setPin) inst.setPin(fix.lat, fix.lng, true);
         else updateEditProfilePin(fix.lat, fix.lng);
-        showToast('Location pinned!');
-      }, function () {
-        showToast('Tap on the map to set pin.');
-      }, { allowNetworkFallback: true, userInitiated: true });
+        showToast('Live GPS location verified & pinned!');
+      }, function (err) {
+        if (epSt) {
+          epSt.textContent = (err && err.code === 1)
+            ? '🚫 Location permission denied. Allow Location permission & turn ON GPS.'
+            : '⚠️ Accurate GPS unavailable. Turn ON phone GPS and tap "Locate Me".';
+        }
+        showToast('Please enable Location permission & GPS.');
+      }, { allowNetworkFallback: false, strictGpsOnly: true, userInitiated: true });
     });
   }
 
@@ -1610,8 +1752,12 @@ document.getElementById('topbar-weather-pill').addEventListener('click', functio
       cust.name = (tVal + ' ' + fVal + (lVal ? (' ' + lVal) : '')).trim();
       cust.phone = newPh;
 
-      var pinLat = editPinCoords ? editPinCoords.lat : Number(state.settings.shopLat || 29.3854421);
-      var pinLng = editPinCoords ? editPinCoords.lng : Number(state.settings.shopLng || 76.9487159);
+      if (!editPinCoords || editPinCoords.lat == null || editPinCoords.lng == null) {
+        showToast('Live GPS location pin is required. Turn ON GPS and tap "Locate Me".');
+        return;
+      }
+      var pinLat = editPinCoords.lat;
+      var pinLng = editPinCoords.lng;
       var newAddrId = 'addr_' + Date.now();
       var updatedAddr = {
         id: newAddrId,

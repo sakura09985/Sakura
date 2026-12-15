@@ -36,13 +36,13 @@ function ensureStaffModuleLoaded(onReady) {
 
   function loadStaffAfterHitech() {
     if (window.__SAKURA_STAFF_LOADED && typeof enterStaffRole === 'function') { doneOk(); return; }
-    loadSingleScriptOnce('./js/staff.js?v=21', doneOk, doneErr);
+    loadSingleScriptOnce('./js/staff.js?v=21-2', doneOk, doneErr);
   }
 
   if (window.__SAKURA_HITECH_LOADED) {
     loadStaffAfterHitech();
   } else {
-    loadSingleScriptOnce('./js/hitech.js?v=21', loadStaffAfterHitech, doneErr);
+    loadSingleScriptOnce('./js/hitech.js?v=21-2', loadStaffAfterHitech, doneErr);
   }
 }
 
@@ -203,7 +203,7 @@ document.addEventListener('click', function (e) {
     closeModal(closeBtn.getAttribute('data-close-modal'));
     return;
   }
-  if (e.target.classList.contains('modal-backdrop') && e.target.id !== 'modal-mandatory-location' && e.target.id !== 'modal-enable-notifications') {
+  if (e.target.classList.contains('modal-backdrop') && e.target.id !== 'modal-mandatory-location' && e.target.id !== 'modal-enable-notifications' && e.target.id !== 'modal-booking-gps-gate') {
     e.target.classList.remove('open');
   }
 });
@@ -297,9 +297,9 @@ document.addEventListener('click', function (e) {
 });
 
 
-window.__sakuraOnNativeGpsResult = function (ok, lat, lng, errMsg) {
+window.__sakuraOnNativeGpsResult = function (ok, lat, lng, errMsg, acc) {
   if (typeof window.__sakuraNativeGpsCallback === 'function') {
-    window.__sakuraNativeGpsCallback(!!ok, lat, lng, errMsg || '');
+    window.__sakuraNativeGpsCallback(!!ok, lat, lng, errMsg || '', acc);
   }
 };
 
