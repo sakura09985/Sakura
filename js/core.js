@@ -2972,7 +2972,8 @@ function updateLiveRiderModalMap(orderId) {
   }
 
   if (liveTrackerMapInst) {
-    liveTrackerMapInst.setMarker('dest', destLat, destLng, destPinHtml, 14, 28, 'Your Doorstep');
+    var destLabel = crowDistKm < 0.06 ? '' : 'Your Doorstep';
+    liveTrackerMapInst.setMarker('dest', destLat, destLng, destPinHtml, 14, 28, destLabel);
     // Smooth glide enabled on Rider pin!
     liveTrackerMapInst.setMarker('rider', rLat, rLng, riderPinHtml, 19, 19, rName.split(' ')[0] || 'Rider', null, true);
 

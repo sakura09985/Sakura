@@ -47,14 +47,12 @@ function createSakuraSlippyMap(containerId, cfg) {
   var streetProviderIdx = 0;
   var streetFailCount = 0;
 
-  var isRetina = !document.documentElement.classList.contains('low-ram-mode') && (window.devicePixelRatio || 1) >= 1.5;
   var STREET_PROVIDERS = [
     function (z, x, y) {
-      var sub = ['a', 'b', 'c', 'd'][(Math.abs(x + y)) % 4];
-      return 'https://' + sub + '.basemaps.cartocdn.com/rastertiles/voyager/' + z + '/' + x + '/' + y + (isRetina ? '@2x.png' : '.png');
+      return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/' + z + '/' + y + '/' + x;
     },
     function (z, x, y) {
-      return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/' + z + '/' + y + '/' + x;
+      return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/' + z + '/' + y + '/' + x;
     },
     function (z, x, y) {
       return 'https://tile.openstreetmap.org/' + z + '/' + x + '/' + y + '.png';
