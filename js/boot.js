@@ -36,13 +36,13 @@ function ensureStaffModuleLoaded(onReady) {
 
   function loadStaffAfterHitech() {
     if (window.__SAKURA_STAFF_LOADED && typeof enterStaffRole === 'function') { doneOk(); return; }
-    loadSingleScriptOnce('./js/staff.js?v=21-2', doneOk, doneErr);
+    loadSingleScriptOnce('./js/staff.js?v=21-3', doneOk, doneErr);
   }
 
   if (window.__SAKURA_HITECH_LOADED) {
     loadStaffAfterHitech();
   } else {
-    loadSingleScriptOnce('./js/hitech.js?v=21-2', loadStaffAfterHitech, doneErr);
+    loadSingleScriptOnce('./js/hitech.js?v=21-3', loadStaffAfterHitech, doneErr);
   }
 }
 
@@ -246,6 +246,9 @@ document.getElementById('pin-keypad').addEventListener('click', function (e) {
       pinLockUntilTs = 0;
       state.pinBuffer = '';
       var chosenRole = state.pinRole;
+      if (chosenRole === 'rider') {
+        showRoleNotification('admin', '🔑 Rider Logged In', 'Rider has logged into the Rider Portal.', { orderId: '__RIDER_DUTY__', eventType: 'rider_login' });
+      }
       showToast('Opening ' + chosenRole.toUpperCase() + ' portal...');
       ensureStaffModuleLoaded(function () { enterStaffRole(chosenRole); });
     } else {

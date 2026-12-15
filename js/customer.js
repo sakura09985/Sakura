@@ -1431,7 +1431,21 @@ document.getElementById('quick-category-grid').addEventListener('click', functio
   renderQuickCategoryGrid();
   renderCatalog();
   var catBox = document.getElementById('catalog-container');
-  if (catBox) catBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (catBox) {
+    requestAnimationFrame(function () {
+      var targetEl = catBox.firstElementChild || catBox;
+      var topbar = document.querySelector('#screen-customer .app-topbar');
+      var topbarH = topbar ? Math.ceil(topbar.getBoundingClientRect().height) : 68;
+      var rect = targetEl.getBoundingClientRect();
+      var currentY = window.pageYOffset || document.documentElement.scrollTop || document.body.scrollTop || 0;
+      var destY = Math.max(0, Math.round(currentY + rect.top - topbarH - 12));
+      try {
+        window.scrollTo({ top: destY, behavior: 'smooth' });
+      } catch (err) {
+        window.scrollTo(0, destY);
+      }
+    });
+  }
 });
 
 document.addEventListener('click', function (e) {

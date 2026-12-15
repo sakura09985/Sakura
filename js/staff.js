@@ -632,12 +632,12 @@ var STAFF_I18N = {
 };
 
 function tEmp(k) {
-  var lang = (state.settings && state.settings.employeeLang === 'en') ? 'en' : 'hi';
+  var lang = getPersonalPortalLang('employee');
   return (STAFF_I18N[lang] && STAFF_I18N[lang][k]) || STAFF_I18N.en[k] || k;
 }
 
 function tRider(k) {
-  var lang = (state.settings && state.settings.riderLang === 'en') ? 'en' : 'hi';
+  var lang = getPersonalPortalLang('rider');
   return (STAFF_I18N[lang] && STAFF_I18N[lang][k]) || STAFF_I18N.en[k] || k;
 }
 
@@ -653,9 +653,7 @@ function translateStatusForRole(status, role) {
 }
 
 function buildCompactPortalLangToggle(portalName) {
-  var curLang = (portalName === 'rider')
-    ? ((state.settings && state.settings.riderLang === 'en') ? 'en' : 'hi')
-    : ((state.settings && state.settings.employeeLang === 'en') ? 'en' : 'hi');
+  var curLang = getPersonalPortalLang(portalName === 'rider' ? 'rider' : 'employee');
   return (
     '<div class="theme-seg" style="flex-shrink:0;" aria-label="Language">' +
       '<button type="button" class="theme-seg-btn' + (curLang === 'hi' ? ' active' : '') + '" style="padding:4px 8px;font-size:11px;" data-set-portal-lang="' + portalName + '::hi">हिन्दी</button>' +
@@ -723,10 +721,7 @@ function renderEmployeePortal() {
         '<button type="button" class="chip' + (empFilter === 'pending' ? ' active' : '') + '" data-emp-filter="pending">' + esc(tEmp('emp_pending')) + ' (' + pendingOrders.length + ')</button>' +
         '<button type="button" class="chip' + (empFilter === 'done' ? ' active' : '') + '" data-emp-filter="done">' + esc(tEmp('emp_history')) + ' (' + historyOrders.length + ')</button>' +
       '</div>' +
-      '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">' +
-        buildCompactPortalLangToggle('employee') +
-        '<button type="button" class="btn btn-subtle btn-sm" style="padding:6px 9px;font-size:12px;" data-staff-pull-cloud="1">🔄</button>' +
-      '</div>' +
+      '<button type="button" class="btn btn-subtle btn-sm" style="padding:6px 9px;font-size:12px;flex-shrink:0;" data-staff-pull-cloud="1">🔄</button>' +
     '</div>';
 
   if (!visibleList.length) {
@@ -1061,7 +1056,7 @@ function renderRiderMapBottomOverlay() {
             '<span style="font-size:11px;font-weight:800;color:var(--muted);">' + esc(selOrd.orderId) + (dKm ? (' • ' + dKm + ' km') : '') + '</span>' +
           '</div>' +
           '<div style="font-size:12px;color:var(--muted);margin-top:2px;">📍 ' + esc(selOrd.addressText || '') + '</div>' +
-          renderFirstOrderBadgeHtml(selOrd, state.settings.riderLang !== 'en') +
+          renderFirstOrderBadgeHtml(selOrd, getPersonalPortalLang('rider') !== 'en') +
         '</div>' +
         '<div style="display:flex;align-items:center;gap:5px;">' +
           renderStaffDeliveryBadge(selOrd.deliveryType, selOrd.createdAt, 24) +
@@ -1142,15 +1137,28 @@ function updateRiderFullMapMarkers(shouldFit) {
   if (shouldFit) riderFullMapInst.fitPoints(pts);
 }
 
+function refreshRiderFullMapInPlace() {
+  var mapEl = document.getElementById('rider-fullscreen-map-box');
+  var isDutyOn = !!(state.riderLive && state.riderLive.active);
+  if (!mapEl || !riderFullMapInst || !isDutyOn || (state.riderPage || 'queue') !== 'queue' || riderViewMode !== 'map') {
+    return false;
+  }
+  var cntEl = document.getElementById('rider-fs-duty-count');
+  if (cntEl) cntEl.textContent = tRider('r_duty_on') + ' (' + getUnpickedLiveOrdersForMap().length + ')';
+  updateRiderFullMapMarkers(false);
+  renderRiderMapBottomOverlay();
+  return true;
+}
+
 function initRiderFullScreenMap() {
   var el = document.getElementById('rider-fullscreen-map-box');
   if (!el) return;
   destroyRiderFullMap();
   var shopLat = Number(state.settings.shopLat || 29.3854421);
   var shopLng = Number(state.settings.shopLng || 76.9487159);
-  riderFullMapInst = createSakuraSlippyMap(el, {
-    centerLat: shopLat,
-    centerLng: shopLng,
+  riderFullMapInst = createSakuraSlippyMap('rider-fullscreen-map-box', {
+    lat: shopLat,
+    lng: shopLng,
     zoom: 15,
     interactive: true,
     showHint: false,
@@ -1160,7 +1168,9 @@ function initRiderFullScreenMap() {
         : { lat: shopLat, lng: shopLng };
     }
   });
-  updateRiderFullMapMarkers(true);
+  if (riderFullMapInst) {
+    updateRiderFullMapMarkers(true);
+  }
   renderRiderMapBottomOverlay();
 }
 
@@ -1200,7 +1210,7 @@ function renderRiderFlowModalContent() {
         '<strong style="font-size:14.5px;color:var(--black);">' + esc(ord.customerName) + '</strong>' +
         renderStaffDeliveryBadge(ord.deliveryType, ord.createdAt, 24) +
       '</div>' +
-      renderFirstOrderBadgeHtml(ord, state.settings.riderLang !== 'en') +
+      renderFirstOrderBadgeHtml(ord, getPersonalPortalLang('rider') !== 'en') +
       '<div style="font-size:12.5px;color:var(--text-secondary);margin-bottom:2px;">📞 +91 ' + esc(rCleanPh) + '</div>' +
       '<div style="font-size:12.5px;color:var(--muted);margin-bottom:4px;">📍 ' + esc(ord.addressText || '') + '</div>' +
       '<div style="font-size:11.5px;color:var(--royal-deep);font-weight:700;margin-bottom:8px;">🧺 ' + rItemsSummary + '</div>' +
@@ -1358,7 +1368,7 @@ function renderRiderOrderCardsListHtml(list, isHistoryTab) {
             '</div>' +
           '</div>' +
           '<div style="font-size:15px;font-weight:800;">' + esc(ord.customerName) + (itemsCount ? (' • ' + itemsCount + ' ' + esc(tRider('r_pieces_unit'))) : '') + '</div>' +
-          renderFirstOrderBadgeHtml(ord, state.settings.riderLang !== 'en') +
+          renderFirstOrderBadgeHtml(ord, getPersonalPortalLang('rider') !== 'en') +
           '<div style="font-size:12.5px;color:var(--muted);margin:3px 0 6px;">📍 ' + esc(ord.addressText) + '</div>' +
           payTag +
           '<div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:6px;margin-bottom:9px;">' +
@@ -1390,16 +1400,13 @@ function renderRiderPortal() {
       '<div class="rider-fs-wrap">' +
         '<div id="rider-fullscreen-map-box" style="width:100%;height:100%;"></div>' +
         '<div class="rider-fs-top">' +
-          '<div style="display:flex;align-items:center;gap:7px;min-width:0;">' +
-            '<button type="button" class="duty-switch-btn on" style="width:44px;height:26px;flex-shrink:0;" data-rider-toggle-duty="1" aria-label="Toggle Rider Duty"><span class="duty-switch-knob" style="width:20px;height:20px;font-size:11px;">✓</span></button>' +
-            '<div style="min-width:0;">' +
-              '<div style="font-size:12.5px;font-weight:900;color:#4ADE80;white-space:nowrap;">' + esc(tRider('r_duty_on')) + ' (' + unpickedCnt + ')</div>' +
-            '</div>' +
+          '<div style="display:flex;align-items:center;gap:9px;min-width:0;">' +
+            '<button type="button" class="duty-switch-btn compact on" data-rider-toggle-duty="1" aria-label="Toggle Rider Duty"><span class="duty-switch-knob">✓</span></button>' +
+            '<div id="rider-fs-duty-count" style="font-size:13px;font-weight:900;color:#4ADE80;white-space:nowrap;">' + esc(tRider('r_duty_on')) + ' (' + unpickedCnt + ')</div>' +
           '</div>' +
-          '<div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">' +
-            buildCompactPortalLangToggle('rider') +
-            '<button type="button" class="btn btn-subtle btn-sm" style="padding:4px 8px;font-size:11px;background:#1E293B;color:#FFFFFF;border-color:#334155;" data-rider-view-mode="list">' + esc(tRider('r_view_list')) + '</button>' +
-            '<button type="button" class="btn btn-subtle btn-sm" style="padding:4px 7px;font-size:11px;background:#1E293B;color:#FFFFFF;border-color:#334155;" data-staff-pull-cloud="1">🔄</button>' +
+          '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">' +
+            '<button type="button" class="btn btn-subtle btn-sm" style="padding:5px 10px;font-size:11.5px;background:#1E293B;color:#FFFFFF;border-color:#334155;" data-rider-view-mode="list">' + esc(tRider('r_view_list')) + '</button>' +
+            '<button type="button" class="btn btn-subtle btn-sm" style="padding:5px 8px;font-size:11.5px;background:#1E293B;color:#FFFFFF;border-color:#334155;" data-staff-pull-cloud="1">🔄</button>' +
           '</div>' +
         '</div>' +
         '<div id="rider-fs-bottom-box" class="rider-fs-bottom"></div>' +
@@ -1410,24 +1417,18 @@ function renderRiderPortal() {
 
   destroyRiderFullMap();
 
-  var riderLangBar =
-    '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">' +
-      '<span style="font-size:12px;font-weight:800;color:var(--muted);">🌐 ' + esc(tRider('lang_label')) + '</span>' +
-      '<div style="display:flex;align-items:center;gap:6px;">' +
-        ((curPage === 'queue' && isDutyOn)
-          ? '<button type="button" class="btn btn-royal btn-sm" style="padding:4px 9px;font-size:11px;" data-rider-view-mode="map">' + esc(tRider('r_view_map')) + '</button>'
-          : '') +
-        buildCompactPortalLangToggle('rider') +
-      '</div>' +
-    '</div>';
+  var mapBackBtn = (curPage === 'queue' && isDutyOn)
+    ? '<button type="button" class="btn btn-royal btn-sm" style="padding:6px 10px;font-size:12px;" data-rider-view-mode="map">' + esc(tRider('r_view_map')) + '</button>'
+    : '';
 
-  var dutyCard = riderLangBar +
-    '<div class="card ' + (isDutyOn ? 'card-royal' : '') + '" style="margin-bottom:12px;padding:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;' + (isDutyOn ? 'border-color:#16A34A;' : '') + '">' +
+  var dutyCard =
+    '<div class="card ' + (isDutyOn ? 'card-royal' : '') + '" style="margin-bottom:12px;padding:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;' + (isDutyOn ? 'border-color:#16A34A;' : '') + '">' +
       '<div style="min-width:0;flex:1;">' +
         '<div style="font-size:16px;font-weight:900;color:' + (isDutyOn ? 'var(--green)' : 'var(--black)') + ';">' + esc(isDutyOn ? tRider('r_duty_on') : tRider('r_duty_off')) + '</div>' +
         '<div style="font-size:12px;color:var(--muted);margin-top:2px;">' + esc(isDutyOn ? tRider('r_duty_sub_on') : tRider('r_duty_sub_off')) + '</div>' +
       '</div>' +
-      '<div style="display:flex;align-items:center;gap:8px;">' +
+      '<div style="display:flex;align-items:center;gap:7px;flex-shrink:0;">' +
+        mapBackBtn +
         '<button type="button" class="duty-switch-btn' + (isDutyOn ? ' on' : '') + '" data-rider-toggle-duty="1" aria-label="Toggle Rider Duty">' +
           '<span class="duty-switch-knob">' + (isDutyOn ? '✓' : '⏻') + '</span>' +
         '</button>' +
@@ -1442,8 +1443,9 @@ function renderRiderPortal() {
       return o.status === 'Delivered' && isWithinRolling15Days(o.deliveredAt || o.updatedAt);
     });
   } else if (curPage === 'active') {
+    // Show ALL unfinished orders (Pending Pickups + Picked Up + In Processing + Ready for Delivery) so customer orders are ALWAYS visible even without the map!
     list = allValid.filter(function (o) {
-      return o.status === 'Picked Up' || o.status === 'In Processing' || o.status === 'Ready for Delivery';
+      return o.status === 'Pickup Requested' || o.status === 'Picked Up' || o.status === 'In Processing' || o.status === 'Ready for Delivery';
     });
   } else {
     if (!isDutyOn) {
@@ -2328,27 +2330,7 @@ function buildAdminCatalogHtml() {
 
 function buildAdminBrandingHtml() {
   var fbActive = !!getFirebaseBaseUrl();
-  var rLang = state.settings.riderLang || 'hi';
-  var eLang = state.settings.employeeLang || 'hi';
   return (
-    '<div class="card card-royal" style="margin-bottom:14px;">' +
-      '<div style="font-size:15px;font-weight:800;margin-bottom:4px;">🌐 Staff Portal Languages (Admin Control)</div>' +
-      '<div style="font-size:12px;color:var(--muted);margin-bottom:12px;">Choose Hindi or English for Rider &amp; Employee portals. Changes sync automatically.</div>' +
-      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;background:var(--pearl);border:1px solid var(--border);border-radius:10px;margin-bottom:8px;">' +
-        '<div><div style="font-size:13px;font-weight:800;">🛵 Rider Portal</div><div style="font-size:11px;color:var(--muted);">Default: हिन्दी</div></div>' +
-        '<div class="theme-seg">' +
-          '<button type="button" class="theme-seg-btn' + (rLang === 'hi' ? ' active' : '') + '" data-set-portal-lang="rider::hi">हिन्दी</button>' +
-          '<button type="button" class="theme-seg-btn' + (rLang === 'en' ? ' active' : '') + '" data-set-portal-lang="rider::en">English</button>' +
-        '</div>' +
-      '</div>' +
-      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;background:var(--pearl);border:1px solid var(--border);border-radius:10px;">' +
-        '<div><div style="font-size:13px;font-weight:800;">🧺 Employee Portal</div><div style="font-size:11px;color:var(--muted);">Default: हिन्दी</div></div>' +
-        '<div class="theme-seg">' +
-          '<button type="button" class="theme-seg-btn' + (eLang === 'hi' ? ' active' : '') + '" data-set-portal-lang="employee::hi">हिन्दी</button>' +
-          '<button type="button" class="theme-seg-btn' + (eLang === 'en' ? ' active' : '') + '" data-set-portal-lang="employee::en">English</button>' +
-        '</div>' +
-      '</div>' +
-    '</div>' +
 
     '<div class="card card-royal" style="margin-bottom:14px;">' +
       '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
@@ -4069,12 +4051,8 @@ document.addEventListener('click', function (e) {
   var langBtn = e.target.closest('[data-set-portal-lang]');
   if (langBtn) {
     var parts = langBtn.getAttribute('data-set-portal-lang').split('::');
-    var targetP = parts[0];
-    var chosenL = parts[1] === 'en' ? 'en' : 'hi';
-    if (targetP === 'rider') state.settings.riderLang = chosenL;
-    if (targetP === 'employee') state.settings.employeeLang = chosenL;
-    writeJSON(KEYS.SETTINGS, state.settings);
-    // Instant zero-reload highlight update (does NOT destroy/reload map or freeze touch!)
+    var targetP = parts[0] === 'rider' ? 'rider' : 'employee';
+    var chosenL = setPersonalPortalLang(targetP, parts[1] === 'en' ? 'en' : 'hi');
     var segWrap = langBtn.parentElement;
     if (segWrap) {
       var sibs = segWrap.querySelectorAll('[data-set-portal-lang]');
@@ -4082,14 +4060,15 @@ document.addEventListener('click', function (e) {
         sibs[sIdx].classList.toggle('active', sibs[sIdx] === langBtn);
       }
     }
-    pushConfigToCloud();
     var badgeEl = document.getElementById('staff-role-badge');
     if (state.staffRole === 'rider' && targetP === 'rider') {
       if (badgeEl) badgeEl.textContent = tRider('r_badge');
+      syncRiderBottomNavUI();
       if (window.staffAccountOpen) openStaffAccountView();
       else renderRiderPortal();
     } else if (state.staffRole === 'employee' && targetP === 'employee') {
       if (badgeEl) badgeEl.textContent = tEmp('emp_badge');
+      syncEmployeeBottomNavUI();
       if (window.staffAccountOpen) openStaffAccountView();
       else renderEmployeePortal();
     }
@@ -4251,7 +4230,7 @@ if (riderFlowBodyEl) {
       var oid = hoBtn.getAttribute('data-confirm-employee-handover');
       var empInp = riderFlowBodyEl.querySelector('[data-rider-emp-id="' + oid + '"]');
       var empId = (empInp && empInp.value.trim()) ? empInp.value.trim().toUpperCase() : '';
-      var isEn = state.settings && state.settings.riderLang === 'en';
+      var isEn = getPersonalPortalLang('rider') === 'en';
       if (!empId) {
         showToast(tRider('r_step_5_need_emp'));
         return;

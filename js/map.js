@@ -41,7 +41,8 @@ function createSakuraSlippyMap(containerId, cfg) {
   var rawLng = (cfg.lng != null) ? cfg.lng : cfg.centerLng;
   var centerLat = (rawLat != null && !isNaN(Number(rawLat))) ? Number(rawLat) : Number(state.settings.shopLat || 29.3854421);
   var centerLng = (rawLng != null && !isNaN(Number(rawLng))) ? Number(rawLng) : Number(state.settings.shopLng || 76.9487159);
-  var zoom = Math.max(10, Math.min(18, Number(cfg.zoom || 16)));
+  var MIN_ZOOM = 8, MAX_ZOOM = 18;
+  var zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number(cfg.zoom || 16)));
   var mode = 'street'; // 'street' | 'satellite'
   var streetProviderIdx = 0;
   var streetFailCount = 0;
@@ -272,7 +273,7 @@ function createSakuraSlippyMap(containerId, cfg) {
     if (lat != null && !isNaN(Number(lat))) centerLat = Number(lat);
     if (lng != null && !isNaN(Number(lng))) centerLng = Number(lng);
     if (newZoom != null) {
-      var clamped = Math.max(10, Math.min(18, Number(newZoom)));
+      var clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number(newZoom)));
       if (clamped !== zoom) {
         zoom = clamped;
         clearAllTiles();
@@ -325,26 +326,109 @@ function createSakuraSlippyMap(containerId, cfg) {
     }
   }
 
+  var pinching = false;
+  var pinchBaseDist = 0;
+
+  function getTouchDist(t1, t2) {
+    var dx = t1.clientX - t2.clientX;
+    var dy = t1.clientY - t2.clientY;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+
+  function stepZoomAroundClientPoint(delta, clientX, clientY) {
+    var nextZ = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom + delta));
+    if (nextZ === zoom) return false;
+    try {
+      var rect = el.getBoundingClientRect();
+      var W = el.clientWidth || rect.width || 320;
+      var H = el.clientHeight || rect.height || 200;
+      var pxX = (clientX != null ? (clientX - rect.left) : W / 2);
+      var pxY = (clientY != null ? (clientY - rect.top) : H / 2);
+      var cPxOld = sakuraLatLngToPx(centerLat, centerLng, zoom);
+      var anchorLL = sakuraPxToLatLng((cPxOld.x - W / 2) + pxX, (cPxOld.y - H / 2) + pxY, zoom);
+      zoom = nextZ;
+      var anchorNewPx = sakuraLatLngToPx(anchorLL.lat, anchorLL.lng, zoom);
+      var newCenterLL = sakuraPxToLatLng(anchorNewPx.x - pxX + W / 2, anchorNewPx.y - pxY + H / 2, zoom);
+      centerLat = Math.max(-85, Math.min(85, newCenterLL.lat));
+      centerLng = newCenterLL.lng;
+    } catch (e) {
+      zoom = nextZ;
+    }
+    clearAllTiles();
+    render();
+    return true;
+  }
+
   stage.addEventListener('touchstart', function (ev) {
     if (ev.target && ev.target.closest && ev.target.closest('.sakura-map-marker.is-clickable')) return;
-    if (ev.touches.length === 1) {
+    if (ev.touches.length === 2) {
+      ev.preventDefault();
+      dragging = false;
+      stage.classList.remove('dragging');
+      pinching = true;
+      pinchBaseDist = getTouchDist(ev.touches[0], ev.touches[1]);
+      return;
+    }
+    if (ev.touches.length === 1 && !pinching) {
       ev.preventDefault();
       onStart(ev.touches[0].clientX, ev.touches[0].clientY);
     }
   }, { passive: false });
 
   stage.addEventListener('touchmove', function (ev) {
-    if (ev.touches.length === 1 && dragging) {
+    if (ev.touches.length === 2) {
+      ev.preventDefault();
+      var curDist = getTouchDist(ev.touches[0], ev.touches[1]);
+      if (!pinching || pinchBaseDist <= 0) {
+        pinching = true;
+        pinchBaseDist = curDist;
+        return;
+      }
+      var ratio = curDist / pinchBaseDist;
+      var midX = (ev.touches[0].clientX + ev.touches[1].clientX) / 2;
+      var midY = (ev.touches[0].clientY + ev.touches[1].clientY) / 2;
+      if (ratio >= 1.28) {
+        stepZoomAroundClientPoint(1, midX, midY);
+        pinchBaseDist = curDist;
+      } else if (ratio <= 0.76) {
+        stepZoomAroundClientPoint(-1, midX, midY);
+        pinchBaseDist = curDist;
+      }
+      return;
+    }
+    if (ev.touches.length === 1 && dragging && !pinching) {
       ev.preventDefault();
       onMove(ev.touches[0].clientX, ev.touches[0].clientY);
     }
   }, { passive: false });
 
   stage.addEventListener('touchend', function (ev) {
+    if (pinching) {
+      if (ev.touches.length < 2) {
+        pinching = false;
+        pinchBaseDist = 0;
+        dragging = false;
+        stage.classList.remove('dragging');
+      }
+      return;
+    }
     var t = ev.changedTouches && ev.changedTouches[0];
     if (t) onEnd(t.clientX, t.clientY);
     else { dragging = false; stage.classList.remove('dragging'); }
   });
+
+  stage.addEventListener('touchcancel', function () {
+    pinching = false;
+    pinchBaseDist = 0;
+    dragging = false;
+    stage.classList.remove('dragging');
+  });
+
+  stage.addEventListener('wheel', function (ev) {
+    ev.preventDefault();
+    if (ev.deltaY < 0) stepZoomAroundClientPoint(1, ev.clientX, ev.clientY);
+    else if (ev.deltaY > 0) stepZoomAroundClientPoint(-1, ev.clientX, ev.clientY);
+  }, { passive: false });
 
   stage.addEventListener('mousedown', function (ev) {
     if (ev.button !== 0) return;
@@ -358,13 +442,15 @@ function createSakuraSlippyMap(containerId, cfg) {
   window.addEventListener('mouseup', onWinMouseUp);
 
   btnZoomIn.addEventListener('click', function (ev) {
+    ev.preventDefault();
     ev.stopPropagation();
-    if (zoom < 18) { zoom++; clearAllTiles(); render(); }
+    stepZoomAroundClientPoint(1);
   });
 
   btnZoomOut.addEventListener('click', function (ev) {
+    ev.preventDefault();
     ev.stopPropagation();
-    if (zoom > 10) { zoom--; clearAllTiles(); render(); }
+    stepZoomAroundClientPoint(-1);
   });
 
   btnSat.addEventListener('click', function (ev) {

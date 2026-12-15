@@ -405,9 +405,8 @@
       return;
     }
 
-    var srcBadge = data.source === 'live_gps' ? 'GPS' : 'Pin';
     mainEl.textContent = Math.round(Number(data.temp)) + '° ' + wx.label;
-    metaEl.textContent = season.label + ' • ' + srcBadge;
+    metaEl.textContent = season.label;
 
     if (header) {
       header.style.setProperty('--weather-scene', wx.scene);
@@ -523,8 +522,7 @@
             var now = new Date();
             var isDay = resolveIsDaytime(entry.isDay, now);
             var wx = classifyWeatherForecast(entry.code, entry.wind, isDay, entry.temp, entry.cloudCover, entry.humidity, entry.visibility, entry.precip);
-            var modeLbl = coords.source === 'live_gps' ? 'Live GPS' : 'Pinned Location';
-            showToast(Math.round(entry.temp) + '°C • ' + wx.label + ' (' + modeLbl + ')');
+            showToast(Math.round(entry.temp) + '°C • ' + wx.label);
           }
         });
       });
