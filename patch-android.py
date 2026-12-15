@@ -99,8 +99,8 @@ try:
     run_num = max(1, int(run_num_raw))
 except ValueError:
     run_num = 1
-ver_code = 50 + run_num
-ver_name = f"2.1.{run_num}"
+ver_code = 60 + run_num
+ver_name = f"2.2.{run_num}"
 
 if re.search(r'versionCode\s+\d+', g):
     g = re.sub(r'versionCode\s+\d+', f'versionCode {ver_code}', g, count=1)
@@ -551,7 +551,7 @@ public class SakuraNotifService extends Service {
                     }
                     SakuraNotificationHelper.pollFirebaseOnce(getApplicationContext());
                 } catch (Exception ignored) {}
-            }, 3, 12, TimeUnit.SECONDS);
+            }, 4, 20, TimeUnit.SECONDS);
         } catch (Exception ignored) {}
     }
 
