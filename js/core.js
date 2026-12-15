@@ -2962,6 +2962,7 @@ function updateLiveRiderModalMap(orderId) {
       lat: (rLat + destLat) / 2,
       lng: (rLng + destLng) / 2,
       zoom: 15,
+      hideTagsAtZoom: 16,
       getFocusCoords: function () {
         var cur = state.riderLive || {};
         return (cur.lat != null && !isNaN(Number(cur.lat)))
@@ -2972,10 +2973,12 @@ function updateLiveRiderModalMap(orderId) {
   }
 
   if (liveTrackerMapInst) {
-    var destLabel = crowDistKm < 0.06 ? '' : 'Your Doorstep';
+    var within100m = crowDistKm <= 0.1;
+    var destLabel = within100m ? '' : 'Home';
+    var riderLabel = within100m ? '' : 'Rider';
     liveTrackerMapInst.setMarker('dest', destLat, destLng, destPinHtml, 14, 28, destLabel);
     // Smooth glide enabled on Rider pin!
-    liveTrackerMapInst.setMarker('rider', rLat, rLng, riderPinHtml, 19, 19, rName.split(' ')[0] || 'Rider', null, true);
+    liveTrackerMapInst.setMarker('rider', rLat, rLng, riderPinHtml, 19, 19, riderLabel, null, true);
 
     if (!liveTrackerInitialFitted) {
       liveTrackerInitialFitted = true;

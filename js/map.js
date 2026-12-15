@@ -75,7 +75,7 @@ function createSakuraSlippyMap(containerId, cfg) {
   stage.className = 'sakura-map-stage';
 
   var tilesLayer = document.createElement('div');
-  tilesLayer.className = 'sakura-map-tiles';
+  tilesLayer.className = 'sakura-map-tiles street-clean-white';
 
   var svgNS = 'http://www.w3.org/2000/svg';
   var routeSvg = document.createElementNS(svgNS, 'svg');
@@ -237,6 +237,9 @@ function createSakuraSlippyMap(containerId, cfg) {
       routeSvg.style.display = 'none';
     }
 
+    if (cfg.hideTagsAtZoom != null) {
+      markersLayer.classList.toggle('hide-zoom-tags', zoom >= Number(cfg.hideTagsAtZoom));
+    }
     // Position all markers cleanly
     var mKeys = Object.keys(markers);
     for (var mi = 0; mi < mKeys.length; mi++) {
@@ -524,6 +527,7 @@ function createSakuraSlippyMap(containerId, cfg) {
     ev.stopPropagation();
     mode = (mode === 'street') ? 'satellite' : 'street';
     btnSat.classList.toggle('active', mode === 'satellite');
+    tilesLayer.classList.toggle('street-clean-white', mode === 'street');
     clearAllTiles();
     render();
   });
