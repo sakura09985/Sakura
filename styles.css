@@ -2568,3 +2568,35 @@
       padding: 8px 12px 12px;
       background: var(--white);
     }
+
+    .gemini-offline-banner {
+      padding: 8px 12px;
+      background: #FEF2F2;
+      color: #B91C1C;
+      border-bottom: 1.5px solid #FECACA;
+      font-size: 11.5px;
+      font-weight: 800;
+      text-align: center;
+      line-height: 1.35;
+    }
+    html[data-theme="dark"] .gemini-offline-banner {
+      background: rgba(239, 68, 68, 0.16);
+      color: #FCA5A5;
+      border-bottom-color: rgba(248, 113, 113, 0.4);
+    }
+    .gemini-cancel-box {
+      margin-top: 8px;
+      padding: 8px;
+      border-radius: 10px;
+      background: var(--danger-soft);
+      border: 1px solid var(--danger-border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .gemini-chat-input-row input:disabled,
+    .gemini-chat-input-row button:disabled,
+    .gemini-chip:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }

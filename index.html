@@ -12,7 +12,7 @@
   <link id="sakura-favicon" rel="icon" type="image/png" href="./icon-192.png" />
   <link id="sakura-apple-icon" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="sakura-manifest" rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css?v=23" />
+  <link rel="stylesheet" href="./styles.css?v=23-1" />
 
   <script>
     (function () {
@@ -970,6 +970,7 @@
         <button type="button" class="btn btn-subtle btn-sm" style="background:rgba(255,255,255,0.14);color:#FFFFFF;border-color:rgba(255,255,255,0.25);" data-close-modal="modal-gemini-support">✕</button>
       </div>
 
+      <div id="gemini-offline-banner" class="gemini-offline-banner" style="display:none;">📡 No internet connection. Connect to the internet to chat with Sakura Support (Gemini).</div>
       <div id="gemini-chat-messages" class="gemini-chat-messages"></div>
 
       <div class="gemini-quick-chips" id="gemini-quick-chips">
@@ -988,11 +989,12 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="./js/core.js?v=23"></script>
-  <script src="./js/map.js?v=23"></script>
-  <script src="./js/weather.js?v=23"></script>
-  <script src="./js/customer.js?v=23"></script>
-  <script src="./js/boot.js?v=23"></script>
+  <script src="./js/core.js?v=23-1"></script>
+  <script src="./js/map.js?v=23-1"></script>
+  <script src="./js/weather.js?v=23-1"></script>
+  <script src="./js/customer.js?v=23-1"></script>
+  <script src="./js/chatbot.js?v=23-1"></script>
+  <script src="./js/boot.js?v=23-1"></script>
   <script>
     (function () {
       function forceHideSplashFallback() {
