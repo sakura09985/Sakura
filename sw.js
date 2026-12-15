@@ -1,11 +1,17 @@
-const CACHE_NAME = 'sakura-dry-cleaners-v19';
+const CACHE_NAME = 'sakura-dry-cleaners-v21';
 const ASSETS = [
   './',
   './index.html',
+  './styles.css',
   './manifest.json',
   './privacy.html',
   './icon-192.png',
-  './icon-512.png'
+  './icon-512.png',
+  './js/core.js',
+  './js/map.js',
+  './js/weather.js',
+  './js/customer.js',
+  './js/boot.js'
 ];
 
 self.addEventListener('install', (event) => {
@@ -27,7 +33,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
-  // NEVER intercept external domains (Map tiles, Leaflet CDN, Firebase, Weather, SheetJS)
+  // NEVER intercept external domains (Map tiles, Firebase, Weather, SheetJS)
   try {
     const reqUrl = new URL(event.request.url);
     if (reqUrl.origin !== self.location.origin) {
@@ -47,7 +53,7 @@ self.addEventListener('fetch', (event) => {
         return res;
       })
       .catch(() =>
-        caches.match(event.request).then((cached) => cached || new Response('', { status: 503 }))
+        caches.match(event.request, { ignoreSearch: true }).then((cached) => cached || new Response('', { status: 503 }))
       )
   );
 });
