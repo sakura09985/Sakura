@@ -4,7 +4,15 @@
    RIDER PORTAL: FULL-SCREEN LIVE MAP + SINGLE / MULTI-ORDER TRIP + 15-DAY HISTORY
    ========================================================= */
 var riderFullMapInst = null;
-var riderViewMode = 'map';
+var RIDER_VIEW_MODE_KEY = 'sakura_rider_view_mode_v1';
+var riderViewMode = (function () {
+  try {
+    var saved = localStorage.getItem(RIDER_VIEW_MODE_KEY);
+    return saved === 'map' ? 'map' : 'list';
+  } catch (e) {
+    return 'list';
+  }
+})();
 var riderSelectedOrderId = null;
 var riderTripMode = false;
 var riderTripSelectedIds = [];
@@ -81,7 +89,6 @@ function toggleRiderDutySwitch() {
       syncNativeNotificationConfig();
       showRoleNotification('admin', '🟢 Rider Duty ON', 'Rider (RDR-01) is now on duty.', { orderId: '__RIDER_DUTY__', eventType: 'rider_duty_on' });
       triggerRiderDutyGreenFlash();
-      riderViewMode = 'map';
       renderRiderPortal();
     },
     function () {
@@ -97,38 +104,105 @@ function getUnpickedLiveOrdersForMap() {
   });
 }
 
+function getRiderStartCoords() {
+  var rl = state.riderLive || {};
+  if (rl.lat != null && rl.lng != null && !isNaN(Number(rl.lat)) && !isNaN(Number(rl.lng))) {
+    return { lat: Number(rl.lat), lng: Number(rl.lng), isLive: true };
+  }
+  return {
+    lat: Number(state.settings.shopLat || 29.3854421),
+    lng: Number(state.settings.shopLng || 76.9487159),
+    isLive: false
+  };
+}
+
+function buildSakuraReturnMapUrl() {
+  var shopLat = Number(state.settings.shopLat || 29.3854421);
+  var shopLng = Number(state.settings.shopLng || 76.9487159);
+  return 'https://www.google.com/maps/dir/?api=1&destination=' + shopLat + ',' + shopLng + '&travelmode=driving';
+}
+
+function buildCustomerDirectMapUrl(ord) {
+  if (ord && ord.lat != null && ord.lng != null && !isNaN(Number(ord.lat)) && !isNaN(Number(ord.lng))) {
+    return 'https://www.google.com/maps/dir/?api=1&destination=' + Number(ord.lat) + ',' + Number(ord.lng) + '&travelmode=driving';
+  }
+  if (ord && ord.addressText) {
+    return 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(ord.addressText) + '&travelmode=driving';
+  }
+  return (ord && ord.mapsUrl) ? ord.mapsUrl : 'https://maps.google.com';
+}
+
+function isOrderGoingBackToSakura(ord) {
+  if (!ord) return false;
+  return (ord.status === 'Picked Up' || ord.status === 'In Processing') && !ord.shopReturnConfirmed;
+}
+
+function getSmartOrderMapLink(ord) {
+  if (isOrderGoingBackToSakura(ord)) {
+    return { url: buildSakuraReturnMapUrl(), label: tRider('r_map_sakura'), isReturn: true };
+  }
+  return { url: buildCustomerDirectMapUrl(ord), label: tRider('r_map'), isReturn: false };
+}
+
 function buildGoogleMapsMultiTripUrls(selectedOrders, direction) {
   var shopLat = Number(state.settings.shopLat || 29.3854421);
   var shopLng = Number(state.settings.shopLng || 76.9487159);
-  var withCoords = selectedOrders.filter(function (o) { return o && o.lat != null && o.lng != null; }).map(function (o) {
-    return {
-      ord: o,
-      lat: Number(o.lat),
-      lng: Number(o.lng),
-      dist: computeDistanceKm(shopLat, shopLng, Number(o.lat), Number(o.lng))
-    };
-  });
-  withCoords.sort(function (a, b) {
+  var ref = getRiderStartCoords();
+
+  // Sort all selected orders from Rider's LIVE location (Close -> Far OR Far -> Close)
+  var stops = [];
+  for (var idx = 0; idx < (selectedOrders || []).length; idx++) {
+    var o = selectedOrders[idx];
+    if (!o) continue;
+    var hasCoord = (o.lat != null && o.lng != null && !isNaN(Number(o.lat)) && !isNaN(Number(o.lng)));
+    var latNum = hasCoord ? Number(o.lat) : null;
+    var lngNum = hasCoord ? Number(o.lng) : null;
+    var stopToken = hasCoord
+      ? (latNum.toFixed(6) + ',' + lngNum.toFixed(6))
+      : String(o.addressText || '').trim();
+    if (!stopToken) continue;
+    var distKm = hasCoord ? computeDistanceKm(ref.lat, ref.lng, latNum, lngNum) : 999;
+    stops.push({ ord: o, lat: latNum, lng: lngNum, token: stopToken, dist: distKm });
+  }
+
+  stops.sort(function (a, b) {
     return direction === 'far_close' ? (b.dist - a.dist) : (a.dist - b.dist);
   });
-  var originDest = shopLat + ',' + shopLng;
+
+  // Deduplicate exact same location pins (so Google Maps never rejects duplicate waypoints)
+  var uniqueStops = [];
+  var seenTokens = {};
+  for (var u = 0; u < stops.length; u++) {
+    var dedupKey = stops[u].lat != null
+      ? (stops[u].lat.toFixed(4) + ',' + stops[u].lng.toFixed(4))
+      : stops[u].token.toLowerCase();
+    if (!seenTokens[dedupKey]) {
+      seenTokens[dedupKey] = true;
+      uniqueStops.push(stops[u]);
+    }
+  }
+
+  var shopDest = shopLat.toFixed(6) + ',' + shopLng.toFixed(6);
   var trips = [];
-  for (var i = 0; i < withCoords.length; i += 9) {
-    var chunk = withCoords.slice(i, i + 9);
-    var wp = chunk.map(function (c) { return c.lat + ',' + c.lng; }).join('|');
-    var url = 'https://www.google.com/maps/dir/?api=1&origin=' + encodeURIComponent(originDest) +
-              '&destination=' + encodeURIComponent(originDest) +
-              '&waypoints=' + encodeURIComponent(wp) +
+  // Omitting `origin` tells Google Maps to start automatically from Rider's LIVE GPS location!
+  // All customer stops go in `waypoints`, and `destination` ALWAYS ends at Sakura Shop!
+  for (var i = 0; i < uniqueStops.length; i += 9) {
+    var chunk = uniqueStops.slice(i, i + 9);
+    var wpRaw = chunk.map(function (c) {
+      return c.lat != null ? c.token : encodeURIComponent(c.token);
+    }).join('%7C');
+    var url = 'https://www.google.com/maps/dir/?api=1&destination=' + shopDest +
+              '&waypoints=' + wpRaw +
               '&travelmode=driving';
     trips.push({ url: url, count: chunk.length, startNum: i + 1, endNum: i + chunk.length });
   }
   return trips;
 }
 
-function launchRiderMultiTrip(direction, chunkIndex) {
+function recordRiderMultiTripLaunch(direction) {
   var unpicked = getUnpickedLiveOrdersForMap();
   var chosen = unpicked.filter(function (o) { return riderTripSelectedIds.indexOf(o.orderId) !== -1; });
-  if (!chosen.length) { showToast(tRider('r_tap_pin_hint')); return; }
+  if (!chosen.length) return;
   for (var i = 0; i < chosen.length; i++) {
     if (!chosen[i].riderAppointed) {
       chosen[i].riderAppointed = true;
@@ -138,12 +212,10 @@ function launchRiderMultiTrip(direction, chunkIndex) {
   }
   writeJSON(KEYS.ORDERS, state.orders);
   startContinuousRiderLiveLocation(chosen[0].orderId, 'RDR-01');
-  showRoleNotification('admin', '🛣️ Rider Started Trip (' + chosen.length + ' stops)', 'Rider launched multi-order pickup trip (' + (direction === 'far_close' ? 'Far → Close' : 'Close → Far') + ').', { orderId: chosen[0].orderId, eventType: 'rider_trip' });
-
-  var trips = buildGoogleMapsMultiTripUrls(chosen, direction);
-  var target = trips[chunkIndex || 0] || trips[0];
-  if (target && target.url) window.open(target.url, '_blank', 'noopener');
-  renderRiderMapBottomOverlay();
+  showRoleNotification('admin', '🛣️ Rider Started Trip (' + chosen.length + ' stops)', 'Rider launched multi-order pickup trip (' + (direction === 'far_close' ? 'Far → Close' : 'Close → Far') + ' → Sakura).', { orderId: chosen[0].orderId, eventType: 'rider_trip' });
+  setTimeout(function () {
+    renderRiderMapBottomOverlay();
+  }, 220);
 }
 
 function renderRiderMapBottomOverlay() {
@@ -162,19 +234,19 @@ function renderRiderMapBottomOverlay() {
     var tripsCF = selOrders.length ? buildGoogleMapsMultiTripUrls(selOrders, 'close_far') : [];
     var tripsFC = selOrders.length ? buildGoogleMapsMultiTripUrls(selOrders, 'far_close') : [];
     var multiButtons = '';
-    if (selOrders.length > 0) {
-      if (tripsCF.length <= 1) {
+    if (selOrders.length > 0 && tripsCF.length > 0) {
+      if (tripsCF.length === 1) {
         multiButtons =
           '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;">' +
-            '<button type="button" class="btn btn-royal btn-sm" style="padding:10px 6px;font-size:11.5px;" data-rider-launch-trip="close_far::0">' + esc(tRider('r_trip_close_far')) + '</button>' +
-            '<button type="button" class="btn btn-primary btn-sm" style="padding:10px 6px;font-size:11.5px;" data-rider-launch-trip="far_close::0">' + esc(tRider('r_trip_far_close')) + '</button>' +
+            '<a href="' + esc(tripsCF[0].url) + '" target="_blank" rel="noopener" class="btn btn-royal btn-sm" style="padding:10px 6px;font-size:11.5px;text-decoration:none;text-align:center;" data-rider-launch-trip="close_far::0">' + esc(tRider('r_trip_close_far')) + '</a>' +
+            '<a href="' + esc(tripsFC[0].url) + '" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="padding:10px 6px;font-size:11.5px;text-decoration:none;text-align:center;" data-rider-launch-trip="far_close::0">' + esc(tRider('r_trip_far_close')) + '</a>' +
           '</div>';
       } else {
         multiButtons = '<div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">' +
           tripsCF.map(function (t, idx) {
             return '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">' +
-              '<button type="button" class="btn btn-royal btn-sm" style="font-size:11px;" data-rider-launch-trip="close_far::' + idx + '">' + esc(tRider('r_trip_part')) + ' ' + (idx + 1) + ' (' + t.startNum + '–' + t.endNum + ') Close→Far</button>' +
-              '<button type="button" class="btn btn-primary btn-sm" style="font-size:11px;" data-rider-launch-trip="far_close::' + idx + '">' + esc(tRider('r_trip_part')) + ' ' + (idx + 1) + ' (' + tripsFC[idx].startNum + '–' + tripsFC[idx].endNum + ') Far→Close</button>' +
+              '<a href="' + esc(t.url) + '" target="_blank" rel="noopener" class="btn btn-royal btn-sm" style="font-size:11px;text-decoration:none;text-align:center;" data-rider-launch-trip="close_far::' + idx + '">' + esc(tRider('r_trip_part')) + ' ' + (idx + 1) + ' (' + t.startNum + '–' + t.endNum + ') Close→Far</a>' +
+              '<a href="' + esc(tripsFC[idx].url) + '" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="font-size:11px;text-decoration:none;text-align:center;" data-rider-launch-trip="far_close::' + idx + '">' + esc(tRider('r_trip_part')) + ' ' + (idx + 1) + ' (' + tripsFC[idx].startNum + '–' + tripsFC[idx].endNum + ') Far→Close</a>' +
             '</div>';
           }).join('') +
         '</div>';
@@ -197,10 +269,9 @@ function renderRiderMapBottomOverlay() {
   if (selOrd) {
     var cleanPh = String(selOrd.customerPhone || '').replace(/\D/g, '');
     var waPh = cleanPh.length === 10 ? ('91' + cleanPh) : cleanPh;
-    var singleMapUrl = selOrd.lat != null
-      ? ('https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(selOrd.lat + ',' + selOrd.lng) + '&travelmode=driving')
-      : ('https://maps.google.com/?q=' + encodeURIComponent(selOrd.addressText || ''));
-    var dKm = (selOrd.lat != null && selOrd.lng != null) ? computeDistanceKm(shopLat, shopLng, Number(selOrd.lat), Number(selOrd.lng)).toFixed(2) : null;
+    var singleMapUrl = buildCustomerDirectMapUrl(selOrd);
+    var refStart = getRiderStartCoords();
+    var dKm = (selOrd.lat != null && selOrd.lng != null) ? computeDistanceKm(refStart.lat, refStart.lng, Number(selOrd.lat), Number(selOrd.lng)).toFixed(2) : null;
     box.innerHTML =
       '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:5px;">' +
         '<div style="min-width:0;flex:1;">' +
@@ -731,12 +802,11 @@ function renderRiderFlowModalContent() {
 
   var rCleanPh = String(ord.customerPhone || '').replace(/\D/g, '');
   var rWaPh = rCleanPh.length === 10 ? ('91' + rCleanPh) : rCleanPh;
-  var rMapTarget = ord.lat != null
-    ? ('https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(ord.lat + ',' + ord.lng) + '&travelmode=driving')
-    : (ord.mapsUrl || 'https://maps.google.com');
+  var rMapTarget = buildCustomerDirectMapUrl(ord);
+  var smartMap = getSmartOrderMapLink(ord);
   var shopLat = Number(state.settings.shopLat || 29.3854421);
   var shopLng = Number(state.settings.shopLng || 76.9487159);
-  var shopNavUrl = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(shopLat + ',' + shopLng) + '&travelmode=driving';
+  var shopNavUrl = buildSakuraReturnMapUrl();
   var pcs = getOrderTotalPiecesCount(ord);
   var rItemsSummary = (ord.items && ord.items.length)
     ? ord.items.map(function (it) { return esc(it.name) + ' ×' + it.qty; }).join(', ')
@@ -774,7 +844,7 @@ function renderRiderFlowModalContent() {
       '<div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:6px;">' +
         '<a href="tel:+91' + esc(rCleanPh) + '" class="btn btn-primary btn-sm">' + esc(tRider('r_call')) + '</a>' +
         '<a href="https://wa.me/' + esc(rWaPh) + '" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm">' + esc(tRider('r_wa')) + '</a>' +
-        '<a href="' + esc(rMapTarget) + '" target="_blank" rel="noopener" class="btn btn-outline btn-sm">' + esc(tRider('r_map')) + '</a>' +
+        '<a href="' + esc(smartMap.url) + '" target="_blank" rel="noopener" class="btn ' + (smartMap.isReturn ? 'btn-royal' : 'btn-outline') + ' btn-sm">' + esc(smartMap.label) + '</a>' +
       '</div>' +
     '</div>';
 
@@ -864,6 +934,7 @@ function renderRiderFlowModalContent() {
         }).join('')
       : '<div style="font-size:12.5px;color:var(--muted);margin-bottom:8px;">' + esc(tRider('r_step_5_bag_handover')) + (pcs > 0 ? (' (' + pcs + ' ' + esc(tRider('r_pieces_unit')) + ')') : '') + '</div>';
     stepHtml =
+      '<a href="' + esc(shopNavUrl) + '" target="_blank" rel="noopener" class="btn btn-royal btn-block btn-sm" style="margin-bottom:10px;padding:10px;text-decoration:none;text-align:center;">' + esc(tRider('r_return_sakura_btn')) + '</a>' +
       '<div style="font-size:13.5px;font-weight:800;margin-bottom:10px;">' + esc(tRider('r_step_5_title')) + '</div>' +
       pieceRows +
       '<div style="margin-top:10px;">' +
@@ -946,9 +1017,7 @@ function renderRiderOrderCardsListHtml(list, isHistoryTab) {
     list.map(function (ord) {
       var cleanPh = String(ord.customerPhone || '').replace(/\D/g, '');
       var waPhone = cleanPh.length === 10 ? ('91' + cleanPh) : cleanPh;
-      var mapTarget = ord.lat != null
-        ? ('https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(ord.lat + ',' + ord.lng) + '&travelmode=driving')
-        : (ord.mapsUrl || ('https://maps.google.com/?q=' + encodeURIComponent(ord.addressText || '')));
+      var cardMap = getSmartOrderMapLink(ord);
       var itemsCount = getOrderTotalPiecesCount(ord);
       var started = !!(ord.riderAppointed || ord.status !== 'Pickup Requested');
       var isDelivered = ord.status === 'Delivered';
@@ -981,7 +1050,7 @@ function renderRiderOrderCardsListHtml(list, isHistoryTab) {
           '<div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:6px;margin-bottom:9px;">' +
             '<a href="tel:+91' + esc(cleanPh) + '" class="btn btn-primary btn-sm">' + esc(tRider('r_call')) + '</a>' +
             '<a href="https://wa.me/' + esc(waPhone) + '" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm">' + esc(tRider('r_wa')) + '</a>' +
-            '<a href="' + esc(mapTarget) + '" target="_blank" rel="noopener" class="btn btn-outline btn-sm">' + esc(tRider('r_map')) + '</a>' +
+            '<a href="' + esc(cardMap.url) + '" target="_blank" rel="noopener" class="btn ' + (cardMap.isReturn ? 'btn-royal' : 'btn-outline') + ' btn-sm">' + esc(cardMap.label) + '</a>' +
           '</div>' +
           (!isDelivered
             ? '<button type="button" class="btn btn-royal rider-step-big-btn" style="padding:11px;background:#0C831F;border-color:#0C831F;" data-open-rider-flow="' + esc(ord.orderId) + '">' +
@@ -1267,7 +1336,12 @@ document.addEventListener('click', function (e) {
     return;
   }
   var rViewBtn = e.target.closest('[data-rider-view-mode]');
-  if (rViewBtn) { riderViewMode = rViewBtn.getAttribute('data-rider-view-mode') || 'map'; renderRiderPortal(); return; }
+  if (rViewBtn) {
+    riderViewMode = (rViewBtn.getAttribute('data-rider-view-mode') === 'map') ? 'map' : 'list';
+    try { localStorage.setItem(RIDER_VIEW_MODE_KEY, riderViewMode); } catch (er) {}
+    renderRiderPortal();
+    return;
+  }
   if (e.target.closest('[data-rider-close-pin-popup]')) {
     riderSelectedOrderId = null;
     updateRiderFullMapMarkers(false);
@@ -1298,7 +1372,7 @@ document.addEventListener('click', function (e) {
   var rLaunchTrip = e.target.closest('[data-rider-launch-trip]');
   if (rLaunchTrip) {
     var tp = rLaunchTrip.getAttribute('data-rider-launch-trip').split('::');
-    launchRiderMultiTrip(tp[0], Number(tp[1] || 0));
+    recordRiderMultiTripLaunch(tp[0]);
     return;
   }
   var rPieceBtn = e.target.closest('[data-rider-piece-delta]');
