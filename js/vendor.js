@@ -236,7 +236,8 @@ document.addEventListener('click', function (e) {
       showRoleNotification('admin', '🧼 Employee Started Work (' + oid + ')', 'Employee marked order ' + oid + ' as In Processing.', { orderId: oid, eventType: 'emp_working' });
       showRoleNotification('customer', '🧼 Order In Processing (' + oid + ')', 'Cleaning has started on your garments for order ' + oid + '.', { orderId: oid, targetPhone: cPhoneEmp, eventType: 'status_changed' });
     } else if (nextSt === 'Ready for Delivery') {
-      showRoleNotification('admin', '✅ Employee Work Done (' + oid + ')', 'Employee marked order ' + oid + ' as Ready for Delivery.', { orderId: oid, eventType: 'emp_done' });
+      showRoleNotification('admin', '✅ Vendor Work Done (' + oid + ')', 'Vendor marked order ' + oid + ' as Ready for Delivery.', { orderId: oid, eventType: 'emp_done' });
+      showRoleNotification('rider', '✅ Ready at Vendor (' + oid + ')', 'Vendor finished order ' + oid + '. Collect & return to Sakura Shop.', { orderId: oid, eventType: 'emp_done' });
       showRoleNotification('customer', '✨ Ready for Delivery (' + oid + ')', 'Your order ' + oid + ' is ready for doorstep delivery!', { orderId: oid, targetPhone: cPhoneEmp, eventType: 'status_changed' });
     }
     renderEmployeePortal();

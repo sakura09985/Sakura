@@ -374,7 +374,6 @@ var STAFF_I18N = {
     r_vendor_wait_recv_sub: 'वेंडर पोर्टल में ऑर्डर भेज दिया गया है। वेंडर के रिसीट कन्फर्म करने और सफाई पूरी होने का इंतज़ार करें।',
     r_vendor_working_sub: 'वेंडर ने कपड़े प्राप्त कर लिए हैं और काम चालू है। तैयार होते ही वापसी का विकल्प खुल जाएगा।',
     r_with_vendor_close_btn: '✓ ठीक है, वापस ऑर्डर्स पर जाएं',
-    r_override_return_summary: 'कपड़े पहले ही साफ होकर वापस आ गए? (मैनुअल वापसी)',
     r_step_5b_btn: '✓ डबल जांच कर ली — दुकान पर प्राप्त हुए',
     r_step_6_title: 'चरण 6 • ग्राहक को डिलीवरी और भुगतान',
     r_step_6_btn: '✅ हाँ, डिलीवर हो गया',
@@ -541,7 +540,6 @@ var STAFF_I18N = {
     r_vendor_wait_recv_sub: 'Order sent to Vendor Portal. Waiting for Vendor to confirm receipt and complete cleaning.',
     r_vendor_working_sub: 'Vendor has confirmed receipt and is cleaning the garments. Shop Return will unlock once Vendor marks Ready.',
     r_with_vendor_close_btn: '✓ OK, Back to Orders',
-    r_override_return_summary: 'Clothes already cleaned & back from Vendor? (Manual Return)',
     r_step_5b_btn: '✓ Double-Checked — Received Back at Shop',
     r_step_6_title: 'Step 6 • Doorstep Delivery & Payment',
     r_step_6_btn: '✅ Mark Delivered',
@@ -944,6 +942,10 @@ document.addEventListener('click', function (e) {
     var rOid = retBtn.getAttribute('data-confirm-shop-return');
     var ord = state.orders.find(function (o) { return o && o.orderId === rOid; });
     if (!ord) return;
+    if (state.staffRole === 'rider' && !(ord.vendorReadyAt || ord.status === 'Ready for Delivery')) {
+      showToast('⏳ In Processing');
+      return;
+    }
     if (state.staffRole === 'rider' && typeof computeRiderGeofenceState === 'function') {
       var shLat = Number(state.settings.shopLat || 29.3854421);
       var shLng = Number(state.settings.shopLng || 76.9487159);

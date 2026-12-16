@@ -132,6 +132,14 @@ function buildCustomerDirectMapUrl(ord) {
   return (ord && ord.mapsUrl) ? ord.mapsUrl : 'https://maps.google.com';
 }
 
+function isOrderWaitingForVendorDone(ord) {
+  if (!ord) return false;
+  if (ord.status === 'Delivered' || ord.status === 'Cancelled') return false;
+  if (ord.shopReturnConfirmed) return false;
+  var vendorDone = !!(ord.vendorReadyAt || ord.status === 'Ready for Delivery');
+  return !!(ord.handoverConfirmed || ord.vendorReceived || ord.status === 'In Processing') && !vendorDone;
+}
+
 function isOrderGoingBackToSakura(ord) {
   if (!ord) return false;
   return (ord.status === 'Picked Up' || ord.status === 'In Processing') && !ord.shopReturnConfirmed;
@@ -620,6 +628,11 @@ window.__sakuraOnRiderGpsTick = function () {
 };
 
 function openRiderFlowModal(orderId) {
+  var ordCheck = state.orders.find(function (o) { return o && o.orderId === orderId; });
+  if (isOrderWaitingForVendorDone(ordCheck)) {
+    showToast('⏳ In Processing');
+    return;
+  }
   activeRiderFlowOrderId = orderId;
   if (!riderFlowDamageMode[orderId]) riderFlowDamageMode[orderId] = 'none';
   renderRiderFlowModalContent();
@@ -958,22 +971,11 @@ function renderRiderFlowModalContent() {
     var vendorFinished = !!(ord.vendorReadyAt || ord.status === 'Ready for Delivery');
     var geoShop = computeRiderGeofenceState(shopLat, shopLng, RIDER_GEOFENCE_SHOP_M);
     if (!vendorFinished) {
-      var vendorSubStatus = ord.vendorReceived ? tRider('r_vendor_working_sub') : tRider('r_vendor_wait_recv_sub');
       stepHtml =
-        '<div style="padding:12px 13px;border-radius:12px;background:var(--royal-soft);border:1.5px solid var(--royal-border);margin-bottom:10px;">' +
-          '<div style="font-size:14px;font-weight:900;color:var(--royal-deep);margin-bottom:4px;">' + esc(tRider('r_with_vendor_title')) + '</div>' +
-          '<div style="font-size:12.5px;color:var(--text-secondary);line-height:1.45;">' + esc(vendorSubStatus) + '</div>' +
+        '<div style="padding:16px 14px;border-radius:12px;background:var(--pearl);border:1.5px solid var(--border);text-align:center;margin-bottom:10px;">' +
+          '<div style="font-size:16px;font-weight:900;color:var(--royal-deep);">⏳ In Processing</div>' +
         '</div>' +
-        '<button type="button" class="btn btn-primary rider-step-big-btn" style="margin-bottom:10px;" data-close-modal="modal-rider-flow">' + esc(tRider('r_with_vendor_close_btn')) + '</button>' +
-        '<details style="padding:8px 10px;border-radius:10px;background:var(--pearl);border:1px solid var(--border);font-size:12px;">' +
-          '<summary style="cursor:pointer;font-weight:800;color:var(--muted);">' + esc(tRider('r_override_return_summary')) + '</summary>' +
-          '<div style="margin-top:8px;">' +
-            buildBlinkitGeofenceCardHtml(geoShop, tRider('bp_geo_locked_shop'), shopNavUrl, shopLat, shopLng) +
-            '<button type="button" class="btn ' + (geoShop.inside ? 'btn-royal' : 'btn-subtle') + ' rider-step-big-btn" data-confirm-shop-return="' + esc(ord.orderId) + '">' +
-              esc(geoShop.inside ? tRider('r_step_5b_btn') : tRider('bp_slide_locked_shop')) +
-            '</button>' +
-          '</div>' +
-        '</details>';
+        '<button type="button" class="btn btn-subtle rider-step-big-btn" data-close-modal="modal-rider-flow">' + esc(tRider('r_with_vendor_close_btn')) + '</button>';
     } else {
       // Vendor marked Ready -> Rider double-checks return to Sakura Shop (150m geofence)
       stepHtml =
@@ -1054,6 +1056,8 @@ function renderRiderOrderCardsListHtml(list, isHistoryTab) {
       var itemsCount = getOrderTotalPiecesCount(ord);
       var started = !!(ord.riderAppointed || ord.status !== 'Pickup Requested');
       var isDelivered = ord.status === 'Delivered';
+      var waitingVendor = isOrderWaitingForVendorDone(ord);
+      var statusLabel = waitingVendor ? 'In Processing' : translateStatusForRole(ord.status, 'rider');
       var distPill = (ord.lat != null && ord.lng != null)
         ? '<span class="bp-dist-badge">📍 ' + esc(formatDistanceMeters(computeDistanceKm(refLat, refLng, Number(ord.lat), Number(ord.lng)) * 1000)) + '</span>'
         : '';
@@ -1064,6 +1068,26 @@ function renderRiderOrderCardsListHtml(list, isHistoryTab) {
             : '<div style="font-size:12px;font-weight:900;color:#B45309;margin-bottom:6px;">💰 ' + esc(tRider('r_collect_cash_lbl')) + ': ' + formatINR(collectAmt) + '</div>')
         : '';
 
+      var actionAreaHtml = '';
+      if (isDelivered) {
+        actionAreaHtml = ord.deliveredAt
+          ? '<div style="font-size:11.5px;color:var(--green);font-weight:800;">✅ ' + esc(new Date(ord.deliveredAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })) + '</div>'
+          : '';
+      } else if (waitingVendor) {
+        actionAreaHtml =
+          '<div style="width:100%;padding:11px 12px;border-radius:10px;background:var(--pearl);border:1.5px solid var(--border);color:var(--royal-deep);font-size:13.5px;font-weight:900;text-align:center;">⏳ In Processing</div>';
+      } else {
+        actionAreaHtml =
+          '<div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:6px;margin-bottom:9px;">' +
+            '<a href="tel:+91' + esc(cleanPh) + '" class="btn btn-primary btn-sm">' + esc(tRider('r_call')) + '</a>' +
+            '<a href="https://wa.me/' + esc(waPhone) + '" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm">' + esc(tRider('r_wa')) + '</a>' +
+            '<a href="' + esc(cardMap.url) + '" target="_blank" rel="noopener" class="btn ' + (cardMap.isReturn ? 'btn-royal' : 'btn-outline') + ' btn-sm">' + esc(cardMap.label) + '</a>' +
+          '</div>' +
+          '<button type="button" class="btn btn-royal rider-step-big-btn" style="padding:11px;background:#0C831F;border-color:#0C831F;" data-open-rider-flow="' + esc(ord.orderId) + '">' +
+            esc(started ? tRider('r_next_btn') : tRider('r_start_btn')) +
+          '</button>';
+      }
+
       return (
         '<div class="card bp-order-card' + (ord.deliveryType === 'Express' ? ' is-express' : '') + '">' +
           '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;flex-wrap:wrap;">' +
@@ -1073,23 +1097,14 @@ function renderRiderOrderCardsListHtml(list, isHistoryTab) {
             '</div>' +
             '<div style="display:flex;align-items:center;gap:6px;">' +
               renderStaffDeliveryBadge(ord.deliveryType, ord.createdAt, 24) +
-              '<span class="status-pill">' + esc(translateStatusForRole(ord.status, 'rider')) + '</span>' +
+              '<span class="status-pill">' + esc(statusLabel) + '</span>' +
             '</div>' +
           '</div>' +
           '<div style="font-size:15px;font-weight:800;">' + esc(ord.customerName) + (itemsCount ? (' • ' + itemsCount + ' ' + esc(tRider('r_pieces_unit'))) : '') + '</div>' +
           renderFirstOrderBadgeHtml(ord, getPersonalPortalLang('rider') !== 'en') +
           '<div style="font-size:12.5px;color:var(--muted);margin:3px 0 6px;">📍 ' + esc(ord.addressText) + '</div>' +
           payTag +
-          '<div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:6px;margin-bottom:9px;">' +
-            '<a href="tel:+91' + esc(cleanPh) + '" class="btn btn-primary btn-sm">' + esc(tRider('r_call')) + '</a>' +
-            '<a href="https://wa.me/' + esc(waPhone) + '" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm">' + esc(tRider('r_wa')) + '</a>' +
-            '<a href="' + esc(cardMap.url) + '" target="_blank" rel="noopener" class="btn ' + (cardMap.isReturn ? 'btn-royal' : 'btn-outline') + ' btn-sm">' + esc(cardMap.label) + '</a>' +
-          '</div>' +
-          (!isDelivered
-            ? '<button type="button" class="btn btn-royal rider-step-big-btn" style="padding:11px;background:#0C831F;border-color:#0C831F;" data-open-rider-flow="' + esc(ord.orderId) + '">' +
-                esc(started ? tRider('r_next_btn') : tRider('r_start_btn')) +
-              '</button>'
-            : (ord.deliveredAt ? '<div style="font-size:11.5px;color:var(--green);font-weight:800;">✅ ' + esc(new Date(ord.deliveredAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })) + '</div>' : '')) +
+          actionAreaHtml +
         '</div>'
       );
     }).join('') +
@@ -1282,7 +1297,8 @@ if (riderFlowBodyEl) {
           }
           showRoleNotification('employee', tEmp('emp_notif_handover_title') + ' (' + oid + ')', tEmp('emp_notif_handover_body') + ' (' + empId + ')', { orderId: oid, employeeId: empId, eventType: 'handover' });
           showRoleNotification('admin', 'Handover Done (' + oid + ')', 'Rider handed over ' + oid + ' to ' + empId + '.', { orderId: oid });
-          renderRiderFlowModalContent();
+          closeModal('modal-rider-flow');
+          stopRiderFlowGpsWatch();
           renderRiderPortal();
           showToast(tRider('r_confirm_handover_done'));
         }
