@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sakura-dry-cleaners-v23-9';
+const CACHE_NAME = 'sakura-dry-cleaners-v23-12';
 const ASSETS = [
   './',
   './index.html',
@@ -37,7 +37,7 @@ self.addEventListener('fetch', (event) => {
   // NEVER intercept external domains (Map tiles, Firebase, Weather, SheetJS)
   try {
     const reqUrl = new URL(event.request.url);
-    if (reqUrl.origin !== self.location.origin) {
+    if (reqUrl.origin !== self.location.origin || /\/go\.html$/i.test(reqUrl.pathname)) {
       return;
     }
   } catch (e) {
