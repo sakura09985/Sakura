@@ -93,7 +93,7 @@ var DEFAULT_SETTINGS = {
   freeDeliveryKm: 1.0,
   perKmRate: 15,
   maxDeliveryKm: 10,
-  playStoreUrl: 'https://play.google.com/store/apps/details?id=com.sakuradrycleaners.app',
+  smartShareUrl: 'https://sakura09985.github.io/Sakura/go.html',
   aiProxyUrl: '',
   riderName: 'Sakura Delivery Partner',
   riderPhone: '',
@@ -978,7 +978,7 @@ function computeStateFingerprint() {
       s: state.settings,
       cLen: (state.catalog || []).length, cVer: getLocalCatalogVer(),
       o: (state.orders || []).map(function (x) {
-        return [x.orderId, x.status, x.hiddenForCustomer, x.riderAppointed, x.riderArrivedAtLocation, x.riderDamageChecked, x.handoverConfirmed, (x.items || []).length, Number(x.photoCount || (x.photos || []).length), Number(x.pendingPhotoCount || (x.pendingPhotos || []).length)];
+        return [x.orderId, x.status, x.hiddenForCustomer, x.riderAppointed, x.riderArrivedAtLocation, x.riderDamageChecked, x.handoverConfirmed, x.vendorReceived, x.vendorReadyAt, x.shopReturnConfirmed, x.vendorIssueNote, x.riderDeliveryArrived, x.paymentStatus, x.assignedEmployeeId, (x.items || []).length, Number(x.photoCount || (x.photos || []).length), Number(x.pendingPhotoCount || (x.pendingPhotos || []).length)];
       }),
       rl: state.riderLive ? [state.riderLive.active, state.riderLive.lat, state.riderLive.lng, state.riderLive.updatedAt] : null,
       rCnt: Object.keys(state.referrals || {}).length,
@@ -1302,6 +1302,9 @@ function rerenderActiveViews() {
     if (state.staffRole === 'admin' && typeof renderAdminPortal === 'function') renderAdminPortal();
     if (state.staffRole === 'employee' && typeof renderEmployeePortal === 'function') renderEmployeePortal();
     if (state.staffRole === 'rider') {
+      if (typeof renderRiderFlowModalContent === 'function' && document.getElementById('modal-rider-flow') && document.getElementById('modal-rider-flow').classList.contains('open')) {
+        renderRiderFlowModalContent();
+      }
       if (typeof refreshRiderFullMapInPlace === 'function' && refreshRiderFullMapInPlace()) return;
       if (typeof renderRiderPortal === 'function') renderRiderPortal();
     }
@@ -3067,14 +3070,19 @@ function isAndroidDeviceUser() {
   return false;
 }
 
+var DEFAULT_SMART_SHARE_URL = 'https://sakura09985.github.io/Sakura/go.html';
 var DEFAULT_PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.sakuradrycleaners.app';
 
-function getPlayStoreAppUrl() {
-  var raw = String((state.settings && state.settings.playStoreUrl) || '').trim();
-  if (raw && /^https?:\/\/play\.google\.com\/store\/apps\/details\?id=/i.test(raw)) {
-    return raw;
+function getSmartShareUrl(code) {
+  var raw = String((state.settings && state.settings.smartShareUrl) || '').trim();
+  var base = (raw && /^https?:\/\//i.test(raw) && !/\.apk(\?|$)/i.test(raw)) ? raw : DEFAULT_SMART_SHARE_URL;
+  var cleanCode = String(code || '').trim().toUpperCase();
+  if (!cleanCode) return base;
+  if (/play\.google\.com\/store\/apps\/details/i.test(base)) {
+    return base;
   }
-  return DEFAULT_PLAY_STORE_URL;
+  var sep = base.indexOf('?') === -1 ? '?' : '&';
+  return base + sep + 'ref=' + encodeURIComponent(cleanCode);
 }
 
 var shareRefWaBtnEl = document.getElementById('share-ref-wa-btn');
@@ -3082,8 +3090,8 @@ if (shareRefWaBtnEl) shareRefWaBtnEl.addEventListener('click', function () {
   var cust = getCurrentCustomer();
   if (!cust) return;
   var code = cust.referralCode || generateReferralCode(cust.phone);
-  var shareUrl = getPlayStoreAppUrl();
-  var msg = 'Sakura Dry Cleaners (Panipat) — Download on Google Play:\n' + shareUrl + '\n\nReferral Code: ' + code;
+  var shareUrl = getSmartShareUrl(code);
+  var msg = 'Sakura Dry Cleaners (Panipat) — Book Doorstep Pickup:\n' + shareUrl + '\n\nReferral Code: ' + code;
   window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener');
 });
 

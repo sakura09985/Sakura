@@ -28,7 +28,9 @@ function syncEmployeeBottomNavUI() {
 
 function isOrderCompletedForVendor(ord) {
   if (!ord) return false;
-  return !!(ord.shopReturnConfirmed || ord.status === 'Delivered');
+  if (ord.status === 'Delivered') return true;
+  // Only mark completed for vendor after vendor actually received/worked on it AND it returned to shop
+  return !!(ord.shopReturnConfirmed && (ord.vendorReceived || ord.vendorReadyAt));
 }
 
 function getVendorCompletionIso(ord) {
@@ -86,9 +88,11 @@ function renderEmployeePortal() {
             ? '<span class="express-gold-alert">EXPRESS • 18H</span>'
             : '<span class="royal-badge">' + esc(ord.deliveryType || 'Standard') + '</span>');
 
-      var arrivedTag = isRecv
-        ? '<span style="font-size:10.5px;font-weight:800;color:var(--green);background:rgba(22,163,74,0.12);border:1px solid rgba(22,163,74,0.35);padding:1px 7px;border-radius:999px;">' + esc(tEmp('emp_reached')) + '</span>'
-        : '<span style="font-size:10.5px;font-weight:800;color:#B45309;background:#FEF3C7;border:1px solid #F59E0B;padding:1px 7px;border-radius:999px;">' + esc(tEmp('emp_waiting_recv')) + '</span>';
+      var arrivedTag = isCompletedV
+        ? '<span style="font-size:10.5px;font-weight:800;color:var(--green);background:rgba(22,163,74,0.12);border:1px solid rgba(22,163,74,0.35);padding:1px 7px;border-radius:999px;">' + esc(tEmp('emp_done_badge')) + '</span>'
+        : (isRecv
+            ? '<span style="font-size:10.5px;font-weight:800;color:var(--green);background:rgba(22,163,74,0.12);border:1px solid rgba(22,163,74,0.35);padding:1px 7px;border-radius:999px;">' + esc(tEmp('emp_reached')) + '</span>'
+            : '<button type="button" data-vendor-confirm-recv="' + esc(ord.orderId) + '" style="font-size:10.5px;font-weight:800;color:#B45309;background:#FEF3C7;border:1px solid #F59E0B;padding:2px 8px;border-radius:999px;cursor:pointer;">' + esc(tEmp('emp_waiting_recv')) + '</button>');
 
       var itemsHtml = (ord.items && ord.items.length)
         ? ord.items.map(function (it, idx) {
@@ -214,6 +218,10 @@ document.addEventListener('click', function (e) {
           state.orders[i].vendorReceived = true;
           state.orders[i].vendorReceivedAt = state.orders[i].handoverAt || new Date().toISOString();
         }
+        if (nextSt === 'In Processing' && state.orders[i].shopReturnConfirmed) {
+          state.orders[i].shopReturnConfirmed = false;
+          state.orders[i].shopReturnConfirmedAt = '';
+        }
         if (nextSt === 'Ready for Delivery' && !state.orders[i].vendorReadyAt) {
           state.orders[i].vendorReadyAt = new Date().toISOString();
         }
@@ -243,7 +251,14 @@ document.addEventListener('click', function (e) {
     ord.vendorReceived = true;
     ord.vendorReceivedAt = new Date().toISOString();
     ord.vendorIssueNote = '';
-    if (ord.status === 'Picked Up' || ord.status === 'Pickup Requested') ord.status = 'In Processing';
+    // If shop return was accidentally triggered before vendor ever received/finished the order, keep it in Pending Work
+    if (ord.shopReturnConfirmed && !ord.vendorReadyAt && ord.status !== 'Delivered') {
+      ord.shopReturnConfirmed = false;
+      ord.shopReturnConfirmedAt = '';
+    }
+    if (ord.status === 'Picked Up' || ord.status === 'Pickup Requested' || (ord.status === 'Ready for Delivery' && !ord.vendorReadyAt)) {
+      ord.status = 'In Processing';
+    }
     delete vendorProblemOpenMap[vOid];
     writeJSON(KEYS.ORDERS, state.orders);
     pushOrderToCloud(ord);

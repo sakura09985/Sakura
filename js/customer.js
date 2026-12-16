@@ -1294,8 +1294,8 @@ function renderCustomerOrders() {
 /* =========================================================
    ACCOUNT TAB (REFER & SHARE WITHOUT MONEY/COUPONS)
    ========================================================= */
-function getReferralShareUrl() {
-  return getPlayStoreAppUrl();
+function getReferralShareUrl(code) {
+  return getSmartShareUrl(code);
 }
 
 function renderAccountTab() {
@@ -1599,8 +1599,8 @@ if (copyRefBtnEl) copyRefBtnEl.addEventListener('click', function () {
   var cust = getCurrentCustomer();
   if (!cust) return;
   var code = cust.referralCode || generateReferralCode(cust.phone);
-  var url = getPlayStoreAppUrl();
-  var shareText = 'Sakura Dry Cleaners — Download on Google Play:\n' + url + '\n\nReferral Code: ' + code;
+  var url = getSmartShareUrl(code);
+  var shareText = 'Sakura Dry Cleaners — Book Doorstep Pickup:\n' + url + '\n\nReferral Code: ' + code;
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(shareText).then(function () { showToast('Referral link & code copied!'); }).catch(function () { showToast('Code: ' + code); });
   } else {
@@ -1795,8 +1795,8 @@ document.getElementById('topbar-weather-pill').addEventListener('click', functio
   function getSharePayload() {
     var cust = getCurrentCustomer();
     var code = (cust && cust.referralCode) ? cust.referralCode : generateReferralCode(cust && cust.phone);
-    var url = getPlayStoreAppUrl();
-    var text = 'Sakura Dry Cleaners — Download on Google Play:\n' + url + '\n\nReferral Code: ' + code;
+    var url = getSmartShareUrl(code);
+    var text = 'Sakura Dry Cleaners — Book Doorstep Pickup:\n' + url + '\n\nReferral Code: ' + code;
     return { code: code, url: url, text: text };
   }
 

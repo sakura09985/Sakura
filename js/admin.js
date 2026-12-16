@@ -1030,7 +1030,7 @@ function buildAdminBrandingHtml() {
         '<div class="form-group"><label class="form-label">Gmail Address</label><input id="set-gmail" class="form-input" value="' + esc(state.settings.gmail) + '" required /></div>' +
         '<div class="form-group"><label class="form-label">Business Address</label><input id="set-addr" class="form-input" value="' + esc(state.settings.address) + '" required /></div>' +
         '<div class="form-group"><label class="form-label">Express Delivery Surcharge (%)</label><input id="set-express-pct" type="number" min="0" max="200" class="form-input" value="' + esc(state.settings.expressSurchargePct) + '" required /></div>' +
-        '<div class="form-group"><label class="form-label">Google Play Store App URL (Used in Refer &amp; Share)</label><input id="set-play-store-url" type="url" class="form-input" placeholder="https://play.google.com/store/apps/details?id=com.sakuradrycleaners.app" value="' + esc(state.settings.playStoreUrl || DEFAULT_PLAY_STORE_URL) + '" /></div>' +
+        '<div class="form-group"><label class="form-label">Smart Share Link URL (Android → Play Store, iPhone → PWA)</label><input id="set-smart-share-url" type="url" class="form-input" placeholder="https://sakura09985.github.io/Sakura/go.html" value="' + esc(state.settings.smartShareUrl || DEFAULT_SMART_SHARE_URL) + '" /></div>' +
         '<div class="form-group"><label class="form-label">✨ Gemini Support Worker URL (Free Cloudflare Proxy — Optional)</label><input id="set-ai-proxy-url" type="url" class="form-input" placeholder="https://sakura-gemini-support.yourname.workers.dev" value="' + esc(state.settings.aiProxyUrl || '') + '" /></div>' +
         '<button type="submit" class="btn btn-royal btn-block">Save Business Settings</button>' +
       '</form>' +
@@ -2216,8 +2216,8 @@ staffBody.addEventListener('submit', function (e) {
     state.settings.gmail = document.getElementById('set-gmail').value.trim();
     state.settings.address = document.getElementById('set-addr').value.trim();
     state.settings.expressSurchargePct = Number(document.getElementById('set-express-pct').value || 0);
-    var playUrlEl = document.getElementById('set-play-store-url');
-    if (playUrlEl) state.settings.playStoreUrl = playUrlEl.value.trim() || DEFAULT_PLAY_STORE_URL;
+    var smartUrlEl = document.getElementById('set-smart-share-url');
+    if (smartUrlEl) state.settings.smartShareUrl = smartUrlEl.value.trim() || DEFAULT_SMART_SHARE_URL;
     delete state.settings.apkDownloadUrl;
     var aiUrlEl = document.getElementById('set-ai-proxy-url');
     if (aiUrlEl) state.settings.aiProxyUrl = aiUrlEl.value.trim();
