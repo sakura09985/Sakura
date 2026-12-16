@@ -80,11 +80,6 @@ function renderLoginScreen() {
 requestNotificationPermissionSilent();
 
 applyThemeMode(state.theme);
-  updateApkInstallButtons();
-  var apkCard = document.getElementById('pwa-apk-install-card');
-  if (apkCard) {
-    apkCard.style.display = isInstalledApkOrStandaloneApp() ? 'none' : 'flex';
-  }
   setTimeout(function () {
     initInteractiveMap('login-map-box', state.settings.shopLat, state.settings.shopLng, false, function (lat, lng) {
       updateLoginPinBanner(lat, lng);
@@ -1299,20 +1294,8 @@ function renderCustomerOrders() {
 /* =========================================================
    ACCOUNT TAB (REFER & SHARE WITHOUT MONEY/COUPONS)
    ========================================================= */
-function getReferralShareUrl(code) {
-  var href = window.location.href.split('?')[0].split('#')[0];
-  var isWebHttp = (href.indexOf('https://') === 0 || href.indexOf('http://') === 0) &&
-                  href.indexOf('localhost') === -1 &&
-                  href.indexOf('127.0.0.1') === -1;
-  var base = isWebHttp
-    ? href
-    : ((state.settings && state.settings.publicAppUrl && state.settings.publicAppUrl.trim())
-        ? state.settings.publicAppUrl.trim()
-        : 'https://sakura09985.github.io/Sakura/');
-  // Strip trailing /index.html or /index.htm so GitHub Pages NEVER gets index.html/?ref=... (404!)
-  base = base.replace(/\/index\.html?$/i, '/');
-  if (base.slice(-1) !== '/') base += '/';
-  return base + '?ref=' + encodeURIComponent(code);
+function getReferralShareUrl() {
+  return getPlayStoreAppUrl();
 }
 
 function renderAccountTab() {
@@ -1352,7 +1335,6 @@ function renderAccountTab() {
   var refStatsEl = document.getElementById('referral-stats-text');
   if (refStatsEl) refStatsEl.textContent = refCount > 0 ? ('Referred: ' + refCount) : '1-tap invite';
 
-  updateApkInstallButtons();
 }
 
 function renderAddressModalList() {
@@ -1617,8 +1599,8 @@ if (copyRefBtnEl) copyRefBtnEl.addEventListener('click', function () {
   var cust = getCurrentCustomer();
   if (!cust) return;
   var code = cust.referralCode || generateReferralCode(cust.phone);
-  var url = getDirectApkUrlValidated() || getReferralShareUrl(code);
-  var shareText = 'Sakura Dry Cleaners — Download Android App:\n' + url + '\n\nReferral Code: ' + code;
+  var url = getPlayStoreAppUrl();
+  var shareText = 'Sakura Dry Cleaners — Download on Google Play:\n' + url + '\n\nReferral Code: ' + code;
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(shareText).then(function () { showToast('Referral link & code copied!'); }).catch(function () { showToast('Code: ' + code); });
   } else {
@@ -1813,12 +1795,9 @@ document.getElementById('topbar-weather-pill').addEventListener('click', functio
   function getSharePayload() {
     var cust = getCurrentCustomer();
     var code = (cust && cust.referralCode) ? cust.referralCode : generateReferralCode(cust && cust.phone);
-    var apkUrl = getDirectApkUrlValidated();
-    var url = apkUrl || getReferralShareUrl(code);
-    var text = apkUrl
-      ? ('Sakura Dry Cleaners — Download Android App:\n' + apkUrl + '\n\nReferral Code: ' + code)
-      : ('Sakura Dry Cleaners — Book Doorstep Pickup:\n' + url + '\n\nReferral Code: ' + code);
-    return { code: code, url: url, apkUrl: apkUrl, text: text };
+    var url = getPlayStoreAppUrl();
+    var text = 'Sakura Dry Cleaners — Download on Google Play:\n' + url + '\n\nReferral Code: ' + code;
+    return { code: code, url: url, text: text };
   }
 
   var sheetBackdrop = document.getElementById('share-sheet-backdrop');

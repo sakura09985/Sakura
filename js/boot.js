@@ -33,14 +33,14 @@ function ensureStaffModuleLoaded(roleArg, onReadyArg) {
   var role = (typeof roleArg === 'string' && roleArg) ? roleArg.toLowerCase() : String(state.staffRole || 'admin').toLowerCase();
   var onReady = (typeof roleArg === 'function') ? roleArg : onReadyArg;
   var needed = [];
-  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=23-8');
+  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=23-9');
   if (role === 'rider') {
-    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=23-8');
+    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=23-9');
   } else if (role === 'employee') {
-    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=23-8');
+    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=23-9');
   } else {
-    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=23-8');
-    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=23-8');
+    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=23-9');
+    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=23-9');
   }
   if (!needed.length) {
     if (onReady) onReady();
@@ -325,7 +325,6 @@ document.addEventListener('click', function (ev) {
 }, true);
 
 applyThemeMode(state.theme);
-updateApkInstallButtons();
 syncAllLogos(window.SAKURA_ACTIVE_LOGO, true);
 updateCloudBadgeUI();
 initSilentPWA();
@@ -356,7 +355,7 @@ function ensureChatbotModuleLoaded(onReady) {
     if (onReady) onReady();
     return;
   }
-  loadScriptsSequential(['./js/chatbot.js?v=23-8'], function () {
+  loadScriptsSequential(['./js/chatbot.js?v=23-9'], function () {
     if (onReady) { try { onReady(); } catch (err) {} }
   }, function () {
     showToast('Could not open support chat. Please check your connection.');

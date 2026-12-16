@@ -93,7 +93,7 @@ var DEFAULT_SETTINGS = {
   freeDeliveryKm: 1.0,
   perKmRate: 15,
   maxDeliveryKm: 10,
-  apkDownloadUrl: '',
+  playStoreUrl: 'https://play.google.com/store/apps/details?id=com.sakuradrycleaners.app',
   aiProxyUrl: '',
   riderName: 'Sakura Delivery Partner',
   riderPhone: '',
@@ -3067,126 +3067,23 @@ function isAndroidDeviceUser() {
   return false;
 }
 
-var DEFAULT_PUBLIC_APK_URL = 'https://sakura09985.github.io/Sakura/Sakura-Dry-Cleaners.apk';
+var DEFAULT_PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.sakuradrycleaners.app';
 
-function normalizeDirectApkUrl(rawUrl) {
-  var apkUrl = String(rawUrl || '').trim();
-  if (!apkUrl) return '';
-  if (apkUrl.indexOf('http://') !== 0 && apkUrl.indexOf('https://') !== 0) {
-    apkUrl = 'https://' + apkUrl;
+function getPlayStoreAppUrl() {
+  var raw = String((state.settings && state.settings.playStoreUrl) || '').trim();
+  if (raw && /^https?:\/\/play\.google\.com\/store\/apps\/details\?id=/i.test(raw)) {
+    return raw;
   }
-  // 1. Convert GitHub /blob/ viewer link -> raw direct download
-  var ghBlob = apkUrl.match(/^https?:\/\/github\.com\/([^\/]+)\/([^\/]+)\/blob\/(.+)$/i);
-  if (ghBlob) {
-    return 'https://raw.githubusercontent.com/' + ghBlob[1] + '/' + ghBlob[2] + '/' + ghBlob[3];
-  }
-  // 2. Convert Google Drive share/view link -> direct APK download
-  var gDriveFile = apkUrl.match(/^https?:\/\/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
-  if (gDriveFile) {
-    return 'https://drive.usercontent.google.com/download?id=' + gDriveFile[1] + '&export=download&confirm=t';
-  }
-  var gDriveOpen = apkUrl.match(/^https?:\/\/drive\.google\.com\/(?:open|uc)\?.*?(?:[?&])id=([a-zA-Z0-9_-]+)/i);
-  if (gDriveOpen) {
-    return 'https://drive.usercontent.google.com/download?id=' + gDriveOpen[1] + '&export=download&confirm=t';
-  }
-  // 3. Convert Dropbox ?dl=0 -> ?dl=1 direct download
-  if (/^https?:\/\/(?:www\.)?dropbox\.com\//i.test(apkUrl)) {
-    if (apkUrl.indexOf('dl=0') !== -1) return apkUrl.replace('dl=0', 'dl=1');
-    if (apkUrl.indexOf('dl=1') === -1) return apkUrl + (apkUrl.indexOf('?') === -1 ? '?dl=1' : '&dl=1');
-  }
-  return apkUrl;
+  return DEFAULT_PLAY_STORE_URL;
 }
-
-function getDirectApkUrlValidated() {
-  var raw = String((state.settings && state.settings.apkDownloadUrl) || '').trim();
-  if (!raw) return DEFAULT_PUBLIC_APK_URL;
-  var apkUrl = normalizeDirectApkUrl(raw);
-  if (!apkUrl) return DEFAULT_PUBLIC_APK_URL;
-  var lower = apkUrl.split('?')[0].toLowerCase();
-  if (lower.slice(-4) === '.zip') return DEFAULT_PUBLIC_APK_URL;
-  // Old broken GitHub Actions or GitHub Releases links that gave 404 -> always use live GitHub Pages direct .apk URL
-  if (/github\.com\/sakura09985\/Sakura\/(actions|releases)\//i.test(apkUrl)) return DEFAULT_PUBLIC_APK_URL;
-  if (/github\.com\/[^\/]+\/[^\/]+\/actions\/runs\//i.test(apkUrl)) return DEFAULT_PUBLIC_APK_URL;
-  return apkUrl;
-}
-
-function updateApkInstallButtons() {
-  var hideApk = isRunningAsNativeApk() || isRunningAsInstalledPwa() || isIosDeviceUser();
-  var loginCard = document.getElementById('pwa-apk-install-card');
-  var loginBtn = document.getElementById('pwa-install-apk-btn');
-  var termsCard = document.getElementById('terms-apk-install-card');
-  var accBtn = document.getElementById('account-install-apk-btn');
-  if (loginCard) loginCard.style.display = hideApk ? 'none' : 'flex';
-  if (loginBtn) loginBtn.style.display = hideApk ? 'none' : '';
-  if (termsCard) termsCard.style.display = hideApk ? 'none' : 'flex';
-  if (accBtn) accBtn.style.display = 'none';
-}
-
-function startDirectApkDownloadUrl(apkUrl) {
-  if (!apkUrl) return;
-  showToast('Downloading Sakura-Dry-Cleaners.apk...');
-  try {
-    window.location.href = apkUrl;
-  } catch (err) {
-    try {
-      var a = document.createElement('a');
-      a.href = apkUrl;
-      a.download = 'Sakura-Dry-Cleaners.apk';
-      a.rel = 'noopener';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-    } catch (err2) {}
-  }
-}
-
-function triggerDirectApkDownload() {
-  if (isIosDeviceUser()) {
-    showToast('On iPhone, tap Share -> Add to Home Screen.');
-    return;
-  }
-  var apkUrl = getDirectApkUrlValidated();
-  if (!apkUrl) {
-    showToast('Direct .APK link not configured yet.');
-    return;
-  }
-  startDirectApkDownloadUrl(apkUrl);
-}
-
-(function handleAndroidReferralAutoApk() {
-  try {
-    var params = new URLSearchParams(window.location.search || '');
-    var hasRef = !!(params.get('ref') && params.get('ref').trim());
-    var wantApk = params.get('apk') === '1' || params.get('install_apk') === '1';
-    if ((hasRef || wantApk) && isAndroidDeviceUser() && !isRunningAsInstalledPwa() && !isRunningAsNativeApk()) {
-      var tryAuto = function () {
-        var apkUrl = getDirectApkUrlValidated();
-        if (apkUrl && !window.__sakuraAutoApkTriggered) {
-          window.__sakuraAutoApkTriggered = true;
-          setTimeout(function () { startDirectApkDownloadUrl(apkUrl); }, 550);
-        }
-      };
-      tryAuto();
-      setTimeout(tryAuto, 1600);
-      setTimeout(tryAuto, 3500);
-    }
-  } catch (e) {}
-})();
-
-document.addEventListener('click', function (e) {
-  if (e.target.closest('#pwa-install-apk-btn') || e.target.closest('#terms-install-apk-btn') || e.target.closest('#account-install-apk-btn')) {
-    triggerDirectApkDownload();
-  }
-});
 
 var shareRefWaBtnEl = document.getElementById('share-ref-wa-btn');
 if (shareRefWaBtnEl) shareRefWaBtnEl.addEventListener('click', function () {
   var cust = getCurrentCustomer();
   if (!cust) return;
   var code = cust.referralCode || generateReferralCode(cust.phone);
-  var apkUrl = getDirectApkUrlValidated();
-  var shareUrl = apkUrl || getReferralShareUrl(code);
-  var msg = 'Sakura Dry Cleaners (Panipat) — Download App:\n' + shareUrl + '\n\nReferral Code: ' + code;
+  var shareUrl = getPlayStoreAppUrl();
+  var msg = 'Sakura Dry Cleaners (Panipat) — Download on Google Play:\n' + shareUrl + '\n\nReferral Code: ' + code;
   window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener');
 });
 
