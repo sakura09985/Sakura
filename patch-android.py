@@ -122,8 +122,8 @@ if ks_path and os.path.exists(ks_path) and ks_pass and ks_alias and ks_key_pass 
         }
     }
 """
+    g = re.sub(r'(buildTypes\s*\{[\s\S]*?release\s*\{)', r'\1\n            signingConfig signingConfigs.release', g, count=1)
     g = re.sub(r'(buildTypes\s*\{)', signing_block + r'    \1', g, count=1)
-    g = re.sub(r'(release\s*\{)', r'\1\n            signingConfig signingConfigs.release', g, count=1)
     print("OK: Configured Play Store Release Signing in build.gradle")
 else:
     print("INFO: No Release Keystore secrets provided; building standard unsigned release AAB + debug APK.")
