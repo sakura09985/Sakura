@@ -20,8 +20,6 @@ perms = [
     '<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />',
     '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />',
     '<uses-permission android:name="android.permission.VIBRATE" />',
-    '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />',
-    '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />',
     '<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />',
     '<uses-permission android:name="android.permission.WAKE_LOCK" />',
     '<uses-permission android:name="android.permission.CAMERA" />',
@@ -64,8 +62,7 @@ if "SakuraNotifService" not in m:
         '        <service\n'
         '            android:name=".SakuraNotifService"\n'
         '            android:enabled="true"\n'
-        '            android:exported="false"\n'
-        '            android:foregroundServiceType="dataSync" />\n'
+        '            android:exported="false" />\n'
         '        <receiver\n'
         '            android:name=".SakuraNotifReceiver"\n'
         '            android:enabled="true"\n'
@@ -211,16 +208,9 @@ public class SakuraNotificationHelper {
             alertCh.setSound(soundUri, aa);
             nm.createNotificationChannel(alertCh);
 
-            NotificationChannel bgCh = new NotificationChannel(
-                BG_CHANNEL_ID,
-                "Sakura Background Alert Sync",
-                NotificationManager.IMPORTANCE_MIN
-            );
-            bgCh.setDescription("Silent background connection for instant order alerts when app is closed.");
-            bgCh.setSound(null, null);
-            bgCh.enableVibration(false);
-            bgCh.setShowBadge(false);
-            nm.createNotificationChannel(bgCh);
+            try {
+                nm.deleteNotificationChannel(BG_CHANNEL_ID);
+            } catch (Exception ignored) {}
         } catch (Exception ignored) {}
     }
 
@@ -297,24 +287,7 @@ public class SakuraNotificationHelper {
     }
 
     public static Notification buildSilentForegroundNotification(Context ctx) {
-        createChannels(ctx);
-        Intent openIntent = new Intent(ctx, MainActivity.class);
-        openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= 23) piFlags |= PendingIntent.FLAG_IMMUTABLE;
-        PendingIntent pi = PendingIntent.getActivity(ctx, 9091, openIntent, piFlags);
-        int smallIcon = ctx.getApplicationInfo().icon != 0 ? ctx.getApplicationInfo().icon : android.R.drawable.ic_dialog_info;
-
-        return new NotificationCompat.Builder(ctx, BG_CHANNEL_ID)
-            .setSmallIcon(smallIcon)
-            .setContentTitle("Sakura Dry Cleaners")
-            .setContentText("Live order alerts active")
-            .setPriority(NotificationCompat.PRIORITY_MIN)
-            .setSilent(true)
-            .setOngoing(true)
-            .setShowWhen(false)
-            .setContentIntent(pi)
-            .build();
+        return null;
     }
 
     public static void postSingleBeepNotification(Context ctx, String title, String body, String notifId, String targetRole, String orderId) {
@@ -492,15 +465,13 @@ public class SakuraNotificationHelper {
     public static void syncServiceState(Context ctx) {
         if (ctx == null) return;
         try {
+            NotificationManagerCompat.from(ctx).cancel(BG_SERVICE_NOTIF_ID);
             Intent svc = new Intent(ctx, SakuraNotifService.class);
+            try { ctx.stopService(svc); } catch (Exception ignored) {}
             if (isLoggedInForAlerts(ctx)) {
-                scheduleWatchdogAlarm(ctx, 60000L);
-                try {
-                    ContextCompat.startForegroundService(ctx, svc);
-                } catch (Exception ignored) {}
+                scheduleWatchdogAlarm(ctx, 45000L);
             } else {
                 cancelWatchdogAlarm(ctx);
-                try { ctx.stopService(svc); } catch (Exception ignored) {}
             }
         } catch (Exception ignored) {}
     }
@@ -509,96 +480,18 @@ public class SakuraNotificationHelper {
 
 service_java = r"""__PKG__
 
-import android.app.Notification;
 import android.app.Service;
 import android.content.Intent;
-import android.os.Build;
 import android.os.IBinder;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 
 public class SakuraNotifService extends Service {
-    private static final int FGS_TYPE_DATA_SYNC = 1;
-    private ScheduledExecutorService poller;
-
-    @Override
-    public void onCreate() {
-        super.onCreate();
-        promoteToForeground();
-        startPoller();
-    }
-
-    private void promoteToForeground() {
-        try {
-            Notification notif = SakuraNotificationHelper.buildSilentForegroundNotification(getApplicationContext());
-            if (Build.VERSION.SDK_INT >= 34) {
-                startForeground(SakuraNotificationHelper.BG_SERVICE_NOTIF_ID, notif, FGS_TYPE_DATA_SYNC);
-            } else {
-                startForeground(SakuraNotificationHelper.BG_SERVICE_NOTIF_ID, notif);
-            }
-        } catch (Exception ignored) {}
-    }
-
-    private void startPoller() {
-        try {
-            if (poller != null && !poller.isShutdown()) return;
-            poller = Executors.newSingleThreadScheduledExecutor();
-            poller.scheduleWithFixedDelay(() -> {
-                try {
-                    if (!SakuraNotificationHelper.isLoggedInForAlerts(getApplicationContext())) {
-                        stopSelf();
-                        return;
-                    }
-                    SakuraNotificationHelper.pollFirebaseOnce(getApplicationContext());
-                } catch (Exception ignored) {}
-            }, 4, 20, TimeUnit.SECONDS);
-        } catch (Exception ignored) {}
-    }
-
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (!SakuraNotificationHelper.isLoggedInForAlerts(getApplicationContext())) {
-            stopSelf();
-            return START_NOT_STICKY;
-        }
-        promoteToForeground();
-        startPoller();
-        SakuraNotificationHelper.scheduleWatchdogAlarm(getApplicationContext(), 60000L);
-        return START_STICKY;
-    }
-
-    @Override
-    public void onTaskRemoved(Intent rootIntent) {
-        super.onTaskRemoved(rootIntent);
         if (SakuraNotificationHelper.isLoggedInForAlerts(getApplicationContext())) {
-            SakuraNotificationHelper.scheduleWatchdogAlarm(getApplicationContext(), 4000L);
-        }
-    }
-
-    public void onTimeout(int startId) {
-        if (SakuraNotificationHelper.isLoggedInForAlerts(getApplicationContext())) {
-            SakuraNotificationHelper.scheduleWatchdogAlarm(getApplicationContext(), 30000L);
+            SakuraNotificationHelper.scheduleWatchdogAlarm(getApplicationContext(), 45000L);
         }
         stopSelf();
-    }
-
-    public void onTimeout(int startId, int fgsType) {
-        onTimeout(startId);
-    }
-
-    @Override
-    public void onDestroy() {
-        try {
-            if (poller != null) {
-                poller.shutdownNow();
-                poller = null;
-            }
-        } catch (Exception ignored) {}
-        if (SakuraNotificationHelper.isLoggedInForAlerts(getApplicationContext())) {
-            SakuraNotificationHelper.scheduleWatchdogAlarm(getApplicationContext(), 15000L);
-        }
-        super.onDestroy();
+        return START_NOT_STICKY;
     }
 
     @Override
@@ -613,8 +506,6 @@ receiver_java = r"""__PKG__
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import androidx.core.content.ContextCompat;
-
 public class SakuraNotifReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(final Context context, Intent intent) {
@@ -625,9 +516,6 @@ public class SakuraNotifReceiver extends BroadcastReceiver {
             return;
         }
         SakuraNotificationHelper.scheduleWatchdogAlarm(appCtx, 60000L);
-        try {
-            ContextCompat.startForegroundService(appCtx, new Intent(appCtx, SakuraNotifService.class));
-        } catch (Exception ignored) {}
 
         final PendingResult pending = goAsync();
         new Thread(() -> {

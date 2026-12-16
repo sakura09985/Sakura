@@ -618,17 +618,13 @@
     .app-topbar.sky-day.wx-sunny .sky-cloud-band::before {
       content: "";
       position: absolute;
-      top: -42px;
-      right: -28px;
-      width: 170px;
-      height: 170px;
+      top: -36px;
+      right: -24px;
+      width: 150px;
+      height: 150px;
       border-radius: 50%;
-      background: repeating-conic-gradient(
-        from 0deg,
-        rgba(253, 224, 71, 0.24) 0deg 14deg,
-        transparent 14deg 30deg
-      );
-      animation: sakuraSunBeamSpin 28s linear infinite;
+      background: radial-gradient(circle, rgba(253, 224, 71, 0.14) 0%, rgba(253, 224, 71, 0.04) 52%, transparent 72%);
+      pointer-events: none;
     }
 
     @keyframes sakuraSunBeamSpin {
@@ -1003,18 +999,11 @@
       100% { transform: translate(-2px, 4px); opacity: 0.2; }
     }
 
-    .wx-anim-sun-rays {
-      transform-origin: 23px 23px;
-      animation: sakuraSunSpin 16s linear infinite;
-    }
+    .wx-anim-sun-rays { transform-origin: 23px 23px; animation: sakuraSunSpin 32s linear infinite; opacity: 0.72; }
 
-    .wx-anim-cloud {
-      animation: sakuraCloudDriftSm 3.8s ease-in-out infinite;
-    }
+    .wx-anim-cloud { animation: sakuraCloudDriftSm 5.5s ease-in-out infinite; }
 
-    .wx-anim-rain {
-      animation: sakuraRainStreak 0.95s linear infinite;
-    }
+    .wx-anim-rain { animation: sakuraRainStreak 1.3s linear infinite; opacity: 0.72; }
 
     .customer-content { padding-bottom: calc(86px + var(--safe-bottom)); }
     .tab-pane { display: none; }
@@ -2718,16 +2707,16 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 8px 14px;
+      padding: 7px 11px;
       border-radius: 999px;
       background: rgba(10, 14, 24, 0.90);
       color: #FFFFFF;
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 900;
-      letter-spacing: 0.02em;
+      letter-spacing: 0.015em;
       border: 1px solid rgba(59, 130, 246, 0.45);
       box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
-      max-width: 65%;
+      max-width: calc(100% - 100px);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -2919,8 +2908,8 @@
 
     /* Clean White Street Map (Removes yellow tint, sharpens dark road outlines, keeps soft green parks) */
     .sakura-map-tiles.street-clean-white {
-      filter: grayscale(0.72) contrast(1.24) brightness(1.07);
-      -webkit-filter: grayscale(0.72) contrast(1.24) brightness(1.07);
+      filter: saturate(0.55) contrast(1.12) brightness(1.02);
+      -webkit-filter: saturate(0.55) contrast(1.12) brightness(1.02);
     }
     .sakura-map-markers.hide-zoom-tags .sakura-map-tag {
       display: none !important;
