@@ -157,10 +157,12 @@ function renderEmployeePortal() {
         : '';
 
       var workButtonsHtml = !isCompletedV
-        ? '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">' +
-            '<button type="button" class="btn ' + (isWorking ? 'btn-primary' : 'btn-outline') + ' btn-sm" style="padding:10px 8px;font-size:13px;" data-emp-work-state="In Processing" data-order-id="' + esc(ord.orderId) + '">' + esc(tEmp('emp_working')) + '</button>' +
-            '<button type="button" class="btn ' + (isReadyV ? 'btn-primary' : 'btn-royal') + ' btn-sm" style="padding:10px 8px;font-size:13px;" data-emp-work-state="Ready for Delivery" data-order-id="' + esc(ord.orderId) + '">' + esc(tEmp('emp_done_btn')) + '</button>' +
-          '</div>'
+        ? (isRecv
+            ? '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">' +
+                '<button type="button" class="btn ' + (isWorking ? 'btn-primary' : 'btn-outline') + ' btn-sm" style="padding:10px 8px;font-size:13px;" data-emp-work-state="In Processing" data-order-id="' + esc(ord.orderId) + '">' + esc(tEmp('emp_working')) + '</button>' +
+                '<button type="button" class="btn ' + (isReadyV ? 'btn-primary' : 'btn-royal') + ' btn-sm" style="padding:10px 8px;font-size:13px;" data-emp-work-state="Ready for Delivery" data-order-id="' + esc(ord.orderId) + '">' + esc(tEmp('emp_done_btn')) + '</button>' +
+              '</div>'
+            : '<div style="font-size:11.5px;font-weight:800;color:#B45309;margin-bottom:8px;">' + esc(tEmp('emp_need_recv_first')) + '</div>')
         : '<div style="font-size:12px;font-weight:800;color:var(--green);margin-top:4px;">' + esc(tEmp('emp_status_completed')) + (getVendorCompletionIso(ord) ? (' • ' + esc(new Date(getVendorCompletionIso(ord)).toLocaleDateString('en-IN'))) : '') + '</div>';
 
       return (
@@ -213,11 +215,11 @@ document.addEventListener('click', function (e) {
     var updatedOrd = null;
     for (var i = 0; i < state.orders.length; i++) {
       if (state.orders[i].orderId === oid) {
-        state.orders[i].status = nextSt;
         if (!state.orders[i].vendorReceived) {
-          state.orders[i].vendorReceived = true;
-          state.orders[i].vendorReceivedAt = state.orders[i].handoverAt || new Date().toISOString();
+          showToast(tEmp('emp_need_recv_first'));
+          return;
         }
+        state.orders[i].status = nextSt;
         if (nextSt === 'In Processing' && state.orders[i].shopReturnConfirmed) {
           state.orders[i].shopReturnConfirmed = false;
           state.orders[i].shopReturnConfirmedAt = '';

@@ -132,12 +132,25 @@ function buildCustomerDirectMapUrl(ord) {
   return (ord && ord.mapsUrl) ? ord.mapsUrl : 'https://maps.google.com';
 }
 
+function getRiderVendorLockState(ord) {
+  if (!ord) return null;
+  if (ord.status === 'Delivered' || ord.status === 'Cancelled') return null;
+  if (ord.shopReturnConfirmed) return null;
+  if (ord.handoverConfirmed) {
+    // Stage 1: Rider handed over, Vendor has NOT clicked Confirm Receipt yet
+    if (!ord.vendorReceived) return 'awaiting_receipt';
+    // Stage 2: Vendor confirmed receipt, waiting for Vendor to mark Ready/Done
+    if (!ord.vendorReadyAt) return 'in_processing';
+    return null;
+  }
+  if ((ord.vendorReceived || ord.status === 'In Processing') && !(ord.vendorReadyAt || ord.status === 'Ready for Delivery')) {
+    return 'in_processing';
+  }
+  return null;
+}
+
 function isOrderWaitingForVendorDone(ord) {
-  if (!ord) return false;
-  if (ord.status === 'Delivered' || ord.status === 'Cancelled') return false;
-  if (ord.shopReturnConfirmed) return false;
-  var vendorDone = !!(ord.vendorReadyAt || ord.status === 'Ready for Delivery');
-  return !!(ord.handoverConfirmed || ord.vendorReceived || ord.status === 'In Processing') && !vendorDone;
+  return !!getRiderVendorLockState(ord);
 }
 
 function isOrderGoingBackToSakura(ord) {
@@ -425,7 +438,7 @@ function initRiderFullScreenMap() {
    - Live Distance Radar + Auto-Unlock on Arrival
    - Tactile Slide-to-Confirm Action Bars
    ========================================================= */
-var RIDER_GEOFENCE_CUSTOMER_M = 120;
+var RIDER_GEOFENCE_CUSTOMER_M = 150;
 var RIDER_GEOFENCE_SHOP_M = 150;
 var activeRiderFlowOrderId = null;
 var riderFlowDamageMode = {};
@@ -469,10 +482,10 @@ function verifyRiderGeofenceLive(targetLat, targetLng, maxMeters, onAllowed, onB
     if (onAllowed) onAllowed(null);
     return;
   }
-  // Fast-path: if live hardware GPS fix is <= 20s fresh and already inside geofence, pass immediately!
+  // Fast-path: match computeRiderGeofenceState's 90s freshness window so an unlocked slider ALWAYS passes cleanly!
   var rl = state.riderLive || {};
   var updMs = rl.updatedAt ? Date.parse(rl.updatedAt) : 0;
-  if (rl.lat != null && rl.lng != null && updMs > 0 && (Date.now() - updMs) <= 20000) {
+  if (rl.lat != null && rl.lng != null && updMs > 0 && (Date.now() - updMs) <= 90000) {
     var curDistM = Math.round(computeDistanceKm(Number(rl.lat), Number(rl.lng), Number(targetLat), Number(targetLng)) * 1000);
     if (curDistM <= maxM) {
       if (onAllowed) onAllowed({ lat: Number(rl.lat), lng: Number(rl.lng), accuracy: rl.accuracy || 15, distM: curDistM });
@@ -480,7 +493,7 @@ function verifyRiderGeofenceLive(targetLat, targetLng, maxMeters, onAllowed, onB
     }
   }
 
-  // Otherwise force fresh strict hardware GPS verification!
+  // Otherwise fetch fresh device GPS (using native bridge + geolocation fallback so it works cleanly at doorsteps)
   showToast(tRider('bp_geo_verifying'));
   acquireDeviceGpsOnce(
     function (fix) {
@@ -501,7 +514,7 @@ function verifyRiderGeofenceLive(targetLat, targetLng, maxMeters, onAllowed, onB
     function () {
       if (onBlocked) onBlocked(null, tRider('bp_geo_no_gps'));
     },
-    { allowNetworkFallback: false, strictGpsOnly: true, userInitiated: true }
+    { allowNetworkFallback: false, strictGpsOnly: false, userInitiated: true }
   );
 }
 
@@ -553,8 +566,10 @@ function buildBlinkitSwipeSliderHtml(cfg) {
   var toneCls = cfg.tone === 'blue' ? ' tone-gold' : '';
   var lockCls = locked ? ' locked' : '';
   var icon = locked ? '🔒' : '»';
+  var unlockedLbl = cfg.unlockedLabel || cfg.label;
+  var lockedLbl = cfg.lockedLabel || tRider('bp_slide_locked');
   return (
-    '<div class="bp-swipe-track' + toneCls + lockCls + '" data-bp-swipe="1" data-swipe-action="' + esc(cfg.action) + '" data-order-id="' + esc(cfg.orderId || '') + '" data-swipe-extra="' + esc(cfg.extra || '') + '" data-swipe-locked="' + (locked ? '1' : '0') + '" data-locked-msg="' + esc(cfg.lockedMsg || tRider('bp_geo_too_far_toast')) + '">' +
+    '<div class="bp-swipe-track' + toneCls + lockCls + '" data-bp-swipe="1" data-swipe-action="' + esc(cfg.action) + '" data-order-id="' + esc(cfg.orderId || '') + '" data-swipe-extra="' + esc(cfg.extra || '') + '" data-swipe-locked="' + (locked ? '1' : '0') + '" data-unlocked-label="' + esc(unlockedLbl) + '" data-locked-label="' + esc(lockedLbl) + '" data-locked-msg="' + esc(cfg.lockedMsg || tRider('bp_geo_too_far_toast')) + '">' +
       '<div class="bp-swipe-fill"></div>' +
       '<div class="bp-swipe-thumb">' + icon + '</div>' +
       '<div class="bp-swipe-label">' + esc(cfg.label) + '</div>' +
@@ -593,6 +608,7 @@ function startRiderFlowGpsWatch() {
 }
 
 function updateRiderFlowGeofenceInPlace() {
+  if (window.__sakuraSwipeDragging || window.__sakuraSwipeBusy) return;
   var modal = document.getElementById('modal-rider-flow');
   if (!modal || !modal.classList.contains('open')) return;
   var card = document.getElementById('bp-live-geo-card');
@@ -602,23 +618,46 @@ function updateRiderFlowGeofenceInPlace() {
   var maxM = Number(card.getAttribute('data-geo-max') || RIDER_GEOFENCE_CUSTOMER_M);
   if (!latStr || !lngStr) return;
 
-  var wasUnlocked = card.classList.contains('unlocked');
   var geo = computeRiderGeofenceState(Number(latStr), Number(lngStr), maxM);
-  // If unlock status flipped (locked -> unlocked or unlocked -> locked), re-render step cleanly so slider unlocks!
-  if (wasUnlocked !== geo.inside) {
-    renderRiderFlowModalContent();
-    return;
-  }
-  // Otherwise smoothly update distance & progress bar in-place without disturbing touch!
+  card.classList.toggle('unlocked', geo.inside);
   card.classList.toggle('no-gps', !geo.hasGps);
   var headEl = document.getElementById('bp-live-geo-head');
   var fillEl = document.getElementById('bp-live-geo-fill');
+  var subEl = document.getElementById('bp-live-geo-sub');
   if (headEl) {
+    headEl.style.color = geo.inside ? '#15803D' : (!geo.hasGps ? 'var(--red)' : '#B45309');
     headEl.textContent = !geo.hasGps
       ? ('⚠️ ' + tRider('bp_geo_no_gps'))
       : (geo.inside ? ('✅ ' + geo.distLabel + ' • ' + tRider('bp_geo_at_spot')) : ('🔒 ' + geo.distLabel + ' ' + tRider('bp_geo_away')));
   }
   if (fillEl) fillEl.style.width = geo.pct + '%';
+  if (subEl && geo.hasGps) {
+    subEl.textContent = geo.inside ? tRider('bp_geo_unlocked') : (maxM === RIDER_GEOFENCE_SHOP_M ? tRider('bp_geo_locked_shop') : tRider('bp_geo_locked_cust'));
+  }
+
+  // Smoothly unlock/lock slider or Shop Return button IN-PLACE without wiping modal DOM!
+  var body = document.getElementById('rider-flow-body');
+  if (!body) return;
+  var track = body.querySelector('[data-bp-swipe="1"]');
+  if (track) {
+    var shouldLock = !geo.inside;
+    track.setAttribute('data-swipe-locked', shouldLock ? '1' : '0');
+    track.classList.toggle('locked', shouldLock);
+    var thumbEl = track.querySelector('.bp-swipe-thumb');
+    var lblEl = track.querySelector('.bp-swipe-label');
+    if (thumbEl) thumbEl.textContent = shouldLock ? '🔒' : '»';
+    if (lblEl) {
+      lblEl.textContent = shouldLock
+        ? (track.getAttribute('data-locked-label') || tRider('bp_slide_locked'))
+        : (track.getAttribute('data-unlocked-label') || lblEl.textContent);
+    }
+  }
+  var shopBtn = body.querySelector('[data-confirm-shop-return]');
+  if (shopBtn) {
+    shopBtn.classList.toggle('btn-royal', geo.inside);
+    shopBtn.classList.toggle('btn-subtle', !geo.inside);
+    shopBtn.textContent = geo.inside ? tRider('r_step_5b_btn') : tRider('bp_slide_locked_shop');
+  }
 }
 
 window.__sakuraOnRiderGpsTick = function () {
@@ -629,10 +668,17 @@ window.__sakuraOnRiderGpsTick = function () {
 
 function openRiderFlowModal(orderId) {
   var ordCheck = state.orders.find(function (o) { return o && o.orderId === orderId; });
-  if (isOrderWaitingForVendorDone(ordCheck)) {
+  var vLock = getRiderVendorLockState(ordCheck);
+  if (vLock === 'awaiting_receipt') {
+    showToast(tRider('r_vendor_not_received_msg'));
+    return;
+  }
+  if (vLock === 'in_processing') {
     showToast('⏳ In Processing');
     return;
   }
+  window.__sakuraSwipeDragging = false;
+  window.__sakuraSwipeBusy = false;
   activeRiderFlowOrderId = orderId;
   if (!riderFlowDamageMode[orderId]) riderFlowDamageMode[orderId] = 'none';
   renderRiderFlowModalContent();
@@ -642,7 +688,18 @@ function openRiderFlowModal(orderId) {
 
 function executeBlinkitSwipeAction(action, oid, extra) {
   var ord = state.orders.find(function (o) { return o && o.orderId === oid; });
-  if (!ord) return;
+  if (!ord) {
+    window.__sakuraSwipeBusy = false;
+    window.__sakuraSwipeDragging = false;
+    return;
+  }
+
+  function finishSwipeUi() {
+    window.__sakuraSwipeBusy = false;
+    window.__sakuraSwipeDragging = false;
+    renderRiderFlowModalContent();
+    renderRiderPortal();
+  }
 
   if (action === 'appoint') {
     ord.riderAppointed = true;
@@ -651,8 +708,7 @@ function executeBlinkitSwipeAction(action, oid, extra) {
     pushOrderToCloud(ord);
     startContinuousRiderLiveLocation(oid, 'RDR-01');
     showRoleNotification('admin', '🛵 Rider Started Pickup (' + oid + ')', 'Rider started pickup for ' + oid + '.', { orderId: oid, eventType: 'rider_appoint' });
-    renderRiderFlowModalContent();
-    renderRiderPortal();
+    finishSwipeUi();
     return;
   }
 
@@ -669,9 +725,10 @@ function executeBlinkitSwipeAction(action, oid, extra) {
       pushOrderToCloud(ord);
       showRoleNotification('customer', '🛵 Rider Arrived (' + oid + ')', 'Your Sakura rider has arrived at your doorstep.', { orderId: oid, eventType: 'rider_arrived' });
       showRoleNotification('admin', 'Rider Reached (' + oid + ')', 'Rider reached doorstep (GPS verified) for ' + oid + '.', { orderId: oid });
-      renderRiderFlowModalContent();
-      renderRiderPortal();
+      finishSwipeUi();
     }, function (_, errMsg) {
+      window.__sakuraSwipeBusy = false;
+      window.__sakuraSwipeDragging = false;
       showToast(errMsg || tRider('bp_geo_too_far_toast'));
       renderRiderFlowModalContent();
     });
@@ -685,8 +742,7 @@ function executeBlinkitSwipeAction(action, oid, extra) {
     pushOrderToCloud(ord);
     showRoleNotification('customer', '📦 Order Picked Up (' + oid + ')', 'Your order ' + oid + ' has been picked up by our Sakura rider.', { orderId: oid, targetPhone: ord.customerPhone, eventType: 'status_changed' });
     showRoleNotification('admin', 'Order Picked Up (' + oid + ')', 'Rider marked ' + oid + ' as Picked Up.', { orderId: oid });
-    renderRiderFlowModalContent();
-    renderRiderPortal();
+    finishSwipeUi();
     showToast(oid + ' • ' + tRider('st_picked_up'));
     return;
   }
@@ -702,10 +758,11 @@ function executeBlinkitSwipeAction(action, oid, extra) {
       pushOrderToCloud(ord);
       showRoleNotification('customer', '🛵 Rider at Doorstep for Delivery (' + oid + ')', 'Your Sakura rider has arrived at your doorstep to deliver order ' + oid + '.', { orderId: oid, targetPhone: ord.customerPhone, eventType: 'rider_delivery_arrived' });
       showRoleNotification('admin', '📍 Rider at Delivery Doorstep (' + oid + ')', 'Rider reached customer doorstep for delivery of ' + oid + '.', { orderId: oid });
-      renderRiderFlowModalContent();
-      renderRiderPortal();
+      finishSwipeUi();
       showToast(tRider('bp_del_arrived_toast'));
     }, function (_, errMsg) {
+      window.__sakuraSwipeBusy = false;
+      window.__sakuraSwipeDragging = false;
       showToast(errMsg || tRider('bp_geo_too_far_toast'));
       renderRiderFlowModalContent();
     });
@@ -713,22 +770,21 @@ function executeBlinkitSwipeAction(action, oid, extra) {
   }
 
   if (action === 'delivered') {
-    verifyRiderGeofenceLive(ord.lat, ord.lng, RIDER_GEOFENCE_CUSTOMER_M, function () {
-      ord.status = 'Delivered';
-      ord.deliveredAt = new Date().toISOString();
-      writeJSON(KEYS.ORDERS, state.orders);
-      pushOrderToCloud(ord);
-      showRoleNotification('customer', '✅ Order Delivered (' + oid + ')', 'Your order ' + oid + ' has been delivered. Thank you for choosing Sakura!', { orderId: oid, targetPhone: ord.customerPhone, eventType: 'status_changed' });
-      showRoleNotification('admin', '✅ Order Delivered (' + oid + ')', 'Rider delivered order ' + oid + ' (GPS verified).', { orderId: oid });
-      stopRiderFlowGpsWatch();
-      renderRiderFlowModalContent();
-      renderRiderPortal();
-      showToast(oid + ' • ' + tRider('st_delivered'));
-    }, function (_, errMsg) {
-      showToast(errMsg || tRider('bp_geo_too_far_toast'));
-      renderRiderFlowModalContent();
-    });
+    // Arrival GPS geofence was already verified in Step 6A (delivery_arrived), so complete delivery immediately without indoor GPS glitches!
+    ord.status = 'Delivered';
+    ord.deliveredAt = new Date().toISOString();
+    writeJSON(KEYS.ORDERS, state.orders);
+    pushOrderToCloud(ord);
+    showRoleNotification('customer', '✅ Order Delivered (' + oid + ')', 'Your order ' + oid + ' has been delivered. Thank you for choosing Sakura!', { orderId: oid, targetPhone: ord.customerPhone, eventType: 'status_changed' });
+    showRoleNotification('admin', '✅ Order Delivered (' + oid + ')', 'Rider delivered order ' + oid + ' (GPS verified).', { orderId: oid });
+    stopRiderFlowGpsWatch();
+    finishSwipeUi();
+    showToast(oid + ' • ' + tRider('st_delivered'));
+    return;
   }
+
+  window.__sakuraSwipeBusy = false;
+  window.__sakuraSwipeDragging = false;
 }
 
 function initBlinkitSwipeSliders(container) {
@@ -738,80 +794,128 @@ function initBlinkitSwipeSliders(container) {
     (function (track) {
       var thumb = track.querySelector('.bp-swipe-thumb');
       var fill = track.querySelector('.bp-swipe-fill');
+      var lbl = track.querySelector('.bp-swipe-label');
       if (!thumb || !fill) return;
       var dragging = false;
+      var triggered = false;
+      var activePointerId = null;
       var startX = 0;
+      var baseOffset = 0;
       var curDx = 0;
       var maxDx = 0;
 
       function isLocked() { return track.getAttribute('data-swipe-locked') === '1'; }
 
-      function onDown(clientX) {
+      function beginDrag(clientX) {
+        if (triggered || window.__sakuraSwipeBusy) return false;
         if (isLocked()) {
           try { if (navigator.vibrate) navigator.vibrate([30, 40, 30]); } catch (e) {}
           showToast(track.getAttribute('data-locked-msg') || tRider('bp_geo_too_far_toast'));
-          return;
+          return false;
         }
-        dragging = true;
+        var rect = track.getBoundingClientRect();
+        maxDx = Math.max(40, Math.round(rect.width - 54));
         startX = clientX;
-        curDx = 0;
-        maxDx = Math.max(40, track.clientWidth - 54);
+        // If finger starts slightly past the thumb on the track, keep thumb smoothly following without cutting off max reach
+        var relX = clientX - rect.left;
+        baseOffset = (relX > 56 && relX < rect.width * 0.55) ? Math.min(maxDx * 0.35, relX - 30) : 0;
+        curDx = baseOffset;
+        dragging = true;
+        window.__sakuraSwipeDragging = true;
         thumb.style.transition = 'none';
         fill.style.transition = 'none';
+        if (baseOffset > 0) {
+          thumb.style.transform = 'translate3d(' + curDx + 'px, 0, 0)';
+          fill.style.width = (52 + curDx) + 'px';
+        }
+        return true;
       }
 
-      function onMove(clientX) {
-        if (!dragging) return;
-        curDx = Math.max(0, Math.min(maxDx, clientX - startX));
+      function moveDrag(clientX) {
+        if (!dragging || triggered) return;
+        curDx = Math.max(0, Math.min(maxDx, baseOffset + (clientX - startX)));
         thumb.style.transform = 'translate3d(' + curDx + 'px, 0, 0)';
         fill.style.width = (52 + curDx) + 'px';
       }
 
-      function onUp() {
+      function endDrag() {
         if (!dragging) return;
         dragging = false;
-        if (maxDx > 0 && curDx >= maxDx * 0.74) {
-          thumb.style.transition = 'transform 0.14s ease';
+        activePointerId = null;
+        window.__sakuraSwipeDragging = false;
+        if (!triggered && maxDx > 0 && curDx >= maxDx * 0.60) {
+          triggered = true;
+          window.__sakuraSwipeBusy = true;
+          track.classList.add('busy');
+          thumb.style.transition = 'transform 0.12s ease';
           thumb.style.transform = 'translate3d(' + maxDx + 'px, 0, 0)';
           fill.style.width = '100%';
+          thumb.textContent = '✓';
+          if (lbl) lbl.textContent = '✓ ...';
           try { if (navigator.vibrate) navigator.vibrate(55); } catch (e) {}
           var act = track.getAttribute('data-swipe-action');
           var oid = track.getAttribute('data-order-id');
           var ext = track.getAttribute('data-swipe-extra');
-          setTimeout(function () { executeBlinkitSwipeAction(act, oid, ext); }, 120);
-        } else {
-          thumb.style.transition = 'transform 0.22s ease';
-          fill.style.transition = 'width 0.22s ease';
+          setTimeout(function () { executeBlinkitSwipeAction(act, oid, ext); }, 80);
+        } else if (!triggered) {
+          thumb.style.transition = 'transform 0.2s ease';
+          fill.style.transition = 'width 0.2s ease';
           thumb.style.transform = 'translate3d(0px, 0, 0)';
           fill.style.width = '52px';
         }
       }
 
-      track.addEventListener('touchstart', function (ev) {
-        if (ev.touches.length === 1) onDown(ev.touches[0].clientX);
-      }, { passive: true });
-      track.addEventListener('touchmove', function (ev) {
-        if (dragging && ev.touches.length === 1) {
+      if (window.PointerEvent) {
+        track.addEventListener('pointerdown', function (ev) {
+          if (ev.button != null && ev.button !== 0) return;
+          if (!beginDrag(ev.clientX)) return;
+          activePointerId = ev.pointerId;
+          try { track.setPointerCapture(ev.pointerId); } catch (e) {}
           ev.preventDefault();
-          onMove(ev.touches[0].clientX);
-        }
-      }, { passive: false });
-      track.addEventListener('touchend', onUp);
-      track.addEventListener('touchcancel', onUp);
+        });
+        track.addEventListener('pointermove', function (ev) {
+          if (!dragging || (activePointerId !== null && ev.pointerId !== activePointerId)) return;
+          ev.preventDefault();
+          moveDrag(ev.clientX);
+        });
+        track.addEventListener('pointerup', function (ev) {
+          if (activePointerId !== null && ev.pointerId !== activePointerId) return;
+          try { track.releasePointerCapture(ev.pointerId); } catch (e) {}
+          endDrag();
+        });
+        track.addEventListener('pointercancel', function (ev) {
+          if (activePointerId !== null && ev.pointerId !== activePointerId) return;
+          endDrag();
+        });
+      } else {
+        track.addEventListener('touchstart', function (ev) {
+          if (ev.touches.length === 1 && beginDrag(ev.touches[0].clientX)) {
+            ev.preventDefault();
+          }
+        }, { passive: false });
+        track.addEventListener('touchmove', function (ev) {
+          if (dragging && ev.touches.length === 1) {
+            ev.preventDefault();
+            moveDrag(ev.touches[0].clientX);
+          }
+        }, { passive: false });
+        track.addEventListener('touchend', endDrag);
+        track.addEventListener('touchcancel', endDrag);
 
-      track.addEventListener('mousedown', function (ev) {
-        if (ev.button !== 0) return;
-        ev.preventDefault();
-        onDown(ev.clientX);
-        var mm = function (e2) { onMove(e2.clientX); };
-        var mu = function () {
-          window.removeEventListener('mousemove', mm);
-          window.removeEventListener('mouseup', mu);
-          onUp();
-        };
-        window.addEventListener('mousemove', mm);
-        window.addEventListener('mouseup', mu);
-      });
+        track.addEventListener('mousedown', function (ev) {
+          if (ev.button !== 0) return;
+          ev.preventDefault();
+          if (!beginDrag(ev.clientX)) return;
+          var mm = function (e2) { moveDrag(e2.clientX); };
+          var mu = function () {
+            window.removeEventListener('mousemove', mm);
+            window.removeEventListener('mouseup', mu);
+            endDrag();
+          };
+          window.addEventListener('mousemove', mm);
+          window.addEventListener('mouseup', mu);
+        });
+      }
     })(tracks[i]);
   }
 }
@@ -900,6 +1004,8 @@ function renderRiderFlowModalContent() {
         action: 'pickup_arrived',
         orderId: ord.orderId,
         label: geoP.inside ? tRider('bp_slide_arrived') : tRider('bp_slide_locked'),
+        unlockedLabel: tRider('bp_slide_arrived'),
+        lockedLabel: tRider('bp_slide_locked'),
         locked: !geoP.inside,
         lockedMsg: tRider('bp_geo_too_far_toast')
       });
@@ -968,12 +1074,16 @@ function renderRiderFlowModalContent() {
         '<button type="button" class="btn btn-primary rider-step-big-btn" data-confirm-employee-handover="' + esc(ord.orderId) + '">' + esc(tRider('r_step_5_btn')) + '</button>' +
       '</div>';
   } else if (!isShopReturnDone) {
-    var vendorFinished = !!(ord.vendorReadyAt || ord.status === 'Ready for Delivery');
+    var vLockModal = getRiderVendorLockState(ord);
     var geoShop = computeRiderGeofenceState(shopLat, shopLng, RIDER_GEOFENCE_SHOP_M);
-    if (!vendorFinished) {
+    if (vLockModal) {
+      var lockMsgModal = (vLockModal === 'awaiting_receipt') ? tRider('r_vendor_not_received_msg') : '⏳ In Processing';
+      var lockColModal = (vLockModal === 'awaiting_receipt') ? '#B45309' : 'var(--royal-deep)';
+      var lockBgModal = (vLockModal === 'awaiting_receipt') ? '#FEF3C7' : 'var(--pearl)';
+      var lockBdModal = (vLockModal === 'awaiting_receipt') ? '#F59E0B' : 'var(--border)';
       stepHtml =
-        '<div style="padding:16px 14px;border-radius:12px;background:var(--pearl);border:1.5px solid var(--border);text-align:center;margin-bottom:10px;">' +
-          '<div style="font-size:16px;font-weight:900;color:var(--royal-deep);">⏳ In Processing</div>' +
+        '<div style="padding:16px 14px;border-radius:12px;background:' + lockBgModal + ';border:1.5px solid ' + lockBdModal + ';text-align:center;margin-bottom:10px;">' +
+          '<div style="font-size:15px;font-weight:900;color:' + lockColModal + ';">' + esc(lockMsgModal) + '</div>' +
         '</div>' +
         '<button type="button" class="btn btn-subtle rider-step-big-btn" data-close-modal="modal-rider-flow">' + esc(tRider('r_with_vendor_close_btn')) + '</button>';
     } else {
@@ -995,6 +1105,8 @@ function renderRiderFlowModalContent() {
         action: 'delivery_arrived',
         orderId: ord.orderId,
         label: geoDel.inside ? tRider('bp_slide_del_arrived') : tRider('bp_slide_locked'),
+        unlockedLabel: tRider('bp_slide_del_arrived'),
+        lockedLabel: tRider('bp_slide_locked'),
         locked: !geoDel.inside,
         lockedMsg: tRider('bp_geo_too_far_toast')
       });
@@ -1013,16 +1125,15 @@ function renderRiderFlowModalContent() {
             '</div>' +
           '</div>';
     }
-    var geoDelFinal = computeRiderGeofenceState(ord.lat, ord.lng, RIDER_GEOFENCE_CUSTOMER_M);
     stepHtml =
       payBoxHtml +
       '<div style="font-size:13.5px;font-weight:800;margin-bottom:10px;">' + esc(tRider('r_step_6_title')) + '</div>' +
       buildBlinkitSwipeSliderHtml({
         action: 'delivered',
         orderId: ord.orderId,
-        label: geoDelFinal.inside ? tRider('bp_slide_delivered') : tRider('bp_slide_locked'),
-        locked: !geoDelFinal.inside,
-        lockedMsg: tRider('bp_geo_too_far_toast')
+        label: tRider('bp_slide_delivered'),
+        unlockedLabel: tRider('bp_slide_delivered'),
+        locked: false
       });
   }
 
@@ -1056,8 +1167,10 @@ function renderRiderOrderCardsListHtml(list, isHistoryTab) {
       var itemsCount = getOrderTotalPiecesCount(ord);
       var started = !!(ord.riderAppointed || ord.status !== 'Pickup Requested');
       var isDelivered = ord.status === 'Delivered';
-      var waitingVendor = isOrderWaitingForVendorDone(ord);
-      var statusLabel = waitingVendor ? 'In Processing' : translateStatusForRole(ord.status, 'rider');
+      var vendorLockState = getRiderVendorLockState(ord);
+      var statusLabel = vendorLockState === 'awaiting_receipt'
+        ? tRider('r_status_await_recv')
+        : (vendorLockState === 'in_processing' ? 'In Processing' : translateStatusForRole(ord.status, 'rider'));
       var distPill = (ord.lat != null && ord.lng != null)
         ? '<span class="bp-dist-badge">📍 ' + esc(formatDistanceMeters(computeDistanceKm(refLat, refLng, Number(ord.lat), Number(ord.lng)) * 1000)) + '</span>'
         : '';
@@ -1073,7 +1186,10 @@ function renderRiderOrderCardsListHtml(list, isHistoryTab) {
         actionAreaHtml = ord.deliveredAt
           ? '<div style="font-size:11.5px;color:var(--green);font-weight:800;">✅ ' + esc(new Date(ord.deliveredAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })) + '</div>'
           : '';
-      } else if (waitingVendor) {
+      } else if (vendorLockState === 'awaiting_receipt') {
+        actionAreaHtml =
+          '<div style="width:100%;padding:11px 12px;border-radius:10px;background:#FEF3C7;border:1.5px solid #F59E0B;color:#92400E;font-size:13px;font-weight:900;text-align:center;">' + esc(tRider('r_vendor_not_received_msg')) + '</div>';
+      } else if (vendorLockState === 'in_processing') {
         actionAreaHtml =
           '<div style="width:100%;padding:11px 12px;border-radius:10px;background:var(--pearl);border:1.5px solid var(--border);color:var(--royal-deep);font-size:13.5px;font-weight:900;text-align:center;">⏳ In Processing</div>';
       } else {

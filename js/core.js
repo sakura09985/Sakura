@@ -1302,7 +1302,7 @@ function rerenderActiveViews() {
     if (state.staffRole === 'admin' && typeof renderAdminPortal === 'function') renderAdminPortal();
     if (state.staffRole === 'employee' && typeof renderEmployeePortal === 'function') renderEmployeePortal();
     if (state.staffRole === 'rider') {
-      if (typeof renderRiderFlowModalContent === 'function' && document.getElementById('modal-rider-flow') && document.getElementById('modal-rider-flow').classList.contains('open')) {
+      if (!window.__sakuraSwipeDragging && !window.__sakuraSwipeBusy && typeof renderRiderFlowModalContent === 'function' && document.getElementById('modal-rider-flow') && document.getElementById('modal-rider-flow').classList.contains('open')) {
         renderRiderFlowModalContent();
       }
       if (typeof refreshRiderFullMapInPlace === 'function' && refreshRiderFullMapInPlace()) return;
