@@ -2847,6 +2847,7 @@ function fetchLiveRoadRouteForTracker(rLat, rLng, dLat, dLng, onDone) {
 function openLiveRiderTrackerModal(orderId) {
   activeTrackerOrderId = orderId || '';
   liveTrackerInitialFitted = false;
+  liveTrackerRouteCache = { key: '', ts: 0, points: [], etaMin: null, distKm: null };
   if (liveTrackerMapInst) {
     try { liveTrackerMapInst.destroy(); } catch (e) {}
     liveTrackerMapInst = null;

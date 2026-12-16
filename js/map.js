@@ -41,7 +41,7 @@ function createSakuraSlippyMap(containerId, cfg) {
   var rawLng = (cfg.lng != null) ? cfg.lng : cfg.centerLng;
   var centerLat = (rawLat != null && !isNaN(Number(rawLat))) ? Number(rawLat) : Number(state.settings.shopLat || 29.3854421);
   var centerLng = (rawLng != null && !isNaN(Number(rawLng))) ? Number(rawLng) : Number(state.settings.shopLng || 76.9487159);
-  var MIN_ZOOM = 8, MAX_ZOOM = 17;
+  var MIN_ZOOM = 8, MAX_ZOOM = 18;
   var zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number(cfg.zoom || 16)));
   var mode = 'street'; // 'street' | 'satellite'
   var streetProviderIdx = 0;
@@ -49,19 +49,25 @@ function createSakuraSlippyMap(containerId, cfg) {
 
   var STREET_PROVIDERS = [
     function (z, x, y) {
-      return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/' + z + '/' + y + '/' + x;
-    },
-    function (z, x, y) {
-      return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/' + z + '/' + y + '/' + x;
-    },
-    function (z, x, y) {
       return 'https://tile.openstreetmap.org/' + z + '/' + x + '/' + y + '.png';
+    },
+    function (z, x, y) {
+      var cz = Math.min(z, 17);
+      var scale = Math.pow(2, z - cz);
+      return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/' + cz + '/' + Math.floor(y / scale) + '/' + Math.floor(x / scale);
+    },
+    function (z, x, y) {
+      var cz = Math.min(z, 17);
+      var scale = Math.pow(2, z - cz);
+      return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/' + cz + '/' + Math.floor(y / scale) + '/' + Math.floor(x / scale);
     }
   ];
 
   function getTileUrl(z, x, y, provIdx) {
     if (mode === 'satellite') {
-      return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/' + z + '/' + y + '/' + x;
+      var sz = Math.min(z, 17);
+      var sScale = Math.pow(2, z - sz);
+      return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/' + sz + '/' + Math.floor(y / sScale) + '/' + Math.floor(x / sScale);
     }
     var fn = STREET_PROVIDERS[provIdx != null ? provIdx : streetProviderIdx] || STREET_PROVIDERS[0];
     return fn(z, x, y);
