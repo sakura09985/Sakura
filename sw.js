@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sakura-dry-cleaners-v23-14';
+const CACHE_NAME = 'sakura-dry-cleaners-v23-15';
 const ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const ASSETS = [
   './privacy.html',
   './icon-192.png',
   './icon-512.png',
+  './js/catalog-data.js',
   './js/core.js',
   './js/map.js',
   './js/weather.js',

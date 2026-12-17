@@ -1126,17 +1126,45 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 34px;
-      height: 34px;
-      border-radius: 10px;
-      background: var(--royal-soft);
-      border: 1px solid var(--royal-border);
-      font-size: 18px;
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: linear-gradient(145deg, rgba(29, 78, 216, 0.11), rgba(59, 130, 246, 0.05));
+      border: 1.5px solid var(--royal-border);
+      color: var(--royal-deep);
       line-height: 1;
-      margin-bottom: 2px;
+      margin-bottom: 3px;
+      transition: transform 0.15s ease, background 0.15s ease, color 0.15s ease;
     }
-
-    .quick-cat-btn.active .cat-icon-pill { background: var(--royal); border-color: var(--royal-deep); }
+    .cat-icon-pill svg {
+      width: 22px;
+      height: 22px;
+      display: block;
+    }
+    .quick-cat-btn:active .cat-icon-pill { transform: scale(0.94); }
+    .quick-cat-btn.active .cat-icon-pill {
+      background: linear-gradient(145deg, #1D4ED8, #1E40AF);
+      border-color: var(--royal-deep);
+      color: #FFFFFF;
+      box-shadow: 0 4px 12px rgba(29, 78, 216, 0.30);
+    }
+    .cat-hdr-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      background: rgba(59, 130, 246, 0.18);
+      border: 1px solid rgba(147, 197, 253, 0.35);
+      color: #93C5FD;
+      flex-shrink: 0;
+    }
+    .cat-hdr-icon svg {
+      width: 16px;
+      height: 16px;
+      display: block;
+    }
 
     .filter-chips-bar {
       display: flex;
@@ -1195,7 +1223,51 @@
     .item-info { min-width: 0; flex: 1; }
     .item-name { font-size: 14px; font-weight: 700; color: var(--black); }
     .item-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 3px; }
-    .item-price { font-size: 14px; font-weight: 800; color: var(--black); }
+    .item-price { font-size: 14px; font-weight: 800; color: var(--black); display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .item-price-mrp { font-size: 12px; font-weight: 600; color: var(--muted); text-decoration: line-through; }
+    .discount-off-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      color: #15803D;
+      background: rgba(22, 163, 74, 0.14);
+      border: 1px solid rgba(22, 163, 74, 0.38);
+    }
+    [data-theme="dark"] .discount-off-badge {
+      color: #4ADE80;
+      background: rgba(34, 197, 94, 0.16);
+      border-color: rgba(74, 222, 128, 0.4);
+    }
+    .order-confirm-bar {
+      font-size: 12px;
+      font-weight: 800;
+      color: #92400E;
+      background: #FEF3C7;
+      border: 1.5px solid #F59E0B;
+      padding: 7px 10px;
+      border-radius: 9px;
+      margin-bottom: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .undo-cancel-card {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(220, 38, 38, 0.08);
+      border: 1.5px solid var(--danger-border);
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
 
     .range-note {
       font-size: 11px;
