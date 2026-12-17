@@ -1126,44 +1126,110 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 40px;
-      height: 40px;
-      border-radius: 12px;
-      background: linear-gradient(145deg, rgba(29, 78, 216, 0.11), rgba(59, 130, 246, 0.05));
-      border: 1.5px solid var(--royal-border);
-      color: var(--royal-deep);
+      width: 42px;
+      height: 42px;
+      border-radius: 13px;
+      background: var(--cat-bg, rgba(29, 78, 216, 0.10));
+      border: 1.5px solid var(--cat-bd, var(--royal-border));
       line-height: 1;
       margin-bottom: 3px;
-      transition: transform 0.15s ease, background 0.15s ease, color 0.15s ease;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+    [data-theme="dark"] .cat-icon-pill {
+      background: var(--cat-bg-dark, rgba(59, 130, 246, 0.16));
+      border-color: var(--cat-bd-dark, rgba(147, 197, 253, 0.32));
     }
     .cat-icon-pill svg {
-      width: 22px;
-      height: 22px;
+      width: 24px;
+      height: 24px;
       display: block;
     }
-    .quick-cat-btn:active .cat-icon-pill { transform: scale(0.94); }
+    .quick-cat-btn:active .cat-icon-pill { transform: scale(0.93); }
     .quick-cat-btn.active .cat-icon-pill {
-      background: linear-gradient(145deg, #1D4ED8, #1E40AF);
-      border-color: var(--royal-deep);
-      color: #FFFFFF;
-      box-shadow: 0 4px 12px rgba(29, 78, 216, 0.30);
+      border-color: var(--royal);
+      box-shadow: 0 0 0 2.5px rgba(29, 78, 216, 0.28), 0 4px 12px rgba(29, 78, 216, 0.22);
+      transform: translateY(-1px);
     }
     .cat-hdr-icon {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 26px;
-      height: 26px;
-      border-radius: 7px;
-      background: rgba(59, 130, 246, 0.18);
-      border: 1px solid rgba(147, 197, 253, 0.35);
-      color: #93C5FD;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.22);
       flex-shrink: 0;
     }
     .cat-hdr-icon svg {
-      width: 16px;
-      height: 16px;
+      width: 18px;
+      height: 18px;
       display: block;
+    }
+    /* Circled ? Info Badge (Trademark R style) for Blankets & Mattresses */
+    .info-q-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      border: 1.5px solid var(--royal);
+      background: var(--royal-soft);
+      color: var(--royal-deep);
+      font-size: 10.5px;
+      font-weight: 900;
+      line-height: 1;
+      padding: 0;
+      margin-left: 5px;
+      vertical-align: middle;
+      cursor: pointer;
+      flex-shrink: 0;
+      position: relative;
+      top: -1px;
+    }
+    .info-q-badge:active {
+      transform: scale(0.9);
+      background: var(--royal);
+      color: #FFFFFF;
+    }
+    /* Post-Delivery Customer Feedback Stars & Tags */
+    .fb-stars-row {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .fb-star-btn {
+      background: transparent;
+      border: none;
+      font-size: 36px;
+      line-height: 1;
+      color: #CBD5E1;
+      cursor: pointer;
+      padding: 2px 3px;
+      transition: transform 0.12s ease, color 0.12s ease;
+    }
+    [data-theme="dark"] .fb-star-btn { color: #3F3F46; }
+    .fb-star-btn.active {
+      color: #F59E0B;
+      text-shadow: 0 2px 10px rgba(245, 158, 11, 0.35);
+    }
+    .fb-star-btn:active { transform: scale(1.16); }
+    .fb-tag-chip {
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      border: 1.5px solid var(--border);
+      background: var(--pearl);
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+    .fb-tag-chip.active {
+      background: var(--royal);
+      border-color: var(--royal-deep);
+      color: #FFFFFF;
     }
 
     .filter-chips-bar {

@@ -12,7 +12,7 @@
   <link id="sakura-favicon" rel="icon" type="image/png" href="./icon-192.png" />
   <link id="sakura-apple-icon" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="sakura-manifest" rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css?v=23-15" />
+  <link rel="stylesheet" href="./styles.css?v=23-16" />
 
   <script>
     (function () {
@@ -358,7 +358,7 @@
                 <div style="font-size:14px;font-weight:800;margin-bottom:10px;">Bill Estimate</div>
                 <div id="cart-bill-breakdown" style="display:flex;flex-direction:column;gap:6px;font-size:13.5px;"></div>
                 <div id="cart-range-disclaimer" style="display:none;margin-top:10px;padding:8px 10px;background:var(--royal-soft);border:1px solid var(--royal-border);border-radius:8px;font-size:12px;font-weight:700;color:var(--royal-deep);">
-                  ℹ️ Contains price-range / per-sq.ft. item(s). Final bill confirmed by staff/admin upon inspection.
+                  ℹ️ Contains price-range / per-sq.ft. item(s). Final bill confirmed upon inspection.
                 </div>
               </div>
 
@@ -501,9 +501,9 @@
       <div class="container" id="staff-portal-body" style="padding-bottom:calc(88px + var(--safe-bottom));"></div>
       <div class="container" id="staff-account-pane" style="display:none;padding-bottom:calc(88px + var(--safe-bottom));"></div>
 
-      <!-- Dedicated Admin APK Bottom Navigation Bar (3 Tabs — No Alerts Box) -->
+      <!-- Dedicated Admin Bottom Navigation Bar (4 Tabs: Home, Rider, Ratings, Controls) -->
       <nav id="admin-bottom-nav" class="bottom-nav" aria-label="Admin Navigation" style="display:none;">
-        <div class="bottom-nav-inner cols-3">
+        <div class="bottom-nav-inner">
           <button type="button" class="nav-btn active" data-admin-nav="home">
             <span style="font-size:18px;">🏠</span>
             <span>Home</span>
@@ -511,6 +511,10 @@
           <button type="button" class="nav-btn" data-admin-nav="rider">
             <span style="font-size:18px;">🛵</span>
             <span>Rider</span>
+          </button>
+          <button type="button" class="nav-btn" data-admin-nav="ratings">
+            <span style="font-size:18px;">⭐</span>
+            <span>Ratings</span>
           </button>
           <button type="button" class="nav-btn" data-admin-nav="controls">
             <span style="font-size:18px;">⚙️</span>
@@ -681,6 +685,58 @@
         <button type="button" class="btn btn-subtle btn-sm" data-close-modal="modal-customer-edit-order">✕</button>
       </div>
       <div id="cust-edit-order-body" style="max-height:72vh;overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <!-- Customer Post-Delivery Feedback Modal (Persistent until Submitted or Manually Crossed Once) -->
+  <div id="modal-customer-feedback" class="modal-backdrop" style="z-index:974;" role="dialog" aria-label="Rate Your Sakura Order">
+    <div class="modal-card" style="max-width:440px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:16.5px;font-weight:900;color:var(--black);">⭐ Rate Your Experience</div>
+          <div id="cust-fb-order-sub" style="font-size:12px;color:var(--muted);margin-top:2px;">Order delivered — share your quick feedback</div>
+        </div>
+        <button type="button" id="cust-feedback-dismiss-btn" class="btn btn-subtle btn-sm" style="font-weight:900;" aria-label="Close Feedback">✕</button>
+      </div>
+      <div id="cust-fb-items-box" style="padding:8px 10px;border-radius:10px;background:var(--pearl);border:1px solid var(--border);font-size:12px;color:var(--text-secondary);margin-bottom:12px;"></div>
+      <div style="text-align:center;margin-bottom:12px;">
+        <div id="cust-fb-stars-row" class="fb-stars-row" role="radiogroup" aria-label="Star Rating">
+          <button type="button" class="fb-star-btn" data-fb-star="1" aria-label="1 Star">★</button>
+          <button type="button" class="fb-star-btn" data-fb-star="2" aria-label="2 Stars">★</button>
+          <button type="button" class="fb-star-btn" data-fb-star="3" aria-label="3 Stars">★</button>
+          <button type="button" class="fb-star-btn" data-fb-star="4" aria-label="4 Stars">★</button>
+          <button type="button" class="fb-star-btn" data-fb-star="5" aria-label="5 Stars">★</button>
+        </div>
+        <div id="cust-fb-rating-label" style="font-size:12.5px;font-weight:800;color:var(--royal-deep);margin-top:6px;">Tap a star to rate</div>
+      </div>
+      <div style="margin-bottom:12px;">
+        <div style="font-size:11.5px;font-weight:800;color:var(--muted);margin-bottom:6px;">What stood out? (Optional)</div>
+        <div id="cust-fb-tags-row" style="display:flex;flex-wrap:wrap;gap:6px;">
+          <button type="button" class="fb-tag-chip" data-fb-tag="Clean Quality">Clean Quality</button>
+          <button type="button" class="fb-tag-chip" data-fb-tag="Fresh Press">Fresh Press</button>
+          <button type="button" class="fb-tag-chip" data-fb-tag="Great Packaging">Great Packaging</button>
+          <button type="button" class="fb-tag-chip" data-fb-tag="Polite Rider">Polite Rider</button>
+          <button type="button" class="fb-tag-chip" data-fb-tag="On-Time Delivery">On-Time Delivery</button>
+          <button type="button" class="fb-tag-chip" data-fb-tag="Needs Improvement">Needs Improvement</button>
+        </div>
+      </div>
+      <div class="form-group" style="margin-bottom:12px;">
+        <label class="form-label" for="cust-fb-comment">Comments / Suggestions (Optional)</label>
+        <textarea id="cust-fb-comment" class="form-textarea" rows="3" maxlength="400" placeholder="Tell us how we did or how we can improve..."></textarea>
+      </div>
+      <button type="button" id="cust-feedback-submit-btn" class="btn btn-royal btn-block" style="padding:12px;font-size:14px;">✓ Submit Feedback</button>
+    </div>
+  </div>
+
+  <!-- Item Short-Code Info Modal (Blanket SB/DB/SP/DP & Mattress S/S D/S Guide) -->
+  <div id="modal-item-code-info" class="modal-backdrop" style="z-index:973;" role="dialog" aria-label="Item Code Guide">
+    <div class="modal-card" style="max-width:390px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+        <div id="item-code-info-title" style="font-size:15.5px;font-weight:900;color:var(--black);">Code Guide</div>
+        <button type="button" class="btn btn-subtle btn-sm" data-close-modal="modal-item-code-info">✕</button>
+      </div>
+      <div id="item-code-info-body"></div>
+      <button type="button" class="btn btn-royal btn-block btn-sm" style="margin-top:12px;" data-close-modal="modal-item-code-info">Got it</button>
     </div>
   </div>
 
@@ -1017,13 +1073,13 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="./js/catalog-data.js?v=23-15"></script>
-  <script src="./js/core.js?v=23-15"></script>
-  <script src="./js/map.js?v=23-15"></script>
-  <script src="./js/weather.js?v=23-15"></script>
-  <script src="./js/customer.js?v=23-15"></script>
-  <script src="./js/chatbot.js?v=23-15"></script>
-  <script src="./js/boot.js?v=23-15"></script>
+  <script src="./js/catalog-data.js?v=23-16"></script>
+  <script src="./js/core.js?v=23-16"></script>
+  <script src="./js/map.js?v=23-16"></script>
+  <script src="./js/weather.js?v=23-16"></script>
+  <script src="./js/customer.js?v=23-16"></script>
+  <script src="./js/chatbot.js?v=23-16"></script>
+  <script src="./js/boot.js?v=23-16"></script>
   <script>
     (function () {
       function forceHideSplashFallback() {
