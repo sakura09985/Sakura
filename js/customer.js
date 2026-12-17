@@ -384,7 +384,7 @@ function renderQuickCategoryGrid() {
     var isActive = state.selectedCategoryId === cat.id;
     return (
       '<button type="button" class="quick-cat-btn' + (isActive ? ' active' : '') + '" data-select-cat="' + esc(cat.id) + '">' +
-        '<span class="cat-icon-pill">' + esc(getCategoryIcon(cat.id)) + '</span>' +
+        '<span class="cat-icon-pill">' + getCategoryIconSvg(cat.id, 22) + '</span>' +
         '<span style="font-size:11.5px;font-weight:800;color:var(--black);line-height:1.25;">' + esc(cat.name) + '</span>' +
         '<span style="font-size:10.5px;color:var(--royal-deep);font-weight:700;">' + count + ' items</span>' +
       '</button>'
@@ -415,7 +415,8 @@ function renderCatalog() {
       var qty = getCartItemQty(item.id);
       var isRange = item.maxPrice != null && Number(item.maxPrice) > Number(item.minPrice);
       var isPerSqFt = !!item.unitLabel;
-      var priceStr = formatPriceDisplay(item.minPrice, item.maxPrice, item.unitLabel);
+      var discPct = Number(item.discountPct || 0);
+      var priceHtml = formatPriceHtml(item.minPrice, item.maxPrice, item.unitLabel, discPct);
 
       var actionHtml = qty > 0
         ? '<div class="qty-stepper">' +
@@ -430,7 +431,7 @@ function renderCatalog() {
           '<div class="item-info">' +
             '<div class="item-name">' + esc(item.name) + '</div>' +
             '<div class="item-meta">' +
-              (item.showPriceTag !== false ? '<span class="item-price">' + esc(priceStr) + '</span>' : '') +
+              (item.showPriceTag !== false ? '<span class="item-price">' + priceHtml + '</span>' : '') +
               (item.showServiceTag !== false && item.service ? '<span class="royal-badge" style="padding:1px 7px;font-size:10.5px;">' + esc(item.service) + '</span>' : '') +
               (item.showNoteTag !== false ? (
                 (item.customNote && String(item.customNote).trim())
@@ -449,7 +450,7 @@ function renderCatalog() {
       '<div class="category-block">' +
         '<div class="category-header">' +
           '<div style="display:flex;align-items:center;gap:8px;min-width:0;">' +
-            '<span style="font-size:17px;line-height:1;">' + esc(getCategoryIcon(cat.id)) + '</span>' +
+            '<span class="cat-hdr-icon">' + getCategoryIconSvg(cat.id, 16) + '</span>' +
             '<h3 style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(cat.name) + '</h3>' +
           '</div>' +
           '<span style="font-size:11px;color:#93C5FD;font-weight:700;">' + matchedItems.length + ' items</span>' +
@@ -502,6 +503,7 @@ function normalizeCartState(rawCart) {
           qty: q,
           minPrice: Number(val.minPrice || 0),
           maxPrice: (val.maxPrice != null && Number(val.maxPrice) > Number(val.minPrice || 0)) ? Number(val.maxPrice) : null,
+          discountPct: (Number(val.discountPct || 0) > 0 && Number(val.discountPct || 0) < 100) ? Number(val.discountPct) : 0,
           lockedAt: val.lockedAt || new Date().toISOString()
         };
       }
@@ -521,6 +523,7 @@ function normalizeCartState(rawCart) {
             qty: numQty,
             minPrice: Number(it.minPrice),
             maxPrice: isRng ? Number(it.maxPrice) : null,
+            discountPct: (Number(it.discountPct || 0) > 0 && Number(it.discountPct || 0) < 100) ? Number(it.discountPct) : 0,
             lockedAt: new Date().toISOString()
           };
         }
@@ -561,6 +564,7 @@ function updateCartQty(itemId, delta) {
       qty: next,
       minPrice: Number(it.minPrice),
       maxPrice: isRng ? Number(it.maxPrice) : null,
+      discountPct: (Number(it.discountPct || 0) > 0 && Number(it.discountPct || 0) < 100) ? Number(it.discountPct) : 0,
       lockedAt: new Date().toISOString()
     };
   }
@@ -580,23 +584,33 @@ function calcExpressChargeForAmount(amount, pct) {
 }
 
 function computeCartTotals(cartItemsList, deliveryType, deliveryFeeOverride) {
+  var mrpMin = 0;
+  var mrpMax = 0;
   var baseMin = 0;
   var baseMax = 0;
   var hasRange = false;
 
   for (var i = 0; i < cartItemsList.length; i++) {
     var row = cartItemsList[i];
-    var unitMin = row.confirmedUnitPrice != null ? Number(row.confirmedUnitPrice) : Number(row.minPrice);
-    var unitMax = row.confirmedUnitPrice != null
-      ? Number(row.confirmedUnitPrice)
-      : (row.maxPrice != null && Number(row.maxPrice) > Number(row.minPrice) ? Number(row.maxPrice) : unitMin);
+    var dPct = Number(row.discountPct || 0);
+    var origMin = Number(row.minPrice || 0);
+    var origMax = (row.maxPrice != null && Number(row.maxPrice) > origMin) ? Number(row.maxPrice) : origMin;
 
-    if (row.confirmedUnitPrice == null && ((row.maxPrice != null && Number(row.maxPrice) > Number(row.minPrice)) || row.unitLabel)) {
+    var unitMin = row.confirmedUnitPrice != null ? Number(row.confirmedUnitPrice) : getDiscountedPrice(origMin, dPct);
+    var unitMax = row.confirmedUnitPrice != null ? Number(row.confirmedUnitPrice) : getDiscountedPrice(origMax, dPct);
+
+    if (row.confirmedUnitPrice == null && ((row.maxPrice != null && Number(row.maxPrice) > origMin) || row.unitLabel)) {
       hasRange = true;
     }
-    baseMin += unitMin * row.qty;
-    baseMax += unitMax * row.qty;
+    var q = Number(row.qty || 1);
+    mrpMin += (row.confirmedUnitPrice != null ? unitMin : origMin) * q;
+    mrpMax += (row.confirmedUnitPrice != null ? unitMax : origMax) * q;
+    baseMin += unitMin * q;
+    baseMax += unitMax * q;
   }
+
+  var discountMin = Math.max(0, mrpMin - baseMin);
+  var discountMax = Math.max(0, mrpMax - baseMax);
 
   var pct = deliveryType === 'Express' ? Number(state.settings.expressSurchargePct != null ? state.settings.expressSurchargePct : 30) : 0;
   var surchargeMin = deliveryType === 'Express' ? calcExpressChargeForAmount(baseMin, pct) : 0;
@@ -612,6 +626,10 @@ function computeCartTotals(cartItemsList, deliveryType, deliveryFeeOverride) {
   }
 
   return {
+    mrpMin: mrpMin,
+    mrpMax: mrpMax,
+    discountMin: discountMin,
+    discountMax: discountMax,
     baseMin: baseMin,
     baseMax: baseMax,
     surchargePct: pct,
@@ -680,6 +698,7 @@ function renderCart() {
       qty: qty,
       minPrice: Number(cEntry.minPrice),
       maxPrice: isRange ? Number(cEntry.maxPrice) : null,
+      discountPct: Number(cEntry.discountPct || 0),
       confirmedUnitPrice: null
     });
 
@@ -689,7 +708,7 @@ function renderCart() {
           '<div style="font-size:14px;font-weight:800;">' + esc(cEntry.name) + '</div>' +
           '<div style="font-size:11.5px;color:var(--muted);">' + esc(cEntry.categoryName) + ' • ' + esc(cEntry.service) + '</div>' +
           '<div style="font-size:13px;font-weight:800;margin-top:3px;">' +
-            esc(formatPriceDisplay(cEntry.minPrice, cEntry.maxPrice, cEntry.unitLabel)) + ' × ' + qty +
+            formatPriceHtml(cEntry.minPrice, cEntry.maxPrice, cEntry.unitLabel, cEntry.discountPct) + ' × ' + qty +
             (isRange ? ' <span class="range-note">Range</span>' : '') +
             (cEntry.unitLabel ? ' <span class="range-note">sq. ft.</span>' : '') +
           '</div>' +
@@ -716,10 +735,17 @@ function renderCart() {
   var distText = delInfo.distanceKm != null ? ('Distance Delivery (' + delInfo.distanceKm.toFixed(2) + ' km)') : 'Distance Delivery';
   var feeStr = delInfo.fee === 0 ? 'FREE (₹0)' : ('+' + formatINR(delInfo.fee));
 
-  var billRows = [
-    '<div style="display:flex;justify-content:space-between;"><span>Items Subtotal</span><strong>' + subtotalStr + '</strong></div>',
-    '<div style="display:flex;justify-content:space-between;color:var(--royal-deep);"><span>' + distText + '</span><strong>' + feeStr + '</strong></div>'
-  ];
+  var billRows = [];
+  if (totals.discountMin > 0 || totals.discountMax > 0) {
+    var mrpStr = totals.hasRange ? (formatINR(totals.mrpMin) + ' – ' + formatINR(totals.mrpMax)) : formatINR(totals.mrpMin);
+    var saveStr = totals.hasRange && totals.discountMax !== totals.discountMin
+      ? (formatINR(totals.discountMin) + ' – ' + formatINR(totals.discountMax))
+      : formatINR(totals.discountMin);
+    billRows.push('<div style="display:flex;justify-content:space-between;color:var(--muted);"><span>Items Total (MRP)</span><span style="text-decoration:line-through;">' + mrpStr + '</span></div>');
+    billRows.push('<div style="display:flex;justify-content:space-between;color:var(--green);font-weight:800;"><span>Sakura Discount</span><strong>−' + saveStr + '</strong></div>');
+  }
+  billRows.push('<div style="display:flex;justify-content:space-between;"><span>Items Subtotal</span><strong>' + subtotalStr + '</strong></div>');
+  billRows.push('<div style="display:flex;justify-content:space-between;color:var(--royal-deep);"><span>' + distText + '</span><strong>' + feeStr + '</strong></div>');
   if (state.deliveryType === 'Express') {
     var surStr = totals.hasRange
       ? (formatINR(totals.surchargeMin) + ' – ' + formatINR(totals.surchargeMax))
@@ -770,7 +796,7 @@ function buildWhatsAppOrderUrl(order) {
       var it = order.items[i];
       var unitText = it.confirmedUnitPrice != null
         ? (formatINR(it.confirmedUnitPrice) + ' (Confirmed)')
-        : formatPriceDisplay(it.minPrice, it.maxPrice, it.unitLabel);
+        : formatPriceDisplay(it.minPrice, it.maxPrice, it.unitLabel, it.discountPct);
       lines.push((i + 1) + '. ' + it.name + ' [' + it.service + '] × ' + it.qty + ' — ' + unitText);
     }
     var totals = computeCartTotals(order.items, order.deliveryType, delFee);
@@ -980,6 +1006,7 @@ function createAndDispatchOrder(isInstantPickup, noteText, skipInstructionsGate,
       qty: Number(cEntry.qty),
       minPrice: Number(cEntry.minPrice),
       maxPrice: isRange ? Number(cEntry.maxPrice) : null,
+      discountPct: Number(cEntry.discountPct || 0),
       confirmedUnitPrice: null
     });
   }
@@ -1065,6 +1092,9 @@ function createAndDispatchOrder(isInstantPickup, noteText, skipInstructionsGate,
   showOrderConfirmedOverlay(orderId, orderObj.deliveryType, delInfo.fee);
 }
 
+var CANCEL_UNDO_WINDOW_MS = 30000;
+var customerEditDraft = null;
+
 function cancelOrderById(orderId, actorLabel) {
   var updatedOrd = null;
   for (var i = 0; i < state.orders.length; i++) {
@@ -1085,6 +1115,7 @@ function cancelOrderById(orderId, actorLabel) {
       state.orders[i].status = 'Cancelled';
       state.orders[i].cancelledBy = actorLabel;
       state.orders[i].cancelledAt = new Date().toISOString();
+      delete state.orders[i].cancelPendingUntil;
       updatedOrd = state.orders[i];
       break;
     }
@@ -1102,6 +1133,181 @@ function cancelOrderById(orderId, actorLabel) {
   }
   updateFloatingRiderTrackerBar();
   return true;
+}
+
+function startUndoableCustomerCancel(orderId) {
+  var ord = state.orders.find(function (o) { return o && o.orderId === orderId; });
+  if (!ord) return;
+  if (ord.status !== 'Pickup Requested') {
+    showToast('Orders can only be canceled before pickup.');
+    return;
+  }
+  ord.cancelPendingUntil = Date.now() + CANCEL_UNDO_WINDOW_MS;
+  writeJSON(KEYS.ORDERS, state.orders);
+  renderCustomerOrders();
+  showToast('Canceling in 30s — tap Undo Cancel anytime to keep your pickup.');
+}
+
+function undoCustomerCancel(orderId) {
+  var ord = state.orders.find(function (o) { return o && o.orderId === orderId; });
+  if (!ord) return;
+  if (ord.cancelPendingUntil && ord.status === 'Pickup Requested') {
+    delete ord.cancelPendingUntil;
+    writeJSON(KEYS.ORDERS, state.orders);
+    renderCustomerOrders();
+    showToast('✅ Cancel undone! Your pickup ' + orderId + ' is still active.');
+  }
+}
+
+function tickCustomerOrderTimers() {
+  var now = Date.now();
+  var finalizedAny = false;
+  var hasLiveTimer = false;
+  for (var i = 0; i < state.orders.length; i++) {
+    var o = state.orders[i];
+    if (!o) continue;
+    if (o.status === 'Pickup Requested' && o.cancelPendingUntil) {
+      if (now >= Number(o.cancelPendingUntil)) {
+        cancelOrderById(o.orderId, 'Customer');
+        finalizedAny = true;
+      } else {
+        hasLiveTimer = true;
+      }
+    } else if (o.status === 'Pickup Requested' && o.createdAt) {
+      var createdMs = Date.parse(o.createdAt) || 0;
+      if (createdMs > 0 && (now - createdMs) < ORDER_COOLDOWN_MS) {
+        hasLiveTimer = true;
+      }
+    }
+  }
+  var ordersTabActive = !!(document.getElementById('tab-orders') && document.getElementById('tab-orders').classList.contains('active'));
+  if (finalizedAny) {
+    if (ordersTabActive) renderCustomerOrders();
+    showToast('Pickup cancel confirmed.');
+    return;
+  }
+  if (!ordersTabActive || !hasLiveTimer) return;
+  // Update countdown labels in-place every second without flickering DOM!
+  var undoNodes = document.querySelectorAll('[data-undo-sec-for]');
+  for (var u = 0; u < undoNodes.length; u++) {
+    var oid = undoNodes[u].getAttribute('data-undo-sec-for');
+    var ord = state.orders.find(function (x) { return x && x.orderId === oid; });
+    if (!ord || !ord.cancelPendingUntil) { renderCustomerOrders(); return; }
+    var left = Math.max(1, Math.ceil((Number(ord.cancelPendingUntil) - now) / 1000));
+    undoNodes[u].textContent = left + 's';
+  }
+  var confNodes = document.querySelectorAll('[data-confirm-sec-for]');
+  for (var c = 0; c < confNodes.length; c++) {
+    var cOid = confNodes[c].getAttribute('data-confirm-sec-for');
+    var cOrd = state.orders.find(function (x) { return x && x.orderId === cOid; });
+    if (!cOrd || !cOrd.createdAt) continue;
+    var leftC = Math.ceil((Date.parse(cOrd.createdAt) + ORDER_COOLDOWN_MS - now) / 1000);
+    if (leftC <= 0) {
+      renderCustomerOrders();
+      return;
+    }
+    confNodes[c].textContent = leftC + 's';
+  }
+}
+
+function openCustomerEditOrderModal(orderId) {
+  var cust = getCurrentCustomer();
+  var ord = state.orders.find(function (o) { return o && o.orderId === orderId; });
+  if (!cust || !ord) return;
+  if (ord.status !== 'Pickup Requested' || ord.riderArrivedAtLocation) {
+    showToast('Order can only be edited before rider arrives for pickup.');
+    return;
+  }
+  if (ord.cancelPendingUntil) {
+    showToast('Tap Undo Cancel first to edit this order.');
+    return;
+  }
+  customerEditDraft = {
+    orderId: ord.orderId,
+    deliveryType: ord.deliveryType || 'Standard',
+    addressLabel: ord.addressLabel || '',
+    addressText: ord.addressText || '',
+    lat: ord.lat,
+    lng: ord.lng,
+    mapsUrl: ord.mapsUrl || '',
+    note: ord.note || '',
+    items: JSON.parse(JSON.stringify(Array.isArray(ord.items) ? ord.items : []))
+  };
+  var tEl = document.getElementById('cust-edit-order-title');
+  if (tEl) tEl.textContent = '✏️ Edit Order ' + ord.orderId;
+  renderCustomerEditOrderModalBody();
+  openModal('modal-customer-edit-order');
+}
+
+function renderCustomerEditOrderModalBody() {
+  var body = document.getElementById('cust-edit-order-body');
+  var cust = getCurrentCustomer();
+  if (!body || !cust || !customerEditDraft) return;
+  var d = customerEditDraft;
+
+  var addrs = Array.isArray(cust.addresses) ? cust.addresses : [];
+  var addrOpts = addrs.map(function (a, idx) {
+    var sel = (a.text === d.addressText && a.label === d.addressLabel) ? ' selected' : '';
+    var dInfo = getAddressDeliveryInfo(a);
+    return '<option value="' + idx + '"' + sel + '>' + esc(a.label + ': ' + a.text + (dInfo.fee === 0 ? ' (Free)' : (' (₹' + dInfo.fee + ')'))) + '</option>';
+  }).join('');
+
+  var catOpts = '<option value="">+ Add garment from rate list...</option>';
+  for (var c = 0; c < state.catalog.length; c++) {
+    var cat = state.catalog[c];
+    if (!cat || cat.visible === false) continue;
+    for (var i = 0; i < (cat.items || []).length; i++) {
+      var it = cat.items[i];
+      if (!it || it.visible === false) continue;
+      catOpts += '<option value="' + esc(it.id) + '">' + esc(cat.name + ' — ' + it.name + ' (' + formatPriceDisplay(it.minPrice, it.maxPrice, it.unitLabel, it.discountPct) + ')') + '</option>';
+    }
+  }
+
+  var itemsListHtml = d.items.length
+    ? d.items.map(function (it, idx) {
+        return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:10px;background:var(--pearl);border:1px solid var(--border);margin-bottom:6px;">' +
+          '<div style="min-width:0;flex:1;">' +
+            '<div style="font-size:13px;font-weight:800;">' + esc(it.name) + '</div>' +
+            '<div style="font-size:11.5px;color:var(--muted);">' + formatPriceHtml(it.minPrice, it.maxPrice, it.unitLabel, it.discountPct) + '</div>' +
+          '</div>' +
+          '<div class="qty-stepper">' +
+            '<button type="button" data-ce-qty="-1" data-ce-idx="' + idx + '">−</button>' +
+            '<span>' + it.qty + '</span>' +
+            '<button type="button" data-ce-qty="1" data-ce-idx="' + idx + '">+</button>' +
+          '</div>' +
+        '</div>';
+      }).join('')
+    : '<div style="font-size:12px;color:var(--muted);padding:8px;background:var(--pearl);border-radius:8px;margin-bottom:6px;">Instant Doorstep Pickup (No specific items listed — you can add garments below or leave empty).</div>';
+
+  var expressPct = Number(state.settings.expressSurchargePct != null ? state.settings.expressSurchargePct : 30);
+
+  body.innerHTML =
+    '<div class="form-group">' +
+      '<label class="form-label">Delivery Speed</label>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
+        '<button type="button" class="btn ' + (d.deliveryType !== 'Express' ? 'btn-royal' : 'btn-outline') + ' btn-sm" data-ce-speed="Standard">Standard Delivery</button>' +
+        '<button type="button" class="btn ' + (d.deliveryType === 'Express' ? 'btn-royal' : 'btn-outline') + ' btn-sm" data-ce-speed="Express">⚡ Express (+' + expressPct + '%)</button>' +
+      '</div>' +
+    '</div>' +
+    (addrs.length > 0
+      ? '<div class="form-group"><label class="form-label">Pickup Address</label><select id="ce-addr-select" class="form-select" style="font-size:12.5px;">' + addrOpts + '</select></div>'
+      : '') +
+    '<div class="form-group">' +
+      '<label class="form-label">Garments / Items</label>' +
+      itemsListHtml +
+      '<div style="display:flex;gap:6px;margin-top:6px;">' +
+        '<select id="ce-add-item-select" class="form-select" style="padding:7px 9px;font-size:12px;">' + catOpts + '</select>' +
+        '<button type="button" id="ce-add-item-btn" class="btn btn-primary btn-sm" style="white-space:nowrap;">+ Add</button>' +
+      '</div>' +
+    '</div>' +
+    '<div class="form-group">' +
+      '<label class="form-label">Pickup Note (Optional)</label>' +
+      '<input id="ce-note-input" type="text" class="form-input" style="font-size:13px;" placeholder="e.g. Call before arriving, gate code..." value="' + esc(d.note || '') + '" />' +
+    '</div>' +
+    '<div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px;margin-top:12px;">' +
+      '<button type="button" class="btn btn-subtle btn-sm" data-close-modal="modal-customer-edit-order">Close</button>' +
+      '<button type="button" id="ce-save-order-btn" class="btn btn-royal btn-sm">✓ Save Changes</button>' +
+    '</div>';
 }
 
 function deleteOrderEverywhereById(orderId) {
@@ -1173,7 +1379,16 @@ function renderCustomerOrders() {
     var dateStr = new Date(ord.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
     var isCancelled = ord.status === 'Cancelled';
     var isDelivered = ord.status === 'Delivered';
-    var canCustomerCancel = ord.status === 'Pickup Requested';
+    var nowMs = Date.now();
+    var cancelPendingMs = (ord.status === 'Pickup Requested' && ord.cancelPendingUntil) ? (Number(ord.cancelPendingUntil) - nowMs) : 0;
+    var isCancelPending = cancelPendingMs > 0;
+    var confirmLeftSec = 0;
+    if (ord.status === 'Pickup Requested' && !isCancelPending && ord.createdAt) {
+      var cMs = Date.parse(ord.createdAt) || 0;
+      if (cMs > 0) confirmLeftSec = Math.max(0, Math.ceil((cMs + ORDER_COOLDOWN_MS - nowMs) / 1000));
+    }
+    var canCustomerEdit = ord.status === 'Pickup Requested' && !ord.riderArrivedAtLocation && !isCancelPending;
+    var canCustomerCancel = ord.status === 'Pickup Requested' && !isCancelPending;
     var canCustomerDelete = isCancelled || isDelivered;
     var delFee = Number(ord.deliveryFee || 0);
     var delBadge = ord.distanceKm != null
@@ -1185,50 +1400,49 @@ function renderCustomerOrders() {
 
     if (ord.items && ord.items.length > 0) {
       itemsHtml = ord.items.map(function (it) {
-        var unitStr = it.confirmedUnitPrice != null
-          ? (formatINR(it.confirmedUnitPrice) + ' (Confirmed)')
-          : formatPriceDisplay(it.minPrice, it.maxPrice, it.unitLabel);
-        return '<div style="font-size:12.5px;display:flex;justify-content:space-between;gap:8px;padding:3px 0;">' +
+        var unitHtml = it.confirmedUnitPrice != null
+          ? ('<span>' + esc(formatINR(it.confirmedUnitPrice) + ' (Confirmed)') + '</span>')
+          : formatPriceHtml(it.minPrice, it.maxPrice, it.unitLabel, it.discountPct);
+        return '<div style="font-size:12.5px;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0;">' +
           '<span>' + esc(it.name) + ' <span style="color:var(--muted);">(' + esc(it.service) + ')</span> × ' + it.qty + '</span>' +
-          '<strong>' + esc(unitStr) + '</strong>' +
+          '<strong style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end;">' + unitHtml + '</strong>' +
         '</div>';
       }).join('');
 
       var ordPct = ord.deliveryType === 'Express'
         ? (ord.expressSurchargePct != null ? Number(ord.expressSurchargePct) : 30)
         : 0;
-      var ordBaseMin = 0, ordBaseMax = 0, ordHasRange = false;
+      var ordMrpMin = 0, ordBaseMin = 0, ordBaseMax = 0, ordHasRange = false;
       for (var k = 0; k < ord.items.length; k++) {
         var r = ord.items[k];
-        var uMin = r.confirmedUnitPrice != null ? Number(r.confirmedUnitPrice) : Number(r.minPrice);
-        var uMax = r.confirmedUnitPrice != null
-          ? Number(r.confirmedUnitPrice)
-          : (r.maxPrice != null && Number(r.maxPrice) > Number(r.minPrice) ? Number(r.maxPrice) : uMin);
-        if (r.confirmedUnitPrice == null && ((r.maxPrice != null && Number(r.maxPrice) > Number(r.minPrice)) || r.unitLabel)) {
+        var dP = Number(r.discountPct || 0);
+        var rawMin = Number(r.minPrice || 0);
+        var rawMax = (r.maxPrice != null && Number(r.maxPrice) > rawMin) ? Number(r.maxPrice) : rawMin;
+        var uMin = r.confirmedUnitPrice != null ? Number(r.confirmedUnitPrice) : getDiscountedPrice(rawMin, dP);
+        var uMax = r.confirmedUnitPrice != null ? Number(r.confirmedUnitPrice) : getDiscountedPrice(rawMax, dP);
+        if (r.confirmedUnitPrice == null && ((r.maxPrice != null && Number(r.maxPrice) > rawMin) || r.unitLabel)) {
           ordHasRange = true;
         }
+        ordMrpMin += (r.confirmedUnitPrice != null ? uMin : rawMin) * r.qty;
         ordBaseMin += uMin * r.qty;
         ordBaseMax += uMax * r.qty;
       }
+      var ordSaved = Math.max(0, ordMrpMin - ordBaseMin);
       var ordSurMin = ord.deliveryType === 'Express' ? calcExpressChargeForAmount(ordBaseMin, ordPct) : 0;
       var ordSurMax = ord.deliveryType === 'Express' ? calcExpressChargeForAmount(ordBaseMax, ordPct) : 0;
       var tot = {
-        baseMin: ordBaseMin,
-        baseMax: ordBaseMax,
-        surchargePct: ordPct,
-        surchargeMin: ordSurMin,
-        surchargeMax: ordSurMax,
-        deliveryFee: delFee,
         totalMin: ordBaseMin + ordSurMin + delFee,
         totalMax: ordBaseMax + ordSurMax + delFee,
         hasRange: ordHasRange
       };
       var totVal = tot.hasRange
-        ? (formatINR(tot.totalMin) + ' – ' + formatINR(tot.totalMax) + ' (Pending final confirmation)')
+        ? (formatINR(tot.totalMin) + ' – ' + formatINR(tot.totalMax) + ' (Est.)')
         : formatINR(tot.totalMin);
-      totalHtml = '<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);display:flex;justify-content:space-between;font-size:13.5px;">' +
-        '<span>Total (' + esc(ord.deliveryType) + ')</span><strong>' + totVal + '</strong>' +
-      '</div>';
+      totalHtml =
+        (ordSaved > 0 ? '<div style="margin-top:6px;display:flex;justify-content:space-between;font-size:12px;color:var(--green);font-weight:800;"><span>Discount Saved</span><strong>−' + formatINR(ordSaved) + '</strong></div>' : '') +
+        '<div style="margin-top:6px;padding-top:8px;border-top:1px solid var(--border);display:flex;justify-content:space-between;font-size:13.5px;">' +
+          '<span>Total (' + esc(ord.deliveryType) + ')</span><strong>' + totVal + '</strong>' +
+        '</div>';
     } else {
       itemsHtml = '<div style="font-size:12.5px;color:var(--muted);">Instant Doorstep Pickup (' + esc(ord.deliveryType) + ' Delivery)</div>';
     }
@@ -1254,15 +1468,27 @@ function renderCustomerOrders() {
       ? '<div style="font-size:12px;font-weight:800;color:var(--royal-deep);margin-top:4px;">👕 Picked Up Count: ' + Number(ord.pieceCount) + ' piece(s)</div>'
       : '';
     var approvedPhotosHtml = pieceSummaryHtml + custBillHtml + buildCustomerApprovedPhotosHtml(ord);
-    var cancelBtnHtml = canCustomerCancel
-      ? '<button type="button" class="btn btn-danger btn-sm btn-block" data-cust-cancel-order="' + esc(ord.orderId) + '">Cancel Pickup</button>'
-      : '';
+    var actionRowHtml = '';
+    if (isCancelPending) {
+      var uLeft = Math.max(1, Math.ceil(cancelPendingMs / 1000));
+      actionRowHtml =
+        '<div class="undo-cancel-card">' +
+          '<div style="font-size:12.5px;font-weight:800;color:var(--red);">⏳ Canceling pickup in <span data-undo-sec-for="' + esc(ord.orderId) + '">' + uLeft + 's</span></div>' +
+          '<button type="button" class="btn btn-royal btn-sm" style="padding:7px 14px;font-size:12px;white-space:nowrap;" data-cust-undo-cancel="' + esc(ord.orderId) + '">↩️ Undo Cancel</button>' +
+        '</div>';
+    } else if (canCustomerEdit || canCustomerCancel) {
+      actionRowHtml =
+        '<div style="display:grid;grid-template-columns:' + (canCustomerEdit && canCustomerCancel ? '1fr 1fr' : '1fr') + ';gap:8px;margin-top:10px;">' +
+          (canCustomerEdit ? '<button type="button" class="btn btn-outline btn-sm" data-cust-edit-order="' + esc(ord.orderId) + '">✏️ Edit Order</button>' : '') +
+          (canCustomerCancel ? '<button type="button" class="btn btn-danger btn-sm" data-cust-cancel-order="' + esc(ord.orderId) + '">Cancel Pickup</button>' : '') +
+        '</div>';
+    }
     var deleteHistoryBtnHtml = canCustomerDelete
-      ? '<button type="button" class="btn btn-subtle btn-sm btn-block" data-cust-delete-order="' + esc(ord.orderId) + '">🗑️ Delete from History</button>'
+      ? '<div style="margin-top:10px;"><button type="button" class="btn btn-subtle btn-sm btn-block" data-cust-delete-order="' + esc(ord.orderId) + '">🗑️ Delete from History</button></div>'
       : '';
 
     var progressMap = {
-      'Pickup Requested': 'Step 1/5: Pickup requested — Rider/Shop notified',
+      'Pickup Requested': '✓ Order Confirmed — Rider/Shop notified',
       'Picked Up': 'Step 2/5: Garments picked up from your doorstep',
       'In Processing': 'Step 3/5: Cleaning & care in progress at Sakura',
       'Ready for Delivery': 'Step 4/5: Ready & packed for delivery',
@@ -1270,22 +1496,24 @@ function renderCustomerOrders() {
       'Cancelled': 'Order canceled'
     };
     var progText = progressMap[ord.status] || ord.status;
+    var progBannerHtml = (confirmLeftSec > 0)
+      ? '<div class="order-confirm-bar"><span>⏳ Confirming order in <strong data-confirm-sec-for="' + esc(ord.orderId) + '">' + confirmLeftSec + 's</strong></span><span style="font-size:11px;font-weight:700;">Edit / Cancel available</span></div>'
+      : '<div style="font-size:12px;font-weight:700;color:var(--royal-deep);background:var(--royal-soft);border:1px solid var(--royal-border);padding:6px 10px;border-radius:8px;margin-bottom:6px;">🔔 ' + esc(progText) + '</div>';
     return (
       '<div class="card">' +
         '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
           '<strong style="font-size:14.5px;">' + esc(ord.orderId) + '</strong>' +
-          '<span class="status-pill' + (isCancelled ? ' cancelled' : '') + '">' + esc(ord.status) + '</span>' +
+          '<span class="status-pill' + (isCancelled ? ' cancelled' : '') + '">' + esc(isCancelPending ? 'Canceling...' : ord.status) + '</span>' +
         '</div>' +
-        '<div style="font-size:12px;font-weight:700;color:var(--royal-deep);background:var(--royal-soft);border:1px solid var(--royal-border);padding:6px 10px;border-radius:8px;margin-bottom:6px;">🔔 ' + esc(progText) + '</div>' +
-        '<div style="font-size:11.5px;color:var(--muted);margin-bottom:4px;">' + esc(dateStr) + ' • ' + esc(ord.addressLabel) + '</div>' +
+        progBannerHtml +
+        '<div style="font-size:11.5px;color:var(--muted);margin-bottom:4px;">' + esc(dateStr) + ' • ' + esc(ord.addressLabel) + (ord.editedAt ? ' • Edited' : '') + '</div>' +
         '<div style="font-size:11.5px;color:var(--royal-deep);font-weight:700;margin-bottom:8px;">🚚 ' + esc(delBadge) + '</div>' +
+        (ord.note ? '<div style="font-size:11.5px;color:#B45309;font-weight:700;margin-bottom:6px;">📝 ' + esc(ord.note) + '</div>' : '') +
         itemsHtml +
         totalHtml +
         approvedPhotosHtml +
-        '<div style="display:flex;flex-direction:column;gap:6px;margin-top:10px;">' +
-          cancelBtnHtml +
-          deleteHistoryBtnHtml +
-        '</div>' +
+        actionRowHtml +
+        deleteHistoryBtnHtml +
       '</div>'
     );
   }).join('');
@@ -1978,3 +2206,107 @@ document.getElementById('topbar-weather-pill').addEventListener('click', functio
     }
   });
 })();
+
+
+var custEditModalBody = document.getElementById('cust-edit-order-body');
+if (custEditModalBody) {
+  custEditModalBody.addEventListener('click', function (e) {
+    if (!customerEditDraft) return;
+    var spBtn = e.target.closest('[data-ce-speed]');
+    if (spBtn) {
+      var noteEl = document.getElementById('ce-note-input');
+      if (noteEl) customerEditDraft.note = noteEl.value.trim();
+      customerEditDraft.deliveryType = spBtn.getAttribute('data-ce-speed') === 'Express' ? 'Express' : 'Standard';
+      renderCustomerEditOrderModalBody();
+      return;
+    }
+    var qBtn = e.target.closest('[data-ce-qty]');
+    if (qBtn) {
+      var noteEl2 = document.getElementById('ce-note-input');
+      if (noteEl2) customerEditDraft.note = noteEl2.value.trim();
+      var idx = Number(qBtn.getAttribute('data-ce-idx'));
+      var delta = Number(qBtn.getAttribute('data-ce-qty'));
+      if (customerEditDraft.items[idx]) {
+        var nextQ = Number(customerEditDraft.items[idx].qty || 1) + delta;
+        if (nextQ <= 0) customerEditDraft.items.splice(idx, 1);
+        else customerEditDraft.items[idx].qty = nextQ;
+        renderCustomerEditOrderModalBody();
+      }
+      return;
+    }
+    if (e.target.id === 'ce-add-item-btn') {
+      var noteEl3 = document.getElementById('ce-note-input');
+      if (noteEl3) customerEditDraft.note = noteEl3.value.trim();
+      var sel = document.getElementById('ce-add-item-select');
+      var itemId = sel ? sel.value : '';
+      if (!itemId) { showToast('Select a garment to add.'); return; }
+      var found = findCatalogItem(itemId);
+      if (!found) return;
+      var it = found.item;
+      var existing = customerEditDraft.items.find(function (x) { return x.itemId === it.id; });
+      if (existing) {
+        existing.qty = Number(existing.qty || 1) + 1;
+      } else {
+        var isRng = it.maxPrice != null && Number(it.maxPrice) > Number(it.minPrice);
+        customerEditDraft.items.push({
+          itemId: it.id,
+          name: it.name,
+          categoryName: found.category.name,
+          service: it.service,
+          unitLabel: it.unitLabel || '',
+          qty: 1,
+          minPrice: Number(it.minPrice),
+          maxPrice: isRng ? Number(it.maxPrice) : null,
+          discountPct: Number(it.discountPct || 0),
+          confirmedUnitPrice: null
+        });
+      }
+      renderCustomerEditOrderModalBody();
+      return;
+    }
+    if (e.target.id === 'ce-save-order-btn') {
+      var ord = state.orders.find(function (o) { return o && o.orderId === customerEditDraft.orderId; });
+      if (!ord || ord.status !== 'Pickup Requested' || ord.riderArrivedAtLocation) {
+        closeModal('modal-customer-edit-order');
+        showToast('Order can no longer be edited.');
+        return;
+      }
+      var noteEl4 = document.getElementById('ce-note-input');
+      var noteVal = noteEl4 ? noteEl4.value.trim() : (customerEditDraft.note || '');
+      var addrSel = document.getElementById('ce-addr-select');
+      var cust = getCurrentCustomer();
+      if (addrSel && cust && Array.isArray(cust.addresses)) {
+        var chosenAddr = cust.addresses[Number(addrSel.value)];
+        if (chosenAddr) {
+          var dInfo = getAddressDeliveryInfo(chosenAddr);
+          if (dInfo.outOfRange) {
+            showToast('Selected address is outside our ' + dInfo.maxKm + ' km pickup range.');
+            return;
+          }
+          ord.addressLabel = chosenAddr.label;
+          ord.addressText = chosenAddr.text;
+          ord.lat = chosenAddr.lat;
+          ord.lng = chosenAddr.lng;
+          ord.mapsUrl = chosenAddr.mapsUrl || (chosenAddr.lat != null ? ('https://maps.google.com/?q=' + chosenAddr.lat + ',' + chosenAddr.lng) : '');
+          ord.distanceKm = dInfo.distanceKm;
+          ord.deliveryFee = dInfo.fee;
+        }
+      }
+      ord.deliveryType = customerEditDraft.deliveryType;
+      ord.expressSurchargePct = ord.deliveryType === 'Express'
+        ? Number(state.settings.expressSurchargePct != null ? state.settings.expressSurchargePct : 30)
+        : 0;
+      ord.expressRule = ord.deliveryType === 'Express' ? 'pct_or_min50' : 'none';
+      ord.items = customerEditDraft.items;
+      ord.note = noteVal;
+      ord.editedAt = new Date().toISOString();
+      writeJSON(KEYS.ORDERS, state.orders);
+      pushOrderToCloud(ord);
+      showRoleNotification('admin', '✏️ Order Edited (' + ord.orderId + ')', (ord.customerName || 'Customer') + ' updated order ' + ord.orderId + ' (' + ord.deliveryType + ').', { orderId: ord.orderId, eventType: 'order_edited' });
+      customerEditDraft = null;
+      closeModal('modal-customer-edit-order');
+      renderCustomerOrders();
+      showToast('✅ Order ' + ord.orderId + ' updated!');
+    }
+  });
+}

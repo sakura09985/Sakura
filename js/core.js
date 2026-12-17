@@ -22,6 +22,8 @@ var KEYS = {
   ORDERS: 'sakura_orders_v1',
   CATALOG: 'sakura_catalog_v1',
   CATALOG_VER: 'sakura_catalog_ver_v1',
+  CATALOG_DIRTY: 'sakura_catalog_dirty_v1',
+  CATALOG_BUNDLE_VER: 'sakura_catalog_bundle_ver_v1',
   SETTINGS: 'sakura_settings_v1',
   PINS: 'sakura_pins_v1',
   STAFF_ROLE: 'sakura_staff_role_v1',
@@ -191,14 +193,30 @@ function renderFirstOrderBadgeHtml(ord, isHindi) {
 }
 
 
-var CATEGORY_ICONS = {
-  cat_1: '👔', cat_2: '👗', cat_3: '🧸', cat_4: '🧥', cat_5: '❄️',
-  cat_6: '💨', cat_7: '🧺', cat_8: '✨', cat_9: '🛋️', cat_10: '🏡',
-  cat_11: '🧳', cat_12: '👟', cat_13: '🪟', cat_14: '🛏️'
+/* =========================================================
+   PROFESSIONAL CUSTOM VECTOR SVG ICONS PER CATEGORY (NO EMOJIS)
+   ========================================================= */
+var CATEGORY_SVG_PATHS = {
+  mens: '<path d="M9 3l3 2.5L15 3l4.5 2.5L21 9.5l-3.2 1.8V21H6.2v-9.7L3 9.5l1.5-4L9 3z"/><path d="M12 5.5v4.5"/><path d="M10.8 10l1.2 6.5 1.2-6.5"/>',
+  ladies: '<path d="M9.5 3.5L12 6l2.5-2.5 2 2-1.8 4.2L19 20.5H5l4.3-10.8-1.8-4.2 2-2z"/><path d="M9.3 9.7h5.4"/>',
+  kids: '<path d="M8.5 4h7l2.5 3.5-2 1.8V14l-1.5 6.5h-5L8 14V9.3L6 7.5 8.5 4z"/><circle cx="12" cy="10.2" r="1.4"/><path d="M10 15.5h4"/>',
+  unisex: '<path d="M8 4.5a4 4 0 0 1 8 0l3.5 3-1.5 3.5-1.5-.8V20.5h-9V10.2L6 11 4.5 7.5 8 4.5z"/><path d="M10 7.5v3.5M14 7.5v3.5"/><path d="M9.5 15.5h5v3h-5z"/>',
+  winter: '<path d="M8.5 3.5h7L20 7.5l-1.8 3.5-1.7-.7V20.5h-9V10.3l-1.7.7L4 7.5l4.5-4z"/><path d="M12 3.5v17"/><path d="M8 11.5h8M8 15.5h8"/>',
+  steam_iron: '<path d="M4 17.5h16.5l-1.8-6.2a4.5 4.5 0 0 0-4.3-3.3H8.5"/><path d="M6.5 11.5h11.2"/><path d="M4 17.5c0-3.3 2.5-6 6-6"/><path d="M9 4.5v2M12.5 3.5v2.5M16 4.5v2"/>',
+  iron: '<path d="M3.5 17.5h17l-1.7-5.8a4.2 4.2 0 0 0-4-3H9.5"/><path d="M3.5 17.5c0-3 2.4-5.5 5.6-5.5h9.4"/><path d="M7.5 15h2M12 15h2"/>',
+  laundry: '<rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M4 7.5h16"/><circle cx="7.5" cy="5.3" r="0.8"/><circle cx="10.3" cy="5.3" r="0.8"/><circle cx="12" cy="14" r="4.3"/><path d="M9 14.3c1-1 2-1 3 0s2 1 3 0"/>',
+  charak: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z"/><path d="M5.5 15.5l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6.6-1.5z"/>',
+  upholstery: '<path d="M5 10.5V7.5a2.5 2.5 0 0 1 2.5-2.5h9A2.5 2.5 0 0 1 19 7.5v3"/><path d="M3.5 11.5a1.5 1.5 0 0 1 3 0v2.5h11v-2.5a1.5 1.5 0 0 1 3 0v5.5a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5v-5.5z"/><path d="M6 18.5v2M18 18.5v2"/>',
+  house_care: '<path d="M3.5 11L12 3.8l8.5 7.2"/><path d="M6 9.5V20h12V9.5"/><path d="M12 11.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1z"/>',
+  bags: '<rect x="5" y="7.5" width="14" height="12.5" rx="2.5"/><path d="M9 7.5V5.8A2.3 2.3 0 0 1 11.3 3.5h1.4A2.3 2.3 0 0 1 15 5.8v1.7"/><path d="M5 12h14"/><path d="M11 12v2.2h2V12"/>',
+  footwear: '<path d="M3.5 15.5v2a1.5 1.5 0 0 0 1.5 1.5h14.5a1.5 1.5 0 0 0 1.5-1.5v-.7a2.5 2.5 0 0 0-1.9-2.4l-4.2-1.1-2.6-4.1-2.3.8a3.2 3.2 0 0 1-3.4-.8L5.3 8 3.5 12v3.5z"/><path d="M3.5 16.5h17"/>',
+  blankets: '<rect x="4" y="5" width="16" height="5.5" rx="2.2"/><rect x="4" y="10.5" width="16" height="5.5" rx="2.2"/><path d="M6 16h12a2 2 0 0 1 2 2v1H4v-1a2 2 0 0 1 2-2z"/><path d="M9 7.7h6M9 13.2h6"/>',
+  accessories: '<path d="M4.5 9.5L10.5 12l-6 2.5V9.5zM19.5 9.5L13.5 12l6 2.5V9.5z"/><circle cx="12" cy="12" r="2.2"/><path d="M12 14.2v5.3"/>',
+  curtains: '<path d="M3.5 4.5h17"/><path d="M5.5 4.5v15.5c2.2-1.2 4-3.5 4.5-7.5V4.5"/><path d="M18.5 4.5v15.5c-2.2-1.2-4-3.5-4.5-7.5V4.5"/>',
+  default_hanger: '<path d="M12 6.5a2 2 0 1 0-2-2"/><path d="M12 6.5v2L3.8 14.3a1.5 1.5 0 0 0 .9 2.7h14.6a1.5 1.5 0 0 0 .9-2.7L12 8.5z"/>'
 };
 
-function getCategoryIcon(catId) {
-  if (CATEGORY_ICONS[catId]) return CATEGORY_ICONS[catId];
+function resolveCategoryIconKey(catId) {
   var name = '';
   if (typeof state !== 'undefined' && Array.isArray(state.catalog)) {
     for (var i = 0; i < state.catalog.length; i++) {
@@ -209,216 +227,47 @@ function getCategoryIcon(catId) {
     }
   }
   if (!name) name = String(catId || '').toLowerCase();
-  if (name.indexOf('ladies') !== -1 || name.indexOf('women') !== -1) return '👗';
-  if (name.indexOf('men') !== -1) return '👔';
-  if (name.indexOf('kid') !== -1) return '🧸';
-  if (name.indexOf('unisex') !== -1) return '🧥';
-  if (name.indexOf('winter') !== -1) return '❄️';
-  if (name.indexOf('steam') !== -1) return '💨';
-  if (name.indexOf('iron') !== -1) return '🔥';
-  if (name.indexOf('laundry') !== -1) return '🧺';
-  if (name.indexOf('charak') !== -1) return '✨';
-  if (name.indexOf('upholstery') !== -1 || name.indexOf('sofa') !== -1 || name.indexOf('mattress') !== -1) return '🛋️';
-  if (name.indexOf('house') !== -1 || name.indexOf('home') !== -1) return '🏡';
-  if (name.indexOf('bag') !== -1 || name.indexOf('trolley') !== -1) return '🧳';
-  if (name.indexOf('foot') !== -1 || name.indexOf('shoe') !== -1) return '👟';
-  if (name.indexOf('curtain') !== -1) return '🪟';
-  if (name.indexOf('blanket') !== -1 || name.indexOf('quilt') !== -1) return '🛏️';
-  return '🌸';
+  if (name.indexOf('ladies') !== -1 || name.indexOf('women') !== -1 || name.indexOf('saree') !== -1) return 'ladies';
+  if (name.indexOf('men') !== -1) return 'mens';
+  if (name.indexOf('kid') !== -1 || name.indexOf('child') !== -1 || name.indexOf('baby') !== -1) return 'kids';
+  if (name.indexOf('unisex') !== -1) return 'unisex';
+  if (name.indexOf('winter') !== -1 || name.indexOf('woolen') !== -1 || name.indexOf('jacket') !== -1) return 'winter';
+  if (name.indexOf('steam') !== -1) return 'steam_iron';
+  if (name.indexOf('iron') !== -1 || name.indexOf('press') !== -1) return 'iron';
+  if (name.indexOf('laundry') !== -1 || name.indexOf('wash') !== -1) return 'laundry';
+  if (name.indexOf('charak') !== -1 || name.indexOf('polish') !== -1) return 'charak';
+  if (name.indexOf('upholstery') !== -1 || name.indexOf('sofa') !== -1 || name.indexOf('mattress') !== -1 || name.indexOf('carpet') !== -1) return 'upholstery';
+  if (name.indexOf('house') !== -1 || name.indexOf('home') !== -1) return 'house_care';
+  if (name.indexOf('bag') !== -1 || name.indexOf('trolley') !== -1 || name.indexOf('luggage') !== -1) return 'bags';
+  if (name.indexOf('foot') !== -1 || name.indexOf('shoe') !== -1 || name.indexOf('sneaker') !== -1) return 'footwear';
+  if (name.indexOf('blanket') !== -1 || name.indexOf('quilt') !== -1 || name.indexOf('rajai') !== -1) return 'blankets';
+  if (name.indexOf('accessor') !== -1 || name.indexOf('tie') !== -1 || name.indexOf('cap') !== -1 || name.indexOf('scarf') !== -1) return 'accessories';
+  if (name.indexOf('curtain') !== -1) return 'curtains';
+  return 'default_hanger';
+}
+
+function getCategoryIconSvg(catId, sizePx) {
+  var key = resolveCategoryIconKey(catId);
+  var paths = CATEGORY_SVG_PATHS[key] || CATEGORY_SVG_PATHS.default_hanger;
+  var sz = Number(sizePx || 22);
+  return '<svg viewBox="0 0 24 24" width="' + sz + '" height="' + sz + '" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths + '</svg>';
+}
+
+function getCategoryIcon(catId) {
+  return getCategoryIconSvg(catId, 20);
 }
 
 function buildDefaultCatalog() {
+  if (typeof window !== 'undefined' && Array.isArray(window.SAKURA_DEFAULT_CATALOG) && window.SAKURA_DEFAULT_CATALOG.length > 0) {
+    try { return JSON.parse(JSON.stringify(window.SAKURA_DEFAULT_CATALOG)); } catch (e) {}
+  }
   return [
     {
-      id: 'cat_1',
-      name: "MEN'S WEAR (Dry Clean)",
+      id: 'cat_men_s_wear',
+      name: "Men's Wear",
       visible: true,
       items: [
-        { id: 'itm_1', name: 'Shirt / T-Shirt / Pant', minPrice: 100, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_2', name: 'Kurta', minPrice: 110, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_3', name: 'Wasket', minPrice: 120, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_4', name: 'Sweatshirt', minPrice: 120, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_5', name: 'Blazer', minPrice: 190, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_6', name: 'Kurta Pyjama', minPrice: 190, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_7', name: 'Coat Pant', minPrice: 260, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_8', name: 'Kurta Pyjama & Wasket', minPrice: 260, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_9', name: 'Leather Jacket', minPrice: 300, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_10', name: 'Sherwani Set', minPrice: 340, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_11', name: 'Coat Pant 3 Piece', minPrice: 340, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_12', name: 'Indo-Western', minPrice: 250, maxPrice: 370, service: 'Dry Clean', visible: true },
-        { id: 'itm_13', name: 'Coat Pant 5 Piece', minPrice: 450, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_14', name: 'Shirt – Steam Iron', minPrice: 25, maxPrice: null, service: 'Steam Iron', visible: true }
-      ]
-    },
-    {
-      id: 'cat_2',
-      name: 'LADIES WEAR (Dry Clean)',
-      visible: true,
-      items: [
-        { id: 'itm_15', name: 'Blouse', minPrice: 100, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_16', name: 'Palazzo Pants', minPrice: 100, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_17', name: 'Kurti', minPrice: 110, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_18', name: 'Trench Kurta', minPrice: 120, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_19', name: 'Long/Heavy Shrug / Woolen Shrug', minPrice: 140, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_20', name: 'Anarkali Kurta', minPrice: 150, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_21', name: 'Ladies Dress / Ladies Long Pullover / One Piece', minPrice: 180, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_22', name: 'Skirt', minPrice: 180, maxPrice: 300, service: 'Dry Clean', visible: true },
-        { id: 'itm_23', name: 'Suit', minPrice: 180, maxPrice: 300, service: 'Dry Clean', visible: true },
-        { id: 'itm_24', name: 'Anarkali Suit', minPrice: 200, maxPrice: 320, service: 'Dry Clean', visible: true },
-        { id: 'itm_25', name: 'Palazzo Suit', minPrice: 200, maxPrice: 320, service: 'Dry Clean', visible: true },
-        { id: 'itm_26', name: 'Gown', minPrice: 200, maxPrice: 450, service: 'Dry Clean', visible: true },
-        { id: 'itm_27', name: 'Saree', minPrice: 200, maxPrice: 360, service: 'Dry Clean', visible: true },
-        { id: 'itm_28', name: 'Skirt Suit', minPrice: 220, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_29', name: 'Sharara', minPrice: 240, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_30', name: 'Dupatta', minPrice: 60, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_31', name: 'Top', minPrice: 80, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_32', name: 'Stole', minPrice: 100, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_33', name: 'Lehenga', minPrice: 350, maxPrice: 999, service: 'Dry Clean', visible: true }
-      ]
-    },
-    {
-      id: 'cat_3',
-      name: 'KIDS WEAR (Dry Clean)',
-      visible: true,
-      items: [
-        { id: 'itm_34', name: 'Kids Shirt / Kids T-Shirt / Kids Pant', minPrice: 85, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_35', name: 'Kids Sweatshirt / Sweater', minPrice: 100, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_36', name: 'Kids Blazzer', minPrice: 160, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_37', name: 'Kids Kurta Pyjama', minPrice: 160, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_38', name: 'Kids Jackets / Dresses', minPrice: 160, maxPrice: 220, service: 'Dry Clean', visible: true },
-        { id: 'itm_39', name: 'Kids Coat Pant (2–3 PCS)', minPrice: 220, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_40', name: 'Kids Lehanga / Gown', minPrice: 250, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_41', name: 'Kids Kurta Pyjama – Steam Iron', minPrice: 40, maxPrice: null, service: 'Steam Iron', visible: true }
-      ]
-    },
-    {
-      id: 'cat_4',
-      name: 'UNISEX (Dry Clean)',
-      visible: true,
-      items: [
-        { id: 'itm_42', name: 'Hankie / Socks', minPrice: 40, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_43', name: 'Cap', minPrice: 80, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_44', name: 'Shorts', minPrice: 90, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_45', name: 'Pyjama / Pyjami', minPrice: 100, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_46', name: 'Jump-Suit', minPrice: 180, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_47', name: 'Woolen Overcoat', minPrice: 280, maxPrice: null, service: 'Dry Clean', visible: true }
-      ]
-    },
-    {
-      id: 'cat_5',
-      name: 'WINTER WEAR (Dry Clean)',
-      visible: true,
-      items: [
-        { id: 'itm_48', name: 'Woolen Top / Woolen Upper / Woolen Bottom', minPrice: 120, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_49', name: 'Sweater', minPrice: 150, maxPrice: null, service: 'Dry Clean', visible: true },
-        { id: 'itm_50', name: 'Hoodie / Jacket', minPrice: 200, maxPrice: null, service: 'Dry Clean', visible: true }
-      ]
-    },
-    {
-      id: 'cat_6',
-      name: 'STEAM IRON',
-      visible: true,
-      items: [
-        { id: 'itm_51', name: 'Blouse / Kids Kurta / Kurti', minPrice: 20, maxPrice: null, service: 'Steam Iron', visible: true },
-        { id: 'itm_52', name: 'Dupatta / Shrug / Stole / Pant', minPrice: 25, maxPrice: null, service: 'Steam Iron', visible: true },
-        { id: 'itm_53', name: 'Sweat-Shirt / Hoodies / Kurta', minPrice: 30, maxPrice: null, service: 'Steam Iron', visible: true },
-        { id: 'itm_54', name: 'Wasket / Kids Frock', minPrice: 40, maxPrice: null, service: 'Steam Iron', visible: true },
-        { id: 'itm_55', name: 'Blazzer', minPrice: 50, maxPrice: null, service: 'Steam Iron', visible: true },
-        { id: 'itm_56', name: 'Suit 2 PCS', minPrice: 50, maxPrice: null, service: 'Steam Iron', visible: true },
-        { id: 'itm_57', name: 'Anarkali Suit / Kids Lehenga / Gown / Kurta Pyjama / One Piece / Suit 3 PCS / Curtain', minPrice: 60, maxPrice: null, service: 'Steam Iron', visible: true },
-        { id: 'itm_58', name: 'Coat Pant', minPrice: 70, maxPrice: null, service: 'Steam Iron', visible: true },
-        { id: 'itm_59', name: 'Woolen Overcoat / Palazzo Set / Saree', minPrice: 80, maxPrice: null, service: 'Steam Iron', visible: true },
-        { id: 'itm_60', name: 'Sherwani', minPrice: 120, maxPrice: 180, service: 'Steam Iron', visible: true },
-        { id: 'itm_61', name: 'Coat Pant 3 PCS', minPrice: 120, maxPrice: null, service: 'Steam Iron', visible: true },
-        { id: 'itm_62', name: 'Lehenga / Gown', minPrice: 80, maxPrice: 220, service: 'Steam Iron', visible: true }
-      ]
-    },
-    {
-      id: 'cat_7',
-      name: 'LAUNDRY',
-      visible: true,
-      items: [
-        { id: 'itm_63', name: 'Innerwear', minPrice: 10, maxPrice: null, service: 'Laundry', visible: true },
-        { id: 'itm_64', name: 'Hankie / Socks', minPrice: 15, maxPrice: null, service: 'Laundry', visible: true },
-        { id: 'itm_65', name: 'Towel', minPrice: 30, maxPrice: null, service: 'Laundry', visible: true },
-        { id: 'itm_66', name: 'Shirt / T-Shirt / Pant', minPrice: 40, maxPrice: null, service: 'Laundry', visible: true },
-        { id: 'itm_67', name: 'Woolen Upper / Bottom', minPrice: 50, maxPrice: null, service: 'Laundry', visible: true },
-        { id: 'itm_68', name: 'Sweater / Hoodie / Bed-Sheet', minPrice: 60, maxPrice: null, service: 'Laundry', visible: true }
-      ]
-    },
-    {
-      id: 'cat_8',
-      name: 'CHARAK SERVICE',
-      visible: true,
-      items: [
-        { id: 'itm_69', name: 'Shirt', minPrice: 100, maxPrice: null, service: 'Charak', visible: true },
-        { id: 'itm_70', name: 'Kurta / Saree', minPrice: 120, maxPrice: null, service: 'Charak', visible: true },
-        { id: 'itm_71', name: 'Coat Pant', minPrice: 150, maxPrice: null, service: 'Charak', visible: true },
-        { id: 'itm_72', name: 'Kurta Pyjama', minPrice: 200, maxPrice: null, service: 'Charak', visible: true }
-      ]
-    },
-    {
-      id: 'cat_9',
-      name: 'UPHOLSTERY SERVICES (Dry Clean)',
-      visible: true,
-      items: [
-        { id: 'itm_73', name: 'Carpet', minPrice: 35, maxPrice: null, unitLabel: '/ sq. ft.', service: 'Upholstery', visible: true },
-        { id: 'itm_74', name: 'Sofa', minPrice: 350, maxPrice: null, service: 'Upholstery', visible: true },
-        { id: 'itm_75', name: 'Single Mattress (S/S)', minPrice: 399, maxPrice: null, service: 'Upholstery', visible: true },
-        { id: 'itm_76', name: 'Single Mattress (D/S)', minPrice: 599, maxPrice: null, service: 'Upholstery', visible: true },
-        { id: 'itm_77', name: 'Bed Headboard', minPrice: 699, maxPrice: null, service: 'Upholstery', visible: true },
-        { id: 'itm_78', name: 'Double Mattress (S/S)', minPrice: 799, maxPrice: null, service: 'Upholstery', visible: true },
-        { id: 'itm_79', name: 'Double Mattress (D/S)', minPrice: 1199, maxPrice: null, service: 'Upholstery', visible: true }
-      ]
-    },
-    {
-      id: 'cat_10',
-      name: 'HOUSE CARE',
-      visible: true,
-      items: [
-        { id: 'itm_80', name: 'Bed Sheet', minPrice: 150, maxPrice: null, service: 'Other', visible: true }
-      ]
-    },
-    {
-      id: 'cat_11',
-      name: 'BAG CLEANING',
-      visible: true,
-      items: [
-        { id: 'itm_81', name: 'Backpack', minPrice: 280, maxPrice: null, service: 'Other', visible: true },
-        { id: 'itm_82', name: 'Trekking Bag', minPrice: 390, maxPrice: null, service: 'Other', visible: true },
-        { id: 'itm_83', name: 'Trolley Small / Mid / Big', minPrice: 420, maxPrice: 620, service: 'Other', visible: true }
-      ]
-    },
-    {
-      id: 'cat_12',
-      name: 'FOOTWEAR CLEANING',
-      visible: true,
-      items: [
-        { id: 'itm_84', name: 'Standard Shoe Cleaning', minPrice: 220, maxPrice: null, service: 'Footwear', visible: true },
-        { id: 'itm_85', name: 'Premium Shoe Cleaning', minPrice: 330, maxPrice: null, service: 'Footwear', visible: true }
-      ]
-    },
-    {
-      id: 'cat_13',
-      name: 'CURTAINS',
-      visible: true,
-      items: [
-        { id: 'itm_86', name: 'Curtain Light to Heavy', minPrice: 140, maxPrice: 200, service: 'Other', visible: true },
-        { id: 'itm_87', name: 'Curtain Iron', minPrice: 60, maxPrice: null, service: 'Steam Iron', visible: true },
-        { id: 'itm_88', name: 'Curtain Steam Iron', minPrice: 60, maxPrice: null, service: 'Steam Iron', visible: true }
-      ]
-    },
-    {
-      id: 'cat_14',
-      name: 'BLANKET & QUILTS',
-      visible: true,
-      items: [
-        { id: 'itm_89', name: 'Fiber Quilt Single Bed', minPrice: 300, maxPrice: null, service: 'Other', visible: true },
-        { id: 'itm_90', name: 'Fiber Quilt Double Bed', minPrice: 500, maxPrice: null, service: 'Other', visible: true },
-        { id: 'itm_91', name: 'Blanket (SB/SP)', minPrice: 200, maxPrice: null, service: 'Other', visible: true },
-        { id: 'itm_92', name: 'Blanket (SB/DP)', minPrice: 250, maxPrice: null, service: 'Other', visible: true },
-        { id: 'itm_93', name: 'Blanket (DB/SP)', minPrice: 300, maxPrice: null, service: 'Other', visible: true },
-        { id: 'itm_94', name: 'Blanket (DB/DP)', minPrice: 360, maxPrice: null, service: 'Other', visible: true }
+        { id: 'itm_1', name: 'Shirt / T-Shirt / Pant', minPrice: 100, maxPrice: null, discountPct: 20, service: 'Dry Clean', visible: true }
       ]
     }
   ];
@@ -442,7 +291,7 @@ function writeJSON(key, val) {
 }
 
 function normalizeCatalog(catList) {
-  if (!Array.isArray(catList)) return buildDefaultCatalog();
+  if (!Array.isArray(catList) || !catList.length) return buildDefaultCatalog();
   for (var c = 0; c < catList.length; c++) {
     var items = catList[c].items || [];
     for (var i = 0; i < items.length; i++) {
@@ -452,6 +301,8 @@ function normalizeCatalog(catList) {
       if (items[i].id === 'itm_78' && items[i].service === true) {
         items[i].service = 'Upholstery';
       }
+      var d = Number(items[i].discountPct != null ? items[i].discountPct : (items[i].billSoftDiscountPct || 0));
+      items[i].discountPct = (!isNaN(d) && d > 0 && d < 100) ? Math.round(d * 100) / 100 : 0;
     }
   }
   return catList;
@@ -461,7 +312,27 @@ var state = {
   theme: window.SAKURA_INITIAL_THEME || 'light',
   settings: Object.assign({}, DEFAULT_SETTINGS, readJSON(KEYS.SETTINGS, {})),
   pins: Object.assign({}, DEFAULT_PINS, readJSON(KEYS.PINS, {})),
-  catalog: normalizeCatalog(readJSON(KEYS.CATALOG, null) || buildDefaultCatalog()),
+  catalog: (function () {
+    var saved = readJSON(KEYS.CATALOG, null);
+    var bundleVer = (typeof window !== 'undefined' && window.SAKURA_DEFAULT_CATALOG_VER) ? String(window.SAKURA_DEFAULT_CATALOG_VER) : '';
+    var seenBundle = '';
+    var hasCloudVer = '';
+    var hasDirty = '';
+    try {
+      seenBundle = String(localStorage.getItem(KEYS.CATALOG_BUNDLE_VER) || '');
+      hasCloudVer = String(localStorage.getItem(KEYS.CATALOG_VER) || '');
+      hasDirty = String(localStorage.getItem(KEYS.CATALOG_DIRTY) || '');
+    } catch (e) {}
+    if (!saved || (bundleVer && seenBundle !== bundleVer && !hasCloudVer && !hasDirty)) {
+      var fresh = buildDefaultCatalog();
+      try {
+        if (bundleVer) localStorage.setItem(KEYS.CATALOG_BUNDLE_VER, bundleVer);
+        localStorage.setItem(KEYS.CATALOG, JSON.stringify(fresh));
+      } catch (e) {}
+      return normalizeCatalog(fresh);
+    }
+    return normalizeCatalog(saved);
+  })(),
   customers: readJSON(KEYS.CUSTOMERS, {}),
   referrals: readJSON(KEYS.REFERRALS, {}),
   activePhone: localStorage.getItem(KEYS.ACTIVE_PHONE) || '',
@@ -785,6 +656,7 @@ function fbRequest(method, subPath, bodyObj, onResult) {
 }
 
 var lastLocalCatalogWriteAt = 0;
+var lastCatalogCloudError = '';
 
 function getLocalCatalogVer() {
   try { return String(localStorage.getItem(KEYS.CATALOG_VER) || ''); } catch (e) { return ''; }
@@ -794,9 +666,20 @@ function setLocalCatalogVer(ver) {
   try { if (ver) localStorage.setItem(KEYS.CATALOG_VER, String(ver)); } catch (e) {}
 }
 
+function getLocalCatalogDirtyVer() {
+  try { return String(localStorage.getItem(KEYS.CATALOG_DIRTY) || ''); } catch (e) { return ''; }
+}
+
+function setLocalCatalogDirtyVer(ver) {
+  try {
+    if (ver) localStorage.setItem(KEYS.CATALOG_DIRTY, String(ver));
+    else localStorage.removeItem(KEYS.CATALOG_DIRTY);
+  } catch (e) {}
+}
+
 // Lightweight /sakura/config (does NOT resend heavy catalog on every settings change!)
 function pushConfigToCloud(onDone) {
-  if (!getFirebaseBaseUrl()) { if (onDone) onDone(false); return; }
+  if (!getFirebaseBaseUrl()) { if (onDone) onDone(false, 'No Firebase URL'); return; }
   lastLocalConfigWriteAt = Date.now();
   var payload = {
     catalogUpdatedAt: getLocalCatalogVer() || new Date().toISOString(),
@@ -805,27 +688,46 @@ function pushConfigToCloud(onDone) {
     deletedOrderIds: Object.keys(deletedOrdersMap || {}).slice(-150),
     updatedAt: new Date().toISOString()
   };
-  sendDirectFirebase('PUT', 'config', payload, function (_, ok) {
+  sendDirectFirebase('PUT', 'config', payload, function (_, ok, errMsg) {
     if (!ok) enqueueCloudWrite('PUT', 'config', payload);
-    if (onDone) onDone(ok);
+    if (onDone) onDone(ok, errMsg || '');
   });
 }
 
 // Heavy Rate List / Hitech BillSoft Excel Data goes to its own dedicated /sakura/catalog node!
+// Protected with CATALOG_DIRTY so refresh NEVER reverts to old cloud rates if Firebase write failed/pending!
 function pushCatalogToCloud(onDone) {
-  if (!getFirebaseBaseUrl()) { if (onDone) onDone(false); return; }
   lastLocalCatalogWriteAt = Date.now();
   var ver = new Date().toISOString();
-  setLocalCatalogVer(ver);
+  setLocalCatalogDirtyVer(ver);
+  writeJSON(KEYS.CATALOG, state.catalog);
+  if (!getFirebaseBaseUrl()) {
+    lastCatalogCloudError = 'Firebase URL not configured';
+    if (onDone) onDone(false, lastCatalogCloudError);
+    return;
+  }
   var catPayload = {
     catalog: state.catalog,
     updatedAt: ver
   };
-  sendDirectFirebase('PUT', 'catalog', catPayload, function (_, ok) {
-    if (!ok) enqueueCloudWrite('PUT', 'catalog', catPayload);
+  sendDirectFirebase('PUT', 'catalog', catPayload, function (_, okCat, errCat) {
+    if (!okCat) {
+      lastCatalogCloudError = errCat || 'Firebase rejected /sakura/catalog write';
+      enqueueCloudWrite('PUT', 'catalog', catPayload);
+      if (onDone) onDone(false, lastCatalogCloudError);
+      return;
+    }
+    // Catalog confirmed written to Firebase! Clear dirty flag & save verified version.
+    lastCatalogCloudError = '';
+    setLocalCatalogDirtyVer('');
+    setLocalCatalogVer(ver);
     // Notify all phones via tiny catalogUpdatedAt timestamp inside /sakura/config
-    pushConfigToCloud(function (okCfg) {
-      if (onDone) onDone(ok && okCfg);
+    pushConfigToCloud(function (okCfg, errCfg) {
+      if (!okCfg) {
+        // Still keep catalog synced — /sakura/catalog itself IS updated!
+        lastCatalogCloudError = errCfg ? ('Catalog saved, config ping failed: ' + errCfg) : '';
+      }
+      if (onDone) onDone(true, lastCatalogCloudError);
     });
   });
 }
@@ -978,7 +880,7 @@ function computeStateFingerprint() {
       s: state.settings,
       cLen: (state.catalog || []).length, cVer: getLocalCatalogVer(),
       o: (state.orders || []).map(function (x) {
-        return [x.orderId, x.status, x.hiddenForCustomer, x.riderAppointed, x.riderArrivedAtLocation, x.riderDamageChecked, x.handoverConfirmed, x.vendorReceived, x.vendorReadyAt, x.shopReturnConfirmed, x.vendorIssueNote, x.riderDeliveryArrived, x.paymentStatus, x.assignedEmployeeId, (x.items || []).length, Number(x.photoCount || (x.photos || []).length), Number(x.pendingPhotoCount || (x.pendingPhotos || []).length)];
+        return [x.orderId, x.status, x.hiddenForCustomer, x.editedAt, x.cancelPendingUntil, x.deliveryType, x.addressText, x.note, x.riderAppointed, x.riderArrivedAtLocation, x.riderDamageChecked, x.handoverConfirmed, x.vendorReceived, x.vendorReadyAt, x.shopReturnConfirmed, x.vendorIssueNote, x.riderDeliveryArrived, x.paymentStatus, x.assignedEmployeeId, (x.items || []).length, Number(x.photoCount || (x.photos || []).length), Number(x.pendingPhotoCount || (x.pendingPhotos || []).length)];
       }),
       rl: state.riderLive ? [state.riderLive.active, state.riderLive.lat, state.riderLive.lng, state.riderLive.updatedAt] : null,
       rCnt: Object.keys(state.referrals || {}).length,
@@ -1028,11 +930,12 @@ function pullAllFromCloud(showFeedback, onComplete) {
 
   var nowMs = Date.now();
   var beforeFp = lastCloudFingerprint || computeStateFingerprint();
-  var configProtected = (nowMs - lastLocalConfigWriteAt) < 10000;
-  var catalogProtected = (nowMs - lastLocalCatalogWriteAt) < 10000;
+  var configProtected = (nowMs - lastLocalConfigWriteAt) < 12000;
+  var hasDirtyCatalog = !!getLocalCatalogDirtyVer();
+  var catalogProtected = hasDirtyCatalog || ((nowMs - lastLocalCatalogWriteAt) < 15000);
   var activeRole = getCurrentActiveRoleForNotif();
 
-  var needConfig = !!showFeedback || (nowMs - lastConfigPullAt) > 180000;
+  var needConfig = !!showFeedback || (nowMs - lastConfigPullAt) > 30000;
   var needLogo = !!showFeedback || (nowMs - lastLogoPullAt) > 300000;
   var needCustomers = (activeRole === 'admin') && (!!showFeedback || (nowMs - lastCustomersPullAt) > 45000);
   var needRiderLive = (activeRole === 'admin') || (activeRole === 'customer' && (state.orders || []).some(function (o) {
@@ -1183,13 +1086,16 @@ function pullAllFromCloud(showFeedback, onComplete) {
         writeJSON(KEYS.DELETED_ORDERS, deletedOrdersMap);
       }
     }
-    if (shouldFetchCatalogNode) {
+    if (!catalogProtected && (shouldFetchCatalogNode || !getLocalCatalogVer())) {
       sendDirectFirebase('GET', 'catalog', null, function (catDoc, okCat) {
-        if (okCat && catDoc && Array.isArray(catDoc.catalog) && catDoc.catalog.length > 0) {
-          state.catalog = normalizeCatalog(catDoc.catalog);
-          writeJSON(KEYS.CATALOG, state.catalog);
-          setLocalCatalogVer(catDoc.updatedAt || remoteCatVer);
-          rerenderActiveViews();
+        if (okCat && catDoc && Array.isArray(catDoc.catalog) && catDoc.catalog.length > 0 && !getLocalCatalogDirtyVer()) {
+          var incomingVer = String(catDoc.updatedAt || remoteCatVer || '');
+          if (!incomingVer || incomingVer !== getLocalCatalogVer() || showFeedback) {
+            state.catalog = normalizeCatalog(catDoc.catalog);
+            writeJSON(KEYS.CATALOG, state.catalog);
+            if (incomingVer) setLocalCatalogVer(incomingVer);
+            rerenderActiveViews();
+          }
         }
       });
     }
@@ -1374,12 +1280,43 @@ function formatINR(num) {
   return '₹' + Number(num || 0).toLocaleString('en-IN');
 }
 
-function formatPriceDisplay(minPrice, maxPrice, unitLabel) {
+function getDiscountedPrice(price, discountPct) {
+  var p = Number(price || 0);
+  var d = Number(discountPct || 0);
+  if (!(p > 0) || !(d > 0) || d >= 100) return p;
+  return Math.round(p * (100 - d) / 100);
+}
+
+function formatPriceDisplay(minPrice, maxPrice, unitLabel, discountPct) {
+  var d = Number(discountPct || 0);
   var suffix = unitLabel ? (' ' + unitLabel) : '';
-  if (maxPrice != null && Number(maxPrice) > Number(minPrice)) {
-    return formatINR(minPrice) + ' - ' + formatINR(maxPrice) + suffix;
+  var mn = (d > 0 && d < 100) ? getDiscountedPrice(minPrice, d) : Number(minPrice || 0);
+  var hasRange = maxPrice != null && Number(maxPrice) > Number(minPrice);
+  var mx = hasRange ? ((d > 0 && d < 100) ? getDiscountedPrice(maxPrice, d) : Number(maxPrice)) : null;
+  var baseStr = hasRange ? (formatINR(mn) + ' - ' + formatINR(mx) + suffix) : (formatINR(mn) + suffix);
+  if (d > 0 && d < 100) {
+    var dLbl = (Math.round(d) === d) ? String(d) : d.toFixed(1);
+    return baseStr + ' (' + dLbl + '% OFF)';
   }
-  return formatINR(minPrice) + suffix;
+  return baseStr;
+}
+
+function formatPriceHtml(minPrice, maxPrice, unitLabel, discountPct) {
+  var d = Number(discountPct || 0);
+  var suffix = unitLabel ? (' ' + unitLabel) : '';
+  var hasRange = maxPrice != null && Number(maxPrice) > Number(minPrice);
+  if (d > 0 && d < 100) {
+    var discMin = getDiscountedPrice(minPrice, d);
+    var discMax = hasRange ? getDiscountedPrice(maxPrice, d) : null;
+    var finalStr = hasRange ? (formatINR(discMin) + ' - ' + formatINR(discMax) + suffix) : (formatINR(discMin) + suffix);
+    var mrpStr = hasRange ? (formatINR(minPrice) + ' - ' + formatINR(maxPrice)) : formatINR(minPrice);
+    var dLbl = (Math.round(d) === d) ? String(d) : d.toFixed(1);
+    return '<span>' + esc(finalStr) + '</span>' +
+      '<span class="item-price-mrp">' + esc(mrpStr) + '</span>' +
+      '<span class="discount-off-badge">' + esc(dLbl) + '% OFF</span>';
+  }
+  var plain = hasRange ? (formatINR(minPrice) + ' - ' + formatINR(maxPrice) + suffix) : (formatINR(minPrice) + suffix);
+  return '<span>' + esc(plain) + '</span>';
 }
 
 function showToast(msg) {

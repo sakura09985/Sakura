@@ -136,10 +136,11 @@ function getOrderEstimatedAmount(ord) {
     var it = items[i];
     var q = Number(it.qty || 1);
     pieces += q;
-    var uMin = it.confirmedUnitPrice != null ? Number(it.confirmedUnitPrice) : Number(it.minPrice || 0);
+    var dPct = Number(it.discountPct || 0);
+    var uMin = it.confirmedUnitPrice != null ? Number(it.confirmedUnitPrice) : getDiscountedPrice(Number(it.minPrice || 0), dPct);
     var uMax = it.confirmedUnitPrice != null
       ? Number(it.confirmedUnitPrice)
-      : (it.maxPrice != null && Number(it.maxPrice) > Number(it.minPrice || 0) ? Number(it.maxPrice) : uMin);
+      : (it.maxPrice != null && Number(it.maxPrice) > Number(it.minPrice || 0) ? getDiscountedPrice(Number(it.maxPrice), dPct) : uMin);
     if (it.confirmedUnitPrice == null && ((it.maxPrice != null && Number(it.maxPrice) > Number(it.minPrice || 0)) || it.unitLabel)) {
       hasRange = true;
     }
@@ -278,7 +279,7 @@ function buildAdminHomeDetailHtml(categoryKey) {
         ? ord.items.map(function (it) {
             return '<div style="font-size:12px;display:flex;justify-content:space-between;gap:6px;padding:2px 0;border-bottom:1px dashed var(--border);">' +
               '<span>' + esc(it.name) + ' <span style="color:var(--muted);">(' + esc(it.service) + ')</span> × ' + it.qty + '</span>' +
-              '<strong>' + esc(it.confirmedUnitPrice != null ? formatINR(it.confirmedUnitPrice) : formatPriceDisplay(it.minPrice, it.maxPrice, it.unitLabel)) + '</strong>' +
+              '<strong>' + esc(it.confirmedUnitPrice != null ? formatINR(it.confirmedUnitPrice) : formatPriceDisplay(it.minPrice, it.maxPrice, it.unitLabel, it.discountPct)) + '</strong>' +
             '</div>';
           }).join('')
         : '<div style="font-size:12px;color:var(--muted);">⚡ Instant Doorstep Pickup' + (ord.note ? (' • Note: ' + esc(ord.note)) : '') + '</div>';
@@ -718,7 +719,7 @@ function buildAdminOrdersHtml() {
 
   var allItemOptions = state.catalog.map(function (cat) {
     return cat.items.map(function (it) {
-      return '<option value="' + esc(it.id) + '">' + esc(cat.name + ' — ' + it.name + ' (' + formatPriceDisplay(it.minPrice, it.maxPrice, it.unitLabel) + ')') + '</option>';
+      return '<option value="' + esc(it.id) + '">' + esc(cat.name + ' — ' + it.name + ' (' + formatPriceDisplay(it.minPrice, it.maxPrice, it.unitLabel, it.discountPct) + ')') + '</option>';
     }).join('');
   }).join('');
 
@@ -773,7 +774,7 @@ function buildAdminOrdersHtml() {
       var pcs = getOrderTotalPiecesCount(ord);
       var itemsHtml = (ord.items || []).map(function (it, idx) {
         var isRange = (it.maxPrice != null && Number(it.maxPrice) > Number(it.minPrice)) || !!it.unitLabel;
-        var snapPrice = formatPriceDisplay(it.minPrice, it.maxPrice, it.unitLabel);
+        var snapPrice = formatPriceDisplay(it.minPrice, it.maxPrice, it.unitLabel, it.discountPct);
 
         var stepperHtml = isUnlocked
           ? '<div class="qty-stepper">' +
@@ -940,10 +941,11 @@ function buildAdminCatalogHtml() {
         '<select id="admin-new-item-cat" class="form-select" style="padding:8px;font-size:12.5px;">' + catOptions + '</select>' +
         '<select id="admin-new-item-srv" class="form-select" style="padding:8px;font-size:12.5px;">' + serviceOptions + '</select>' +
       '</div>' +
-      '<div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:6px;margin-bottom:8px;">' +
+      '<div style="display:grid;grid-template-columns:2fr 1fr 1fr 0.85fr;gap:6px;margin-bottom:8px;">' +
         '<input id="admin-new-item-name" class="form-input" style="padding:8px;font-size:12.5px;" placeholder="Garment / Item Name" />' +
-        '<input id="admin-new-item-min" type="number" class="form-input" style="padding:8px;font-size:12.5px;" placeholder="Max ₹ (MRP)" />' +
-        '<input id="admin-new-item-max" type="number" class="form-input" style="padding:8px;font-size:12.5px;" placeholder="Base ₹ (opt)" />' +
+        '<input id="admin-new-item-min" type="number" class="form-input" style="padding:8px;font-size:12.5px;" placeholder="Price ₹" />' +
+        '<input id="admin-new-item-max" type="number" class="form-input" style="padding:8px;font-size:12.5px;" placeholder="Max ₹" />' +
+        '<input id="admin-new-item-disc" type="number" min="0" max="90" step="0.5" class="form-input" style="padding:8px;font-size:12.5px;" placeholder="Disc %" />' +
       '</div>' +
       '<button type="button" id="admin-add-item-btn" class="btn btn-royal btn-block btn-sm">+ Add Item to Catalog</button>' +
     '</div>';
@@ -958,8 +960,9 @@ function buildAdminCatalogHtml() {
             '<button type="button" class="btn btn-subtle btn-sm" style="padding:4px 8px;" data-move-item="' + esc(cat.id + '::' + iIdx + '::1') + '">↓</button>' +
           '</div>' +
           '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
-            '<input type="number" class="form-input" style="width:80px;padding:5px 7px;font-size:12px;" value="' + esc(it.minPrice) + '" data-edit-item-min="' + esc(cat.id + '::' + it.id) + '" title="Maximum Price (₹) — Staff decides discount" />' +
-            '<input type="number" class="form-input" style="width:82px;padding:5px 7px;font-size:12px;" value="' + (it.maxPrice != null ? esc(it.maxPrice) : '') + '" placeholder="Max ₹" data-edit-item-max="' + esc(cat.id + '::' + it.id) + '" title="Optional Max Price ₹" />' +
+            '<input type="number" class="form-input" style="width:74px;padding:5px 7px;font-size:12px;" value="' + esc(it.minPrice) + '" data-edit-item-min="' + esc(cat.id + '::' + it.id) + '" title="MRP / Price (₹)" />' +
+            '<input type="number" class="form-input" style="width:74px;padding:5px 7px;font-size:12px;" value="' + (it.maxPrice != null ? esc(it.maxPrice) : '') + '" placeholder="Max ₹" data-edit-item-max="' + esc(cat.id + '::' + it.id) + '" title="Optional Max Price ₹" />' +
+            '<input type="number" min="0" max="90" step="0.5" class="form-input" style="width:68px;padding:5px 7px;font-size:12px;" value="' + (it.discountPct ? esc(it.discountPct) : '') + '" placeholder="Disc %" data-edit-item-disc="' + esc(cat.id + '::' + it.id) + '" title="Discount % (e.g. 10)" />' +
             '<input type="text" class="form-input" style="width:92px;padding:5px 7px;font-size:12px;" value="' + esc(it.unitLabel || '') + '" placeholder="Unit (/ sq. ft.)" data-edit-item-unit="' + esc(cat.id + '::' + it.id) + '" title="Optional Unit Label" />' +
             '<input type="text" class="form-input" style="width:118px;padding:5px 7px;font-size:12px;" value="' + esc(it.service || '') + '" placeholder="Tag (e.g. Dry Clean)" data-edit-item-srv="' + esc(cat.id + '::' + it.id) + '" title="Service / Category Tag" />' +
           '</div>' +
@@ -1845,6 +1848,18 @@ staffBody.addEventListener('click', function (e) {
     exportCatalogToHitechBillSoft();
     return;
   }
+  if (e.target.id === 'hitech-export-catalog-js-btn' || e.target.id === 'hitech-export-catalog-js-btn-warn') {
+    if (typeof downloadCatalogDataJsFile === 'function') downloadCatalogDataJsFile();
+    return;
+  }
+  if (e.target.id === 'hitech-retry-cloud-push-btn') {
+    showToast('Pushing catalog to Firebase...');
+    pushCatalogToCloud(function (ok, errMsg) {
+      renderAdminPortal();
+      showToast(ok ? '✅ Catalog synced to Firebase!' : ('❌ Push failed: ' + (errMsg || 'Check Firebase Rules/Auth Secret')));
+    });
+    return;
+  }
 
   if (e.target.id === 'hitech-parse-paste-btn') {
     var pasteEl = document.getElementById('hitech-paste-box');
@@ -1882,9 +1897,11 @@ staffBody.addEventListener('click', function (e) {
     hitechImportPreview = null;
     writeJSON(KEYS.CATALOG, state.catalog);
     showToast(msg);
-    pushCatalogToCloud(function (ok) {
+    pushCatalogToCloud(function (ok, errMsg) {
       renderAdminPortal();
-      showToast(ok ? '✅ Catalog uploaded to Firebase /sakura/catalog!' : 'Saved locally—check Firebase Auth/Rules.');
+      showToast(ok
+        ? '✅ Catalog & discounts uploaded to Firebase! All phones will sync.'
+        : ('⚠️ Saved locally (locked) — Cloud failed: ' + (errMsg || 'Check Firebase Auth/Rules')));
     });
     return;
   }
@@ -1906,30 +1923,33 @@ staffBody.addEventListener('click', function (e) {
     var nameInp = document.getElementById('admin-new-item-name');
     var minInp = document.getElementById('admin-new-item-min');
     var maxInp = document.getElementById('admin-new-item-max');
+    var discInp = document.getElementById('admin-new-item-disc');
     var cId = catSel ? catSel.value : '';
     var srv = srvSel ? srvSel.value : 'Dry Clean';
     var iName = nameInp ? nameInp.value.trim() : '';
     var rawPrice = minInp ? Number(minInp.value) : 0;
     var maxRaw = maxInp ? maxInp.value.trim() : '';
     var maxP = maxRaw ? Number(maxRaw) : null;
+    var discP = discInp && discInp.value.trim() ? Number(discInp.value) : 0;
+    if (!(discP > 0 && discP < 100)) discP = 0;
 
     if (!cId) { showToast('Please select a category first.'); return; }
     if (!iName || !(rawPrice > 0)) { showToast('Enter item name and valid price (₹).'); return; }
     var cat = state.catalog.find(function (c) { return c.id === cId; });
     if (cat) {
-      // Store price as maximum / rate reference with discount note support
       cat.items.push({
         id: 'itm_' + Date.now(),
         name: iName,
         minPrice: rawPrice,
         maxPrice: (maxP && maxP > rawPrice) ? maxP : null,
-        priceIsMax: true,
+        discountPct: discP,
         service: srv,
         visible: true
       });
       if (nameInp) nameInp.value = '';
       if (minInp) minInp.value = '';
       if (maxInp) maxInp.value = '';
+      if (discInp) discInp.value = '';
       writeJSON(KEYS.CATALOG, state.catalog);
       pushCatalogToCloud();
       renderAdminPortal();
@@ -1948,6 +1968,7 @@ staffBody.addEventListener('click', function (e) {
       var nInp = staffBody.querySelector('[data-edit-item-name="' + key + '"]');
       var minInp = staffBody.querySelector('[data-edit-item-min="' + key + '"]');
       var maxInp = staffBody.querySelector('[data-edit-item-max="' + key + '"]');
+      var discInp = staffBody.querySelector('[data-edit-item-disc="' + key + '"]');
       var unitInp = staffBody.querySelector('[data-edit-item-unit="' + key + '"]');
       var srvInp = staffBody.querySelector('[data-edit-item-srv="' + key + '"]');
       var noteInp = staffBody.querySelector('[data-edit-item-note="' + key + '"]');
@@ -1959,6 +1980,8 @@ staffBody.addEventListener('click', function (e) {
       if (minInp && Number(minInp.value) > 0) item.minPrice = Number(minInp.value);
       var mx = maxInp && maxInp.value.trim() ? Number(maxInp.value) : null;
       item.maxPrice = (mx && mx > item.minPrice) ? mx : null;
+      var dp = discInp && discInp.value.trim() ? Number(discInp.value) : 0;
+      item.discountPct = (dp > 0 && dp < 100) ? Math.round(dp * 100) / 100 : 0;
       item.unitLabel = unitInp ? unitInp.value.trim() : '';
       if (srvInp) item.service = srvInp.value.trim() || 'Other';
       item.customNote = noteInp ? noteInp.value.trim() : '';
@@ -1967,8 +1990,8 @@ staffBody.addEventListener('click', function (e) {
       item.showNoteTag = showNotCb ? !!showNotCb.checked : true;
 
       writeJSON(KEYS.CATALOG, state.catalog);
-      pushCatalogToCloud(function (ok) {
-        showToast(ok ? 'Saved & synced to cloud!' : 'Saved locally—connect Firebase URL to sync across phones.');
+      pushCatalogToCloud(function (ok, errMsg) {
+        showToast(ok ? '✅ Saved & synced to cloud!' : ('⚠️ Saved locally — Cloud failed: ' + (errMsg || 'Check Firebase Rules/Auth')));
       });
     }
     return;

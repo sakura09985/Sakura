@@ -33,14 +33,14 @@ function ensureStaffModuleLoaded(roleArg, onReadyArg) {
   var role = (typeof roleArg === 'string' && roleArg) ? roleArg.toLowerCase() : String(state.staffRole || 'admin').toLowerCase();
   var onReady = (typeof roleArg === 'function') ? roleArg : onReadyArg;
   var needed = [];
-  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=23-14');
+  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=23-15');
   if (role === 'rider') {
-    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=23-14');
+    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=23-15');
   } else if (role === 'employee') {
-    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=23-14');
+    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=23-15');
   } else {
-    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=23-14');
-    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=23-14');
+    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=23-15');
+    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=23-15');
   }
   if (!needed.length) {
     if (onReady) onReady();
@@ -155,10 +155,26 @@ document.addEventListener('click', function (e) {
   var custCancelBtn = e.target.closest('[data-cust-cancel-order]');
   if (custCancelBtn) {
     var oid = custCancelBtn.getAttribute('data-cust-cancel-order');
-    if (cancelOrderById(oid, 'Customer')) {
+    if (typeof startUndoableCustomerCancel === 'function') {
+      startUndoableCustomerCancel(oid);
+    } else if (cancelOrderById(oid, 'Customer')) {
       renderCustomerOrders();
       showToast('Pickup ' + oid + ' canceled.');
     }
+    return;
+  }
+
+  var custUndoCancelBtn = e.target.closest('[data-cust-undo-cancel]');
+  if (custUndoCancelBtn) {
+    var uOid = custUndoCancelBtn.getAttribute('data-cust-undo-cancel');
+    if (typeof undoCustomerCancel === 'function') undoCustomerCancel(uOid);
+    return;
+  }
+
+  var custEditOrdBtn = e.target.closest('[data-cust-edit-order]');
+  if (custEditOrdBtn) {
+    var eOid = custEditOrdBtn.getAttribute('data-cust-edit-order');
+    if (typeof openCustomerEditOrderModal === 'function') openCustomerEditOrderModal(eOid);
     return;
   }
 
@@ -355,7 +371,7 @@ function ensureChatbotModuleLoaded(onReady) {
     if (onReady) onReady();
     return;
   }
-  loadScriptsSequential(['./js/chatbot.js?v=23-14'], function () {
+  loadScriptsSequential(['./js/chatbot.js?v=23-15'], function () {
     if (onReady) { try { onReady(); } catch (err) {} }
   }, function () {
     showToast('Could not open support chat. Please check your connection.');
@@ -386,3 +402,11 @@ setInterval(function () {
     pullRiderLiveOnly();
   }
 }, 5000);
+
+
+// Live 1-second timer for Customer 90s order confirmation & 30s Undo Cancel countdowns
+setInterval(function () {
+  if (typeof tickCustomerOrderTimers === 'function') {
+    try { tickCustomerOrderTimers(); } catch (e) {}
+  }
+}, 1000);
