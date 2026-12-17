@@ -3057,3 +3057,145 @@
     .sakura-map-markers.hide-zoom-tags .sakura-map-tag {
       display: none !important;
     }
+
+
+    /* Customer Pull-to-Refresh Bar */
+    .cust-ptr-bar {
+      height: 0;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      transition: height 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+    }
+    .cust-ptr-bar.dragging {
+      transition: none;
+    }
+    .cust-ptr-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: var(--white);
+      border: 1.5px solid var(--border);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 800;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+      transform: scale(0.92);
+      opacity: 0;
+      transition: opacity 0.16s ease, transform 0.16s ease, background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+    }
+    .cust-ptr-bar.visible .cust-ptr-pill {
+      opacity: 1;
+      transform: scale(1);
+    }
+    .cust-ptr-bar.ready .cust-ptr-pill,
+    .cust-ptr-bar.refreshing .cust-ptr-pill {
+      background: var(--royal-soft);
+      border-color: var(--royal);
+      color: var(--royal-deep);
+    }
+    .cust-ptr-bar.done .cust-ptr-pill {
+      background: rgba(22, 163, 74, 0.14);
+      border-color: #16A34A;
+      color: var(--green);
+    }
+    .cust-ptr-icon {
+      display: inline-block;
+      font-size: 13px;
+      line-height: 1;
+      transition: transform 0.18s ease;
+    }
+    .cust-ptr-bar.ready .cust-ptr-icon {
+      transform: rotate(180deg);
+    }
+    @keyframes sakuraPtrSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .cust-ptr-bar.refreshing .cust-ptr-icon {
+      animation: sakuraPtrSpin 0.8s linear infinite;
+    }
+
+    /* Admin Browse Categories Card Enhancements */
+    .admin-cat-card {
+      position: relative;
+      background: var(--white);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 10px 6px 8px;
+      text-align: center;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .admin-cat-card.active {
+      border-color: var(--royal);
+      background: var(--royal-soft);
+      box-shadow: 0 4px 12px rgba(29, 78, 216, 0.14);
+    }
+    .admin-cat-card.is-hidden {
+      opacity: 0.62;
+      border-style: dashed;
+    }
+    .admin-cat-rank {
+      position: absolute;
+      top: 5px;
+      left: 5px;
+      font-size: 9.5px;
+      font-weight: 900;
+      padding: 1px 5px;
+      border-radius: 6px;
+      background: var(--pearl);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .admin-cat-card.active .admin-cat-rank {
+      background: var(--royal);
+      border-color: var(--royal-deep);
+      color: #FFFFFF;
+    }
+    .admin-cat-hidden-dot {
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      font-size: 9px;
+      font-weight: 900;
+      padding: 1px 4px;
+      border-radius: 5px;
+      background: var(--danger-soft);
+      color: var(--red);
+      border: 1px solid var(--danger-border);
+    }
+    .admin-cat-reorder-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 3px;
+      width: 100%;
+      margin-top: 5px;
+      padding-top: 5px;
+      border-top: 1px dashed var(--border);
+    }
+    .admin-cat-reorder-btn {
+      padding: 4px 2px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--pearl);
+      color: var(--black);
+      font-size: 11px;
+      font-weight: 900;
+      cursor: pointer;
+      line-height: 1.1;
+    }
+    .admin-cat-reorder-btn:active {
+      background: var(--royal);
+      color: #FFFFFF;
+      border-color: var(--royal-deep);
+    }
