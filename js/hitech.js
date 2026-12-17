@@ -628,7 +628,7 @@ function buildHitechImportExportCardHtml() {
     syncBannerHtml =
       '<div style="margin-bottom:9px;padding:9px 10px;border-radius:10px;background:#FEF3C7;border:1.5px solid #F59E0B;font-size:11.5px;color:#92400E;">' +
         '<div style="font-weight:900;margin-bottom:3px;">⚠️ Saved on THIS phone only — Firebase Cloud sync pending!</div>' +
-        '<div>' + esc(lastCatalogCloudError || 'Check Firebase Auth Secret or set /sakura/catalog .write rule in Firebase Console.') + '</div>' +
+        '<div>' + esc((typeof getLastCatalogCloudError === 'function' && getLastCatalogCloudError()) || 'Check Internet connection or Firebase Console Rules.') + '</div>' +
         '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">' +
           '<button type="button" id="hitech-retry-cloud-push-btn" class="btn btn-royal btn-sm" style="padding:5px 10px;font-size:11px;">☁️ Retry Cloud Push</button>' +
           '<button type="button" id="hitech-export-catalog-js-btn-warn" class="btn btn-outline btn-sm" style="padding:5px 10px;font-size:11px;">⬇️ Download catalog-data.js</button>' +

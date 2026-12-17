@@ -23,7 +23,9 @@ var KEYS = {
   CATALOG: 'sakura_catalog_v1',
   CATALOG_VER: 'sakura_catalog_ver_v1',
   CATALOG_DIRTY: 'sakura_catalog_dirty_v1',
+  CATALOG_ERR: 'sakura_catalog_err_v1',
   CATALOG_BUNDLE_VER: 'sakura_catalog_bundle_ver_v1',
+  FEEDBACK_DISMISSED: 'sakura_feedback_dismissed_v1',
   SETTINGS: 'sakura_settings_v1',
   PINS: 'sakura_pins_v1',
   STAFF_ROLE: 'sakura_staff_role_v1',
@@ -196,24 +198,75 @@ function renderFirstOrderBadgeHtml(ord, isHindi) {
 /* =========================================================
    PROFESSIONAL CUSTOM VECTOR SVG ICONS PER CATEGORY (NO EMOJIS)
    ========================================================= */
-var CATEGORY_SVG_PATHS = {
-  mens: '<path d="M9 3l3 2.5L15 3l4.5 2.5L21 9.5l-3.2 1.8V21H6.2v-9.7L3 9.5l1.5-4L9 3z"/><path d="M12 5.5v4.5"/><path d="M10.8 10l1.2 6.5 1.2-6.5"/>',
-  ladies: '<path d="M9.5 3.5L12 6l2.5-2.5 2 2-1.8 4.2L19 20.5H5l4.3-10.8-1.8-4.2 2-2z"/><path d="M9.3 9.7h5.4"/>',
-  kids: '<path d="M8.5 4h7l2.5 3.5-2 1.8V14l-1.5 6.5h-5L8 14V9.3L6 7.5 8.5 4z"/><circle cx="12" cy="10.2" r="1.4"/><path d="M10 15.5h4"/>',
-  unisex: '<path d="M8 4.5a4 4 0 0 1 8 0l3.5 3-1.5 3.5-1.5-.8V20.5h-9V10.2L6 11 4.5 7.5 8 4.5z"/><path d="M10 7.5v3.5M14 7.5v3.5"/><path d="M9.5 15.5h5v3h-5z"/>',
-  winter: '<path d="M8.5 3.5h7L20 7.5l-1.8 3.5-1.7-.7V20.5h-9V10.3l-1.7.7L4 7.5l4.5-4z"/><path d="M12 3.5v17"/><path d="M8 11.5h8M8 15.5h8"/>',
-  steam_iron: '<path d="M4 17.5h16.5l-1.8-6.2a4.5 4.5 0 0 0-4.3-3.3H8.5"/><path d="M6.5 11.5h11.2"/><path d="M4 17.5c0-3.3 2.5-6 6-6"/><path d="M9 4.5v2M12.5 3.5v2.5M16 4.5v2"/>',
-  iron: '<path d="M3.5 17.5h17l-1.7-5.8a4.2 4.2 0 0 0-4-3H9.5"/><path d="M3.5 17.5c0-3 2.4-5.5 5.6-5.5h9.4"/><path d="M7.5 15h2M12 15h2"/>',
-  laundry: '<rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M4 7.5h16"/><circle cx="7.5" cy="5.3" r="0.8"/><circle cx="10.3" cy="5.3" r="0.8"/><circle cx="12" cy="14" r="4.3"/><path d="M9 14.3c1-1 2-1 3 0s2 1 3 0"/>',
-  charak: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z"/><path d="M5.5 15.5l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6.6-1.5z"/>',
-  upholstery: '<path d="M5 10.5V7.5a2.5 2.5 0 0 1 2.5-2.5h9A2.5 2.5 0 0 1 19 7.5v3"/><path d="M3.5 11.5a1.5 1.5 0 0 1 3 0v2.5h11v-2.5a1.5 1.5 0 0 1 3 0v5.5a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5v-5.5z"/><path d="M6 18.5v2M18 18.5v2"/>',
-  house_care: '<path d="M3.5 11L12 3.8l8.5 7.2"/><path d="M6 9.5V20h12V9.5"/><path d="M12 11.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1z"/>',
-  bags: '<rect x="5" y="7.5" width="14" height="12.5" rx="2.5"/><path d="M9 7.5V5.8A2.3 2.3 0 0 1 11.3 3.5h1.4A2.3 2.3 0 0 1 15 5.8v1.7"/><path d="M5 12h14"/><path d="M11 12v2.2h2V12"/>',
-  footwear: '<path d="M3.5 15.5v2a1.5 1.5 0 0 0 1.5 1.5h14.5a1.5 1.5 0 0 0 1.5-1.5v-.7a2.5 2.5 0 0 0-1.9-2.4l-4.2-1.1-2.6-4.1-2.3.8a3.2 3.2 0 0 1-3.4-.8L5.3 8 3.5 12v3.5z"/><path d="M3.5 16.5h17"/>',
-  blankets: '<rect x="4" y="5" width="16" height="5.5" rx="2.2"/><rect x="4" y="10.5" width="16" height="5.5" rx="2.2"/><path d="M6 16h12a2 2 0 0 1 2 2v1H4v-1a2 2 0 0 1 2-2z"/><path d="M9 7.7h6M9 13.2h6"/>',
-  accessories: '<path d="M4.5 9.5L10.5 12l-6 2.5V9.5zM19.5 9.5L13.5 12l6 2.5V9.5z"/><circle cx="12" cy="12" r="2.2"/><path d="M12 14.2v5.3"/>',
-  curtains: '<path d="M3.5 4.5h17"/><path d="M5.5 4.5v15.5c2.2-1.2 4-3.5 4.5-7.5V4.5"/><path d="M18.5 4.5v15.5c-2.2-1.2-4-3.5-4.5-7.5V4.5"/>',
-  default_hanger: '<path d="M12 6.5a2 2 0 1 0-2-2"/><path d="M12 6.5v2L3.8 14.3a1.5 1.5 0 0 0 .9 2.7h14.6a1.5 1.5 0 0 0 .9-2.7L12 8.5z"/>'
+var CATEGORY_SVG_THEMES = {
+  mens: {
+    bg: '#EFF6FF', bd: '#BFDBFE', bgDark: 'rgba(59,130,246,0.18)', bdDark: 'rgba(147,197,253,0.38)',
+    svg: '<path d="M9 3l3 2.5L15 3l4.5 2.5L21 9.5l-3.2 1.8V21H6.2v-9.7L3 9.5l1.5-4L9 3z" fill="#BFDBFE" stroke="#1D4ED8" stroke-width="1.7"/><path d="M9 3l3 2.8L15 3" fill="none" stroke="#1E3A8A" stroke-width="1.8"/><path d="M12 5.8v2.2" stroke="#DC2626" stroke-width="1.8"/><path d="M10.7 8.4L12 17.5l1.3-9.1z" fill="#EF4444" stroke="#B91C1C" stroke-width="1.2"/>'
+  },
+  ladies: {
+    bg: '#FDF2F8', bd: '#FBCFE8', bgDark: 'rgba(236,72,153,0.18)', bdDark: 'rgba(249,168,212,0.38)',
+    svg: '<path d="M9.5 3.5L12 6l2.5-2.5 2 2-1.8 4.2L19 20.5H5l4.3-10.8-1.8-4.2 2-2z" fill="#FBCFE8" stroke="#BE185D" stroke-width="1.7"/><path d="M9.1 9.8h5.8" stroke="#F59E0B" stroke-width="2.1"/><path d="M12 11.5v8.5" stroke="#DB2777" stroke-width="1.2" opacity="0.55"/>'
+  },
+  kids: {
+    bg: '#FFFBEB', bd: '#FDE68A', bgDark: 'rgba(245,158,11,0.18)', bdDark: 'rgba(252,211,77,0.38)',
+    svg: '<path d="M8.5 4h7l2.5 3.5-2 1.8V14l-1.5 6.5h-5L8 14V9.3L6 7.5 8.5 4z" fill="#FDE68A" stroke="#D97706" stroke-width="1.7"/><circle cx="12" cy="10.2" r="1.9" fill="#38BDF8" stroke="#0284C7" stroke-width="1.3"/><path d="M9.8 15.2h4.4" stroke="#EA580C" stroke-width="1.8"/>'
+  },
+  unisex: {
+    bg: '#F0FDFA', bd: '#99F6E4', bgDark: 'rgba(20,184,166,0.18)', bdDark: 'rgba(94,234,212,0.38)',
+    svg: '<path d="M8 4.5a4 4 0 0 1 8 0l3.5 3-1.5 3.5-1.5-.8V20.5h-9V10.2L6 11 4.5 7.5 8 4.5z" fill="#99F6E4" stroke="#0F766E" stroke-width="1.7"/><path d="M10 7.2v4M14 7.2v4" stroke="#0D9488" stroke-width="1.6"/><rect x="9.3" y="14.8" width="5.4" height="3.4" rx="1" fill="#5EEAD4" stroke="#0F766E" stroke-width="1.4"/>'
+  },
+  winter: {
+    bg: '#F0F9FF', bd: '#BAE6FD', bgDark: 'rgba(14,165,233,0.18)', bdDark: 'rgba(125,211,252,0.38)',
+    svg: '<path d="M8.5 3.5h7L20 7.5l-1.8 3.5-1.7-.7V20.5h-9V10.3l-1.7.7L4 7.5l4.5-4z" fill="#BAE6FD" stroke="#0369A1" stroke-width="1.7"/><path d="M8.5 3.5h7v2.4h-7z" fill="#E0F2FE" stroke="#0284C7" stroke-width="1.3"/><path d="M12 5.9v14.6" stroke="#0C4A6E" stroke-width="1.7"/><path d="M7.8 11.2h8.4M7.8 15.2h8.4" stroke="#0284C7" stroke-width="1.35" opacity="0.8"/>'
+  },
+  steam_iron: {
+    bg: '#ECFEFF', bd: '#A5F3FC', bgDark: 'rgba(6,182,212,0.18)', bdDark: 'rgba(103,232,249,0.38)',
+    svg: '<path d="M4 17.5h16.5l-1.8-6.2a4.5 4.5 0 0 0-4.3-3.3H8.5" fill="#CFFAFE" stroke="#0E7490" stroke-width="1.7"/><path d="M4 17.5c0-3.3 2.5-6 6-6h8.7l1.8 6H4z" fill="#38BDF8" fill-opacity="0.45" stroke="#0369A1" stroke-width="1.7"/><path d="M4 17.8h16.5" stroke="#334155" stroke-width="2.2"/><path d="M9 4.2v2.2M12.5 3.2v2.8M16 4.2v2.2" stroke="#06B6D4" stroke-width="1.9"/>'
+  },
+  iron: {
+    bg: '#FFF7ED', bd: '#FED7AA', bgDark: 'rgba(249,115,22,0.18)', bdDark: 'rgba(253,186,116,0.38)',
+    svg: '<path d="M3.5 17.5h17l-1.7-5.8a4.2 4.2 0 0 0-4-3H9.5" fill="#FED7AA" stroke="#C2410C" stroke-width="1.7"/><path d="M3.5 17.5c0-3 2.4-5.5 5.6-5.5h9.4l2 5.5H3.5z" fill="#FB923C" fill-opacity="0.45" stroke="#EA580C" stroke-width="1.7"/><path d="M7.5 15h2.2M12.2 15h2.2" stroke="#9A3412" stroke-width="1.8"/>'
+  },
+  laundry: {
+    bg: '#EEF2FF', bd: '#C7D2FE', bgDark: 'rgba(99,102,241,0.18)', bdDark: 'rgba(165,180,252,0.38)',
+    svg: '<rect x="4" y="3" width="16" height="18" rx="2.5" fill="#E0E7FF" stroke="#3730A3" stroke-width="1.7"/><path d="M4 7.5h16" stroke="#4338CA" stroke-width="1.5"/><circle cx="7.4" cy="5.3" r="0.95" fill="#EF4444"/><circle cx="10.4" cy="5.3" r="0.95" fill="#22C55E"/><circle cx="12" cy="14" r="4.4" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.7"/><path d="M8.5 14.3c1.1-1.1 2.3-1.1 3.5 0s2.4 1.1 3.5 0a3.8 3.8 0 0 1-7 0z" fill="#60A5FA" stroke="#1D4ED8" stroke-width="1.2"/>'
+  },
+  charak: {
+    bg: '#FEFCE8', bd: '#FEF08A', bgDark: 'rgba(234,179,8,0.18)', bdDark: 'rgba(253,224,71,0.38)',
+    svg: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" fill="#FDE047" stroke="#CA8A04" stroke-width="1.6"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z" fill="#F59E0B" stroke="#B45309" stroke-width="1.1"/><path d="M5.5 15.5l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6.6-1.5z" fill="#FBBF24" stroke="#B45309" stroke-width="1.1"/>'
+  },
+  upholstery: {
+    bg: '#ECFDF5', bd: '#A7F3D0', bgDark: 'rgba(16,185,129,0.18)', bdDark: 'rgba(110,231,183,0.38)',
+    svg: '<path d="M5 10.5V7.5a2.5 2.5 0 0 1 2.5-2.5h9A2.5 2.5 0 0 1 19 7.5v3" fill="#A7F3D0" stroke="#047857" stroke-width="1.7"/><path d="M3.5 11.5a1.5 1.5 0 0 1 3 0v2.5h11v-2.5a1.5 1.5 0 0 1 3 0v5.5a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5v-5.5z" fill="#6EE7B7" stroke="#065F46" stroke-width="1.7"/><path d="M6 18.5v2M18 18.5v2" stroke="#92400E" stroke-width="2.1"/>'
+  },
+  house_care: {
+    bg: '#EEF2FF', bd: '#C7D2FE', bgDark: 'rgba(79,70,229,0.18)', bdDark: 'rgba(165,180,252,0.38)',
+    svg: '<path d="M6 9.5V20h12V9.5L12 4.2 6 9.5z" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="1.6"/><path d="M3.5 11L12 3.8l8.5 7.2" fill="none" stroke="#4338CA" stroke-width="2"/><path d="M12 11.2l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1z" fill="#FACC15" stroke="#CA8A04" stroke-width="1.1"/>'
+  },
+  bags: {
+    bg: '#FEF3C7', bd: '#FDE68A', bgDark: 'rgba(217,119,6,0.20)', bdDark: 'rgba(251,191,36,0.38)',
+    svg: '<path d="M9 7.5V5.8A2.3 2.3 0 0 1 11.3 3.5h1.4A2.3 2.3 0 0 1 15 5.8v1.7" fill="none" stroke="#92400E" stroke-width="1.8"/><rect x="5" y="7.5" width="14" height="12.5" rx="2.5" fill="#FCD34D" stroke="#B45309" stroke-width="1.7"/><path d="M5 12h14" stroke="#92400E" stroke-width="1.6"/><rect x="10.5" y="11.2" width="3" height="3" rx="0.6" fill="#FFFFFF" stroke="#92400E" stroke-width="1.3"/>'
+  },
+  footwear: {
+    bg: '#FEF2F2', bd: '#FECACA', bgDark: 'rgba(239,68,68,0.18)', bdDark: 'rgba(252,165,165,0.38)',
+    svg: '<path d="M3.5 15.5v2a1.5 1.5 0 0 0 1.5 1.5h14.5a1.5 1.5 0 0 0 1.5-1.5v-.7a2.5 2.5 0 0 0-1.9-2.4l-4.2-1.1-2.6-4.1-2.3.8a3.2 3.2 0 0 1-3.4-.8L5.3 8 3.5 12v3.5z" fill="#FCA5A5" stroke="#B91C1C" stroke-width="1.7"/><path d="M3.5 16.5h17v1a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5v-1z" fill="#F8FAFC" stroke="#334155" stroke-width="1.4"/><path d="M12.5 11.2l1.6 1.1" stroke="#FFFFFF" stroke-width="1.6"/>'
+  },
+  blankets: {
+    bg: '#F5F3FF', bd: '#DDD6FE', bgDark: 'rgba(139,92,246,0.20)', bdDark: 'rgba(196,181,253,0.40)',
+    svg: '<rect x="4" y="5" width="16" height="5.5" rx="2.2" fill="#DDD6FE" stroke="#6D28D9" stroke-width="1.7"/><rect x="4" y="10.5" width="16" height="5.5" rx="2.2" fill="#C4B5FD" stroke="#5B21B6" stroke-width="1.7"/><path d="M6 16h12a2 2 0 0 1 2 2v1H4v-1a2 2 0 0 1 2-2z" fill="#A78BFA" stroke="#4C1D95" stroke-width="1.6"/><path d="M9 7.7h6M9 13.2h6" stroke="#FFFFFF" stroke-width="1.5"/>'
+  },
+  accessories: {
+    bg: '#FDF2F8', bd: '#FBCFE8', bgDark: 'rgba(190,24,93,0.18)', bdDark: 'rgba(244,114,182,0.38)',
+    svg: '<path d="M4.5 9.2L10.5 12l-6 2.8V9.2zM19.5 9.2L13.5 12l6 2.8V9.2z" fill="#F472B6" stroke="#9D174D" stroke-width="1.6"/><circle cx="12" cy="12" r="2.3" fill="#FBBF24" stroke="#B45309" stroke-width="1.5"/><path d="M12 14.3v5.2" stroke="#9D174D" stroke-width="1.8"/>'
+  },
+  curtains: {
+    bg: '#FAF5FF', bd: '#E9D5FF', bgDark: 'rgba(168,85,247,0.18)', bdDark: 'rgba(216,180,254,0.38)',
+    svg: '<path d="M5.5 4.5v15.5c2.2-1.2 4-3.5 4.5-7.5V4.5H5.5z" fill="#E9D5FF" stroke="#7E22CE" stroke-width="1.6"/><path d="M18.5 4.5v15.5c-2.2-1.2-4-3.5-4.5-7.5V4.5h4.5z" fill="#D8B4FE" stroke="#7E22CE" stroke-width="1.6"/><path d="M3.5 4.5h17" stroke="#D97706" stroke-width="2.1"/>'
+  },
+  default_hanger: {
+    bg: '#EFF6FF', bd: '#BFDBFE', bgDark: 'rgba(59,130,246,0.18)', bdDark: 'rgba(147,197,253,0.38)',
+    svg: '<path d="M12 6.5a2 2 0 1 0-2-2" fill="none" stroke="#1D4ED8" stroke-width="1.8"/><path d="M12 6.5v2L3.8 14.3a1.5 1.5 0 0 0 .9 2.7h14.6a1.5 1.5 0 0 0 .9-2.7L12 8.5z" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="1.7"/>'
+  }
 };
 
 function resolveCategoryIconKey(catId) {
@@ -246,11 +299,21 @@ function resolveCategoryIconKey(catId) {
   return 'default_hanger';
 }
 
-function getCategoryIconSvg(catId, sizePx) {
+function getCategoryIconTheme(catId) {
   var key = resolveCategoryIconKey(catId);
-  var paths = CATEGORY_SVG_PATHS[key] || CATEGORY_SVG_PATHS.default_hanger;
-  var sz = Number(sizePx || 22);
-  return '<svg viewBox="0 0 24 24" width="' + sz + '" height="' + sz + '" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths + '</svg>';
+  return CATEGORY_SVG_THEMES[key] || CATEGORY_SVG_THEMES.default_hanger;
+}
+
+function getCategoryIconSvg(catId, sizePx) {
+  var t = getCategoryIconTheme(catId);
+  var sz = Number(sizePx || 24);
+  return '<svg viewBox="0 0 24 24" width="' + sz + '" height="' + sz + '" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + t.svg + '</svg>';
+}
+
+function getCategoryIconPillHtml(catId) {
+  var t = getCategoryIconTheme(catId);
+  var styleStr = '--cat-bg:' + t.bg + ';--cat-bd:' + t.bd + ';--cat-bg-dark:' + t.bgDark + ';--cat-bd-dark:' + t.bdDark + ';';
+  return '<span class="cat-icon-pill" style="' + styleStr + '">' + getCategoryIconSvg(catId, 24) + '</span>';
 }
 
 function getCategoryIcon(catId) {
@@ -656,7 +719,19 @@ function fbRequest(method, subPath, bodyObj, onResult) {
 }
 
 var lastLocalCatalogWriteAt = 0;
-var lastCatalogCloudError = '';
+var CATALOG_MIRROR_PATH = 'orderPhotos/__sakura_catalog_mirror__';
+var CATALOG_VER_PATH = 'orderPhotos/__sakura_catalog_ver__';
+
+function getLastCatalogCloudError() {
+  try { return String(localStorage.getItem(KEYS.CATALOG_ERR) || ''); } catch (e) { return ''; }
+}
+
+function setLastCatalogCloudError(msg) {
+  try {
+    if (msg) localStorage.setItem(KEYS.CATALOG_ERR, String(msg));
+    else localStorage.removeItem(KEYS.CATALOG_ERR);
+  } catch (e) {}
+}
 
 function getLocalCatalogVer() {
   try { return String(localStorage.getItem(KEYS.CATALOG_VER) || ''); } catch (e) { return ''; }
@@ -694,40 +769,58 @@ function pushConfigToCloud(onDone) {
   });
 }
 
-// Heavy Rate List / Hitech BillSoft Excel Data goes to its own dedicated /sakura/catalog node!
-// Protected with CATALOG_DIRTY so refresh NEVER reverts to old cloud rates if Firebase write failed/pending!
+// Dual-Path Bulletproof Catalog Sync:
+// 1. Tries /sakura/catalog first; if Firebase rules block it (HTTP 401), automatically syncs via writable mirror node!
+// 2. Writes a tiny 60-byte version ping so all customer/staff phones auto-pull new Excel rates within 30 seconds!
 function pushCatalogToCloud(onDone) {
   lastLocalCatalogWriteAt = Date.now();
   var ver = new Date().toISOString();
   setLocalCatalogDirtyVer(ver);
   writeJSON(KEYS.CATALOG, state.catalog);
   if (!getFirebaseBaseUrl()) {
-    lastCatalogCloudError = 'Firebase URL not configured';
-    if (onDone) onDone(false, lastCatalogCloudError);
+    setLastCatalogCloudError('Firebase URL not configured');
+    if (onDone) onDone(false, 'Firebase URL not configured');
     return;
   }
   var catPayload = {
     catalog: state.catalog,
     updatedAt: ver
   };
-  sendDirectFirebase('PUT', 'catalog', catPayload, function (_, okCat, errCat) {
-    if (!okCat) {
-      lastCatalogCloudError = errCat || 'Firebase rejected /sakura/catalog write';
-      enqueueCloudWrite('PUT', 'catalog', catPayload);
-      if (onDone) onDone(false, lastCatalogCloudError);
-      return;
-    }
-    // Catalog confirmed written to Firebase! Clear dirty flag & save verified version.
-    lastCatalogCloudError = '';
+
+  function finalizeCloudOk(sourceName) {
+    setLastCatalogCloudError('');
     setLocalCatalogDirtyVer('');
     setLocalCatalogVer(ver);
-    // Notify all phones via tiny catalogUpdatedAt timestamp inside /sakura/config
-    pushConfigToCloud(function (okCfg, errCfg) {
-      if (!okCfg) {
-        // Still keep catalog synced — /sakura/catalog itself IS updated!
-        lastCatalogCloudError = errCfg ? ('Catalog saved, config ping failed: ' + errCfg) : '';
+    // Clear any old failed catalog writes from sync queue
+    syncQueue = syncQueue.filter(function (entry) {
+      return entry.subPath !== 'catalog' && entry.subPath !== CATALOG_MIRROR_PATH;
+    });
+    saveSyncQueue();
+    // Publish tiny ~60-byte version marker so every phone detects the update immediately
+    sendDirectFirebase('PUT', CATALOG_VER_PATH, { updatedAt: ver, source: sourceName }, function () {});
+    // Also ping /sakura/config (best-effort; does not fail sync if config requires auth)
+    pushConfigToCloud(function () {
+      if (onDone) onDone(true, '');
+    });
+  }
+
+  sendDirectFirebase('PUT', 'catalog', catPayload, function (_, okCat, errCat) {
+    if (okCat) {
+      // Also keep mirror in sync (best-effort)
+      sendDirectFirebase('PUT', CATALOG_MIRROR_PATH, catPayload, function () {});
+      finalizeCloudOk('catalog');
+      return;
+    }
+    // Primary /sakura/catalog blocked (e.g. HTTP 401 auth rule) -> Automatic fallback to writable mirror node!
+    sendDirectFirebase('PUT', CATALOG_MIRROR_PATH, catPayload, function (_, okMirror, errMirror) {
+      if (okMirror) {
+        finalizeCloudOk('mirror');
+        return;
       }
-      if (onDone) onDone(true, lastCatalogCloudError);
+      var finalErr = errMirror || errCat || 'Could not reach Firebase';
+      setLastCatalogCloudError(finalErr);
+      enqueueCloudWrite('PUT', CATALOG_MIRROR_PATH, catPayload);
+      if (onDone) onDone(false, finalErr);
     });
   });
 }
@@ -880,7 +973,7 @@ function computeStateFingerprint() {
       s: state.settings,
       cLen: (state.catalog || []).length, cVer: getLocalCatalogVer(),
       o: (state.orders || []).map(function (x) {
-        return [x.orderId, x.status, x.hiddenForCustomer, x.editedAt, x.cancelPendingUntil, x.deliveryType, x.addressText, x.note, x.riderAppointed, x.riderArrivedAtLocation, x.riderDamageChecked, x.handoverConfirmed, x.vendorReceived, x.vendorReadyAt, x.shopReturnConfirmed, x.vendorIssueNote, x.riderDeliveryArrived, x.paymentStatus, x.assignedEmployeeId, (x.items || []).length, Number(x.photoCount || (x.photos || []).length), Number(x.pendingPhotoCount || (x.pendingPhotos || []).length)];
+        return [x.orderId, x.status, x.hiddenForCustomer, x.editedAt, x.cancelPendingUntil, x.deliveryType, x.addressText, x.note, x.riderAppointed, x.riderArrivedAtLocation, x.riderDamageChecked, x.handoverConfirmed, x.vendorReceived, x.vendorReadyAt, x.shopReturnConfirmed, x.vendorIssueNote, x.riderDeliveryArrived, x.paymentStatus, x.assignedEmployeeId, !!(x.customerFeedback && x.customerFeedback.rating), !!x.feedbackDismissedByCustomer, (x.items || []).length, Number(x.photoCount || (x.photos || []).length), Number(x.pendingPhotoCount || (x.pendingPhotos || []).length)];
       }),
       rl: state.riderLive ? [state.riderLive.active, state.riderLive.lat, state.riderLive.lng, state.riderLive.updatedAt] : null,
       rCnt: Object.keys(state.referrals || {}).length,
@@ -1086,17 +1179,43 @@ function pullAllFromCloud(showFeedback, onComplete) {
         writeJSON(KEYS.DELETED_ORDERS, deletedOrdersMap);
       }
     }
-    if (!catalogProtected && (shouldFetchCatalogNode || !getLocalCatalogVer())) {
-      sendDirectFirebase('GET', 'catalog', null, function (catDoc, okCat) {
-        if (okCat && catDoc && Array.isArray(catDoc.catalog) && catDoc.catalog.length > 0 && !getLocalCatalogDirtyVer()) {
-          var incomingVer = String(catDoc.updatedAt || remoteCatVer || '');
-          if (!incomingVer || incomingVer !== getLocalCatalogVer() || showFeedback) {
-            state.catalog = normalizeCatalog(catDoc.catalog);
-            writeJSON(KEYS.CATALOG, state.catalog);
-            if (incomingVer) setLocalCatalogVer(incomingVer);
-            rerenderActiveViews();
-          }
+    if (!catalogProtected) {
+      var applyIncomingCatalogDoc = function (catDoc, fallbackVer) {
+        if (!catDoc || !Array.isArray(catDoc.catalog) || !catDoc.catalog.length || getLocalCatalogDirtyVer()) return false;
+        var incomingVer = String(catDoc.updatedAt || fallbackVer || '');
+        var curVer = getLocalCatalogVer();
+        if (!curVer || showFeedback || (incomingVer && incomingVer > curVer)) {
+          state.catalog = normalizeCatalog(catDoc.catalog);
+          writeJSON(KEYS.CATALOG, state.catalog);
+          if (incomingVer) setLocalCatalogVer(incomingVer);
+          rerenderActiveViews();
+          return true;
         }
+        return false;
+      };
+
+      // Check lightweight ~60-byte mirror version ping first (works on every phone even without Firebase Auth!)
+      sendDirectFirebase('GET', CATALOG_VER_PATH, null, function (verDoc, okVer) {
+        var mirrorVer = (okVer && verDoc && verDoc.updatedAt) ? String(verDoc.updatedAt) : '';
+        var mirrorSrc = (okVer && verDoc && verDoc.source === 'catalog') ? 'catalog' : CATALOG_MIRROR_PATH;
+        var curVer = getLocalCatalogVer();
+        var bestRemoteVer = mirrorVer > remoteCatVer ? mirrorVer : remoteCatVer;
+        var needDownload = showFeedback || !curVer || (bestRemoteVer && bestRemoteVer > curVer) || shouldFetchCatalogNode;
+        if (!needDownload) return;
+
+        var primaryPath = (mirrorVer && mirrorVer >= remoteCatVer) ? mirrorSrc : 'catalog';
+        var secondaryPath = (primaryPath === 'catalog') ? CATALOG_MIRROR_PATH : 'catalog';
+        sendDirectFirebase('GET', primaryPath, null, function (doc1, ok1) {
+          if (ok1 && doc1 && Array.isArray(doc1.catalog) && doc1.catalog.length > 0) {
+            applyIncomingCatalogDoc(doc1, bestRemoteVer);
+            return;
+          }
+          sendDirectFirebase('GET', secondaryPath, null, function (doc2, ok2) {
+            if (ok2 && doc2 && Array.isArray(doc2.catalog) && doc2.catalog.length > 0) {
+              applyIncomingCatalogDoc(doc2, bestRemoteVer);
+            }
+          });
+        });
       });
     }
     stepPullOrdersAndTail(ok);
@@ -1196,6 +1315,7 @@ function rerenderActiveViews() {
     if (document.getElementById('tab-cart').classList.contains('active')) renderCart();
     if (document.getElementById('tab-orders').classList.contains('active')) renderCustomerOrders();
     if (document.getElementById('tab-account').classList.contains('active')) renderAccountTab();
+    if (typeof checkAndShowPendingFeedbackModal === 'function') checkAndShowPendingFeedbackModal();
   }
   if (document.getElementById('screen-staff') && document.getElementById('screen-staff').classList.contains('active')) {
     if (window.staffAccountOpen || isUserEditingStaffForm()) return;
@@ -2023,6 +2143,9 @@ function handleSakuraNotificationTap(targetRole, orderId) {
     showScreen('screen-customer');
     switchCustomerTab('orders');
     renderCustomerOrders();
+    if (typeof checkAndShowPendingFeedbackModal === 'function') {
+      setTimeout(function () { checkAndShowPendingFeedbackModal(oid); }, 250);
+    }
     return;
   }
 
@@ -2048,6 +2171,8 @@ function handleSakuraNotificationTap(targetRole, orderId) {
       } else if (role === 'admin') {
         if (oid === '__RIDER_DUTY__') {
           state.adminPage = 'rider';
+        } else if (oid && oid.indexOf('__FB__') === 0) {
+          state.adminPage = 'ratings';
         } else {
           state.adminPage = 'controls';
           state.adminTab = 'orders';

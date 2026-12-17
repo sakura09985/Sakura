@@ -776,6 +776,7 @@ function executeBlinkitSwipeAction(action, oid, extra) {
     writeJSON(KEYS.ORDERS, state.orders);
     pushOrderToCloud(ord);
     showRoleNotification('customer', '✅ Order Delivered (' + oid + ')', 'Your order ' + oid + ' has been delivered. Thank you for choosing Sakura!', { orderId: oid, targetPhone: ord.customerPhone, eventType: 'status_changed' });
+    showRoleNotification('customer', '⭐ Rate Your Sakura Order (' + oid + ')', 'How was your cleaning & delivery experience for ' + oid + '? Tap to share quick feedback!', { orderId: oid, targetPhone: ord.customerPhone, eventType: 'feedback_request' });
     showRoleNotification('admin', '✅ Order Delivered (' + oid + ')', 'Rider delivered order ' + oid + ' (GPS verified).', { orderId: oid });
     stopRiderFlowGpsWatch();
     finishSwipeUi();

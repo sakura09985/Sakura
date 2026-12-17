@@ -449,6 +449,16 @@ function buildAdminHomeDashboardHtml() {
         '<span style="color:var(--muted);font-weight:700;">🏪 Customer Bookings</span>' +
         '<strong style="color:' + (bookingOpen ? 'var(--green)' : 'var(--red)') + ';">' + (bookingOpen ? '🟢 Open' : '🔴 Paused') + '</strong>' +
       '</div>' +
+      (function () {
+        var rated = (state.orders || []).filter(function (o) { return o && o.customerFeedback && Number(o.customerFeedback.rating) > 0; });
+        var sumR = 0;
+        for (var ri = 0; ri < rated.length; ri++) sumR += Number(rated[ri].customerFeedback.rating || 0);
+        var avgR = rated.length ? (sumR / rated.length).toFixed(1) : '—';
+        return '<div style="display:flex;align-items:center;justify-content:space-between;font-size:12.5px;padding-top:4px;border-top:1px dashed var(--border);">' +
+          '<span style="color:var(--muted);font-weight:700;">⭐ Customer Ratings</span>' +
+          '<button type="button" class="btn btn-subtle btn-sm" style="padding:4px 10px;font-size:11.5px;color:#B45309;border-color:#F59E0B;" data-admin-nav="ratings"><strong>' + esc(avgR) + ' ★</strong> (' + rated.length + ' reviews) →</button>' +
+        '</div>';
+      })() +
       (pendingPhotosCnt > 0
         ? '<button type="button" class="btn btn-outline btn-sm btn-block" style="border-color:#F59E0B;color:#B45309;margin-top:2px;" data-admin-open-controls-tab="orders">📷 Review ' + pendingPhotosCnt + ' Pending Garment Photo(s) →</button>'
         : '') +
@@ -664,6 +674,11 @@ function renderAdminPortal() {
   if (page === 'rider') {
     body.innerHTML = buildAdminRiderPageHtml();
     setTimeout(initAdminEmbeddedRiderMap, 80);
+    return;
+  }
+
+  if (page === 'ratings') {
+    body.innerHTML = buildAdminRatingsPageHtml();
     return;
   }
 
@@ -1953,7 +1968,7 @@ staffBody.addEventListener('click', function (e) {
       writeJSON(KEYS.CATALOG, state.catalog);
       pushCatalogToCloud();
       renderAdminPortal();
-      showToast('Item added & synced! Staff will confirm final discounted price.');
+      showToast('Item added & synced to catalog!');
     }
     return;
   }
@@ -2354,3 +2369,132 @@ document.addEventListener('click', function (e) {
 });
 
 window.__SAKURA_ADMIN_LOADED = true;
+
+
+var adminRatingsFilter = 'ALL';
+
+function buildAdminRatingsPageHtml() {
+  var ratedOrders = (state.orders || []).filter(function (o) {
+    return o && o.customerFeedback && Number(o.customerFeedback.rating) >= 1;
+  }).sort(function (a, b) {
+    var ta = (a.customerFeedback && a.customerFeedback.submittedAt) || a.deliveredAt || a.createdAt || '';
+    var tb = (b.customerFeedback && b.customerFeedback.submittedAt) || b.deliveredAt || b.createdAt || '';
+    return String(tb).localeCompare(String(ta));
+  });
+
+  var totalCnt = ratedOrders.length;
+  var counts = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+  var sumRating = 0;
+  for (var i = 0; i < totalCnt; i++) {
+    var rVal = Math.max(1, Math.min(5, Math.round(Number(ratedOrders[i].customerFeedback.rating || 0))));
+    counts[rVal] = (counts[rVal] || 0) + 1;
+    sumRating += rVal;
+  }
+  var avgStr = totalCnt > 0 ? (sumRating / totalCnt).toFixed(1) : '0.0';
+  var lowCnt = (counts[1] || 0) + (counts[2] || 0);
+
+  var barsHtml = [5, 4, 3, 2, 1].map(function (st) {
+    var cnt = counts[st] || 0;
+    var pct = totalCnt > 0 ? Math.round((cnt / totalCnt) * 100) : 0;
+    var barColor = st >= 4 ? '#16A34A' : (st === 3 ? '#F59E0B' : '#DC2626');
+    return '<div style="display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:800;">' +
+      '<span style="width:26px;color:var(--text-secondary);">' + st + '★</span>' +
+      '<div style="flex:1;height:8px;border-radius:999px;background:var(--pearl);overflow:hidden;border:1px solid var(--border);">' +
+        '<div style="height:100%;width:' + pct + '%;background:' + barColor + ';border-radius:999px;"></div>' +
+      '</div>' +
+      '<span style="width:26px;text-align:right;color:var(--muted);">' + cnt + '</span>' +
+    '</div>';
+  }).join('');
+
+  var filtered = ratedOrders.filter(function (o) {
+    var r = Math.round(Number(o.customerFeedback.rating || 0));
+    if (adminRatingsFilter === '5') return r === 5;
+    if (adminRatingsFilter === '4') return r === 4;
+    if (adminRatingsFilter === '3') return r === 3;
+    if (adminRatingsFilter === 'LOW') return r <= 2;
+    return true;
+  });
+
+  var filterChips = [
+    { id: 'ALL', label: 'All (' + totalCnt + ')' },
+    { id: '5', label: '5★ (' + counts[5] + ')' },
+    { id: '4', label: '4★ (' + counts[4] + ')' },
+    { id: '3', label: '3★ (' + counts[3] + ')' },
+    { id: 'LOW', label: '1–2★ (' + lowCnt + ')' }
+  ].map(function (f) {
+    return '<button type="button" class="chip' + (adminRatingsFilter === f.id ? ' active' : '') + '" data-admin-rating-filter="' + f.id + '">' + esc(f.label) + '</button>';
+  }).join('');
+
+  var cardsHtml = filtered.length
+    ? filtered.map(function (ord) {
+        var fb = ord.customerFeedback || {};
+        var rNum = Math.max(1, Math.min(5, Math.round(Number(fb.rating || 0))));
+        var starTxt = '';
+        for (var s = 0; s < 5; s++) starTxt += s < rNum ? '★' : '☆';
+        var starColor = rNum >= 4 ? '#D97706' : (rNum === 3 ? '#B45309' : '#DC2626');
+        var dtStr = fb.submittedAt
+          ? new Date(fb.submittedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+          : '';
+        var cleanPh = String(ord.customerPhone || '').replace(/\D/g, '');
+        var waPh = cleanPh.length === 10 ? ('91' + cleanPh) : cleanPh;
+        var tagsHtml = (Array.isArray(fb.tags) && fb.tags.length)
+          ? '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;">' + fb.tags.map(function (tg) {
+              return '<span class="royal-badge" style="font-size:10.5px;">' + esc(tg) + '</span>';
+            }).join('') + '</div>'
+          : '';
+        return (
+          '<div class="card" style="padding:13px 14px;' + (rNum <= 2 ? 'border-color:var(--danger-border);' : '') + '">' +
+            '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">' +
+              '<div style="min-width:0;flex:1;">' +
+                '<div style="font-size:14px;font-weight:900;color:var(--black);">' + esc(ord.customerName || 'Customer') + '</div>' +
+                '<div style="font-size:11.5px;color:var(--muted);">' + esc(ord.orderId) + ' • +91 ' + esc(cleanPh) + (dtStr ? (' • ' + esc(dtStr)) : '') + '</div>' +
+              '</div>' +
+              '<div style="text-align:right;flex-shrink:0;">' +
+                '<div style="font-size:16px;font-weight:900;color:' + starColor + ';letter-spacing:1px;">' + starTxt + '</div>' +
+                '<div style="font-size:11px;font-weight:800;color:var(--muted);">' + rNum + ' / 5</div>' +
+              '</div>' +
+            '</div>' +
+            tagsHtml +
+            (fb.comment
+              ? '<div style="margin-top:8px;padding:8px 10px;border-radius:9px;background:var(--pearl);border:1px solid var(--border);font-size:12.5px;color:var(--text-secondary);line-height:1.45;">“' + esc(fb.comment) + '”</div>'
+              : '') +
+            '<div style="display:flex;gap:6px;margin-top:9px;flex-wrap:wrap;">' +
+              '<a href="tel:+91' + esc(cleanPh) + '" class="btn btn-primary btn-sm" style="padding:5px 10px;font-size:11.5px;">📞 Call</a>' +
+              '<a href="https://wa.me/' + esc(waPh) + '" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm" style="padding:5px 10px;font-size:11.5px;">💬 WhatsApp</a>' +
+            '</div>' +
+          '</div>'
+        );
+      }).join('')
+    : '<div class="card" style="text-align:center;padding:28px 16px;color:var(--muted);font-weight:700;font-size:13px;">' +
+        (totalCnt === 0
+          ? '⭐ No customer ratings yet. Ratings appear here automatically after customers rate delivered orders.'
+          : 'No ratings match this star filter.') +
+      '</div>';
+
+  return (
+    '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">' +
+      '<div style="font-size:17px;font-weight:900;">⭐ Customer Ratings &amp; Feedback</div>' +
+      '<button type="button" class="btn btn-subtle btn-sm" data-staff-pull-cloud="1">🔄 Sync</button>' +
+    '</div>' +
+    '<div class="card card-royal" style="margin-bottom:12px;">' +
+      '<div style="display:grid;grid-template-columns:110px 1fr;gap:14px;align-items:center;">' +
+        '<div style="text-align:center;padding:8px 6px;border-radius:12px;background:var(--pearl);border:1px solid var(--border);">' +
+          '<div style="font-size:30px;font-weight:900;color:#D97706;line-height:1.1;">' + esc(avgStr) + '</div>' +
+          '<div style="font-size:14px;color:#F59E0B;margin:2px 0;">★★★★★</div>' +
+          '<div style="font-size:11px;font-weight:800;color:var(--muted);">' + totalCnt + ' review' + (totalCnt === 1 ? '' : 's') + '</div>' +
+        '</div>' +
+        '<div style="display:flex;flex-direction:column;gap:5px;">' + barsHtml + '</div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="filter-chips-bar" style="margin-bottom:10px;">' + filterChips + '</div>' +
+    '<div style="display:flex;flex-direction:column;gap:10px;">' + cardsHtml + '</div>'
+  );
+}
+
+document.addEventListener('click', function (e) {
+  var rfBtn = e.target.closest('[data-admin-rating-filter]');
+  if (rfBtn && state.staffRole === 'admin') {
+    adminRatingsFilter = rfBtn.getAttribute('data-admin-rating-filter') || 'ALL';
+    renderAdminPortal();
+  }
+});

@@ -266,6 +266,9 @@ function enterCustomerApp() {
   syncNativeNotificationConfig();
   setTimeout(requestNotificationPermissionSilent, 1200);
   setTimeout(consumePendingAndroidNotifTap, 350);
+  setTimeout(function () {
+    if (typeof checkAndShowPendingFeedbackModal === 'function') checkAndShowPendingFeedbackModal();
+  }, 550);
   scrollAppToTop();
   setTimeout(scrollAppToTop, 60);
   setTimeout(scrollAppToTop, 220);
@@ -384,7 +387,7 @@ function renderQuickCategoryGrid() {
     var isActive = state.selectedCategoryId === cat.id;
     return (
       '<button type="button" class="quick-cat-btn' + (isActive ? ' active' : '') + '" data-select-cat="' + esc(cat.id) + '">' +
-        '<span class="cat-icon-pill">' + getCategoryIconSvg(cat.id, 22) + '</span>' +
+        getCategoryIconPillHtml(cat.id) +
         '<span style="font-size:11.5px;font-weight:800;color:var(--black);line-height:1.25;">' + esc(cat.name) + '</span>' +
         '<span style="font-size:10.5px;color:var(--royal-deep);font-weight:700;">' + count + ' items</span>' +
       '</button>'
@@ -426,18 +429,22 @@ function renderCatalog() {
           '</div>'
         : '<button type="button" class="add-btn" data-cart-action="inc" data-item-id="' + esc(item.id) + '">+ Add</button>';
 
+      var codeHelpType = detectItemCodeHelpType(item.name);
+      var infoBadgeHtml = codeHelpType
+        ? '<button type="button" class="info-q-badge" data-item-code-help="' + esc(codeHelpType) + '" data-item-code-name="' + esc(item.name) + '" aria-label="Meaning of short codes">?</button>'
+        : '';
+
       return (
         '<div class="item-row">' +
           '<div class="item-info">' +
-            '<div class="item-name">' + esc(item.name) + '</div>' +
+            '<div class="item-name">' + esc(item.name) + infoBadgeHtml + '</div>' +
             '<div class="item-meta">' +
               (item.showPriceTag !== false ? '<span class="item-price">' + priceHtml + '</span>' : '') +
               (item.showServiceTag !== false && item.service ? '<span class="royal-badge" style="padding:1px 7px;font-size:10.5px;">' + esc(item.service) + '</span>' : '') +
               (item.showNoteTag !== false ? (
                 (item.customNote && String(item.customNote).trim())
                   ? '<span class="range-note">' + esc(String(item.customNote).trim()) + '</span>'
-                  : ((isRange ? '<span class="range-note">Max price shown • Staff confirms discount</span>' : '') +
-                     (isPerSqFt ? '<span class="range-note">Measured in sq. ft. at pickup</span>' : ''))
+                  : (isPerSqFt ? '<span class="range-note">Measured in sq. ft. at pickup</span>' : '')
               ) : '') +
             '</div>' +
           '</div>' +
@@ -450,7 +457,7 @@ function renderCatalog() {
       '<div class="category-block">' +
         '<div class="category-header">' +
           '<div style="display:flex;align-items:center;gap:8px;min-width:0;">' +
-            '<span class="cat-hdr-icon">' + getCategoryIconSvg(cat.id, 16) + '</span>' +
+            '<span class="cat-hdr-icon">' + getCategoryIconSvg(cat.id, 18) + '</span>' +
             '<h3 style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(cat.name) + '</h3>' +
           '</div>' +
           '<span style="font-size:11px;color:#93C5FD;font-weight:700;">' + matchedItems.length + ' items</span>' +
@@ -705,7 +712,7 @@ function renderCart() {
     listHtml.push(
       '<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;">' +
         '<div style="min-width:0;flex:1;">' +
-          '<div style="font-size:14px;font-weight:800;">' + esc(cEntry.name) + '</div>' +
+          '<div style="font-size:14px;font-weight:800;">' + esc(cEntry.name) + (detectItemCodeHelpType(cEntry.name) ? '<button type="button" class="info-q-badge" data-item-code-help="' + esc(detectItemCodeHelpType(cEntry.name)) + '" data-item-code-name="' + esc(cEntry.name) + '" aria-label="Code info">?</button>' : '') + '</div>' +
           '<div style="font-size:11.5px;color:var(--muted);">' + esc(cEntry.categoryName) + ' • ' + esc(cEntry.service) + '</div>' +
           '<div style="font-size:13px;font-weight:800;margin-top:3px;">' +
             formatPriceHtml(cEntry.minPrice, cEntry.maxPrice, cEntry.unitLabel, cEntry.discountPct) + ' × ' + qty +
@@ -801,7 +808,7 @@ function buildWhatsAppOrderUrl(order) {
     }
     var totals = computeCartTotals(order.items, order.deliveryType, delFee);
     var totText = totals.hasRange
-      ? (formatINR(totals.totalMin) + ' – ' + formatINR(totals.totalMax) + ' (Max price shown • Staff confirms discount)')
+      ? (formatINR(totals.totalMin) + ' – ' + formatINR(totals.totalMax) + ' (Est.)')
       : formatINR(totals.totalMin);
     lines.push('');
     lines.push('*Estimated Total (incl. Delivery):* ' + totText);
@@ -1483,8 +1490,23 @@ function renderCustomerOrders() {
           (canCustomerCancel ? '<button type="button" class="btn btn-danger btn-sm" data-cust-cancel-order="' + esc(ord.orderId) + '">Cancel Pickup</button>' : '') +
         '</div>';
     }
+    var feedbackOrdHtml = '';
+    if (isDelivered) {
+      if (ord.customerFeedback && ord.customerFeedback.rating) {
+        var fStars = '';
+        for (var fs = 0; fs < 5; fs++) fStars += fs < Number(ord.customerFeedback.rating) ? '★' : '☆';
+        feedbackOrdHtml =
+          '<div style="margin-top:8px;padding:7px 10px;border-radius:9px;background:rgba(245,158,11,0.10);border:1px solid rgba(245,158,11,0.35);font-size:12px;font-weight:800;color:#B45309;display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+            '<span>Your Rating: <strong style="color:#D97706;letter-spacing:1px;">' + fStars + '</strong> (' + Number(ord.customerFeedback.rating) + '/5)</span>' +
+            '<span style="font-size:11px;color:var(--green);">✓ Submitted</span>' +
+          '</div>';
+      } else {
+        feedbackOrdHtml =
+          '<div style="margin-top:8px;"><button type="button" class="btn btn-royal btn-sm btn-block" data-open-feedback-order="' + esc(ord.orderId) + '">⭐ Rate This Order</button></div>';
+      }
+    }
     var deleteHistoryBtnHtml = canCustomerDelete
-      ? '<div style="margin-top:10px;"><button type="button" class="btn btn-subtle btn-sm btn-block" data-cust-delete-order="' + esc(ord.orderId) + '">🗑️ Delete from History</button></div>'
+      ? '<div style="margin-top:8px;"><button type="button" class="btn btn-subtle btn-sm btn-block" data-cust-delete-order="' + esc(ord.orderId) + '">🗑️ Delete from History</button></div>'
       : '';
 
     var progressMap = {
@@ -1513,6 +1535,7 @@ function renderCustomerOrders() {
         totalHtml +
         approvedPhotosHtml +
         actionRowHtml +
+        feedbackOrdHtml +
         deleteHistoryBtnHtml +
       '</div>'
     );
@@ -2310,3 +2333,270 @@ if (custEditModalBody) {
     }
   });
 }
+
+
+/* =========================================================
+   CIRCLED ? ITEM SHORT-CODE GUIDE (BLANKETS & MATTRESSES)
+   ========================================================= */
+function detectItemCodeHelpType(itemName) {
+  var s = String(itemName || '');
+  if (!s) return '';
+  if (/\b(SB|DB)\s*[\/\-]\s*(SP|DP)\b/i.test(s) || (/blanket/i.test(s) && /\b(SB|DB|SP|DP)\b/i.test(s))) {
+    return 'blanket';
+  }
+  if (/\(\s*(S\/S|D\/S|SS|DS|DSS)\s*\)/i.test(s) || (/mattress/i.test(s) && /\b(S\/S|D\/S|SS|DS|DSS)\b/i.test(s))) {
+    return 'mattress';
+  }
+  return '';
+}
+
+function openItemCodeHelpModal(helpType, itemName) {
+  var titleEl = document.getElementById('item-code-info-title');
+  var bodyEl = document.getElementById('item-code-info-body');
+  if (!bodyEl) return;
+  var nm = String(itemName || '');
+  var upper = nm.toUpperCase();
+
+  if (helpType === 'blanket') {
+    if (titleEl) titleEl.textContent = 'Blanket Size & Ply Guide';
+    var specific = '';
+    if (upper.indexOf('SB/SP') !== -1) specific = 'SB/SP = Single Bed • Single Ply (1 Layer)';
+    else if (upper.indexOf('SB/DP') !== -1) specific = 'SB/DP = Single Bed • Double Ply (2 Layers / Heavy)';
+    else if (upper.indexOf('DB/SP') !== -1) specific = 'DB/SP = Double Bed • Single Ply (1 Layer)';
+    else if (upper.indexOf('DB/DP') !== -1) specific = 'DB/DP = Double Bed • Double Ply (2 Layers / Heavy)';
+
+    bodyEl.innerHTML =
+      (nm ? '<div style="font-size:13px;font-weight:800;color:var(--black);margin-bottom:6px;">' + esc(nm) + '</div>' : '') +
+      (specific ? '<div style="padding:8px 10px;border-radius:9px;background:var(--royal-soft);border:1.5px solid var(--royal-border);font-size:12.5px;font-weight:800;color:var(--royal-deep);margin-bottom:10px;">' + esc(specific) + '</div>' : '') +
+      '<div style="display:flex;flex-direction:column;gap:7px;font-size:13px;">' +
+        '<div style="padding:8px 10px;border-radius:9px;background:var(--pearl);border:1px solid var(--border);"><strong style="color:var(--royal-deep);">SB</strong> — <strong>Single Bed</strong> blanket</div>' +
+        '<div style="padding:8px 10px;border-radius:9px;background:var(--pearl);border:1px solid var(--border);"><strong style="color:var(--royal-deep);">DB</strong> — <strong>Double Bed</strong> blanket</div>' +
+        '<div style="padding:8px 10px;border-radius:9px;background:var(--pearl);border:1px solid var(--border);"><strong style="color:var(--royal-deep);">SP</strong> — <strong>Single Ply</strong> (1 layer / lighter thickness)</div>' +
+        '<div style="padding:8px 10px;border-radius:9px;background:var(--pearl);border:1px solid var(--border);"><strong style="color:var(--royal-deep);">DP</strong> — <strong>Double Ply</strong> (2 layers / thicker &amp; heavier)</div>' +
+      '</div>';
+  } else {
+    if (titleEl) titleEl.textContent = 'Mattress Cleaning Side Guide';
+    var mSpec = '';
+    if (/\b(D\/S|DSS|DS)\b/i.test(upper)) mSpec = 'D/S (DS / DSS) = Double Side Cleaning (Top & Bottom Both Sides)';
+    else if (/\b(S\/S|SS)\b/i.test(upper)) mSpec = 'S/S (SS) = Single Side Cleaning (Top Surface Only)';
+
+    bodyEl.innerHTML =
+      (nm ? '<div style="font-size:13px;font-weight:800;color:var(--black);margin-bottom:6px;">' + esc(nm) + '</div>' : '') +
+      (mSpec ? '<div style="padding:8px 10px;border-radius:9px;background:var(--royal-soft);border:1.5px solid var(--royal-border);font-size:12.5px;font-weight:800;color:var(--royal-deep);margin-bottom:10px;">' + esc(mSpec) + '</div>' : '') +
+      '<div style="display:flex;flex-direction:column;gap:7px;font-size:13px;">' +
+        '<div style="padding:8px 10px;border-radius:9px;background:var(--pearl);border:1px solid var(--border);"><strong style="color:var(--royal-deep);">S/S (SS)</strong> — <strong>Single Side</strong> deep cleaning (1 side only)</div>' +
+        '<div style="padding:8px 10px;border-radius:9px;background:var(--pearl);border:1px solid var(--border);"><strong style="color:var(--royal-deep);">D/S (DS / DSS)</strong> — <strong>Double Side</strong> deep cleaning (both sides)</div>' +
+      '</div>';
+  }
+  openModal('modal-item-code-info');
+}
+
+document.addEventListener('click', function (e) {
+  var qBtn = e.target.closest('[data-item-code-help]');
+  if (qBtn) {
+    e.preventDefault();
+    e.stopPropagation();
+    openItemCodeHelpModal(qBtn.getAttribute('data-item-code-help'), qBtn.getAttribute('data-item-code-name'));
+    return;
+  }
+});
+
+/* =========================================================
+   POST-DELIVERY PERSISTENT FEEDBACK ENGINE
+   - Pops up automatically after every Delivered order
+   - Repeats on every app open until Submitted OR manually crossed (X) once!
+   - Never repeats for that order after a single manual X or submission.
+   ========================================================= */
+var activeFeedbackOrderId = '';
+var activeFeedbackStars = 0;
+var activeFeedbackTags = [];
+
+function getFeedbackDismissedMap() {
+  return readJSON(KEYS.FEEDBACK_DISMISSED, {});
+}
+
+function markFeedbackDismissedLocally(orderId) {
+  if (!orderId) return;
+  var m = getFeedbackDismissedMap();
+  m[orderId] = Date.now();
+  writeJSON(KEYS.FEEDBACK_DISMISSED, m);
+}
+
+function isFeedbackDismissedLocally(orderId) {
+  if (!orderId) return false;
+  var m = getFeedbackDismissedMap();
+  return !!m[orderId];
+}
+
+function updateFeedbackModalSelectionUI() {
+  var starBtns = document.querySelectorAll('#cust-fb-stars-row .fb-star-btn');
+  for (var i = 0; i < starBtns.length; i++) {
+    var val = Number(starBtns[i].getAttribute('data-fb-star') || 0);
+    starBtns[i].classList.toggle('active', val <= activeFeedbackStars);
+  }
+  var labels = ['', 'Poor — Tell us what went wrong', 'Fair — We can do better', 'Good — Decent experience', 'Very Good — Happy with Sakura!', 'Excellent — Loved Sakura Dry Cleaners!'];
+  var lblEl = document.getElementById('cust-fb-rating-label');
+  if (lblEl) lblEl.textContent = activeFeedbackStars > 0 ? labels[activeFeedbackStars] : 'Tap a star to rate';
+
+  var tagBtns = document.querySelectorAll('#cust-fb-tags-row .fb-tag-chip');
+  for (var j = 0; j < tagBtns.length; j++) {
+    var tg = tagBtns[j].getAttribute('data-fb-tag');
+    tagBtns[j].classList.toggle('active', activeFeedbackTags.indexOf(tg) !== -1);
+  }
+}
+
+function openCustomerFeedbackModal(orderObj) {
+  if (!orderObj || !orderObj.orderId) return;
+  var modal = document.getElementById('modal-customer-feedback');
+  if (!modal) return;
+  // Don't wipe user's half-written feedback if modal is already open for this same order
+  if (modal.classList.contains('open') && activeFeedbackOrderId === orderObj.orderId) return;
+
+  activeFeedbackOrderId = orderObj.orderId;
+  activeFeedbackStars = 0;
+  activeFeedbackTags = [];
+
+  var subEl = document.getElementById('cust-fb-order-sub');
+  var boxEl = document.getElementById('cust-fb-items-box');
+  var comEl = document.getElementById('cust-fb-comment');
+
+  var delDate = orderObj.deliveredAt
+    ? new Date(orderObj.deliveredAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+    : 'Recently delivered';
+  if (subEl) subEl.textContent = orderObj.orderId + ' • Delivered ' + delDate;
+  if (boxEl) {
+    var summary = (orderObj.items && orderObj.items.length)
+      ? orderObj.items.map(function (it) { return it.name + ' × ' + it.qty; }).join(', ')
+      : ('Instant Pickup (' + (orderObj.deliveryType || 'Standard') + ')');
+    boxEl.textContent = 'Order: ' + summary;
+  }
+  if (comEl) comEl.value = '';
+  updateFeedbackModalSelectionUI();
+  openModal('modal-customer-feedback');
+}
+
+function checkAndShowPendingFeedbackModal(preferredOrderId) {
+  var custScreen = document.getElementById('screen-customer');
+  if (!custScreen || !custScreen.classList.contains('active')) return;
+  if (state.staffRole) return;
+  var cust = getCurrentCustomer();
+  if (!cust) return;
+
+  var modal = document.getElementById('modal-customer-feedback');
+  if (!modal) return;
+  if (modal.classList.contains('open')) return;
+  // Don't interrupt another open modal (e.g. GPS gate, Edit Profile, Confirm overlay)
+  if (document.querySelector('.modal-backdrop.open')) return;
+
+  var targetOrd = null;
+  if (preferredOrderId) {
+    targetOrd = (state.orders || []).find(function (o) {
+      return o && o.orderId === preferredOrderId && o.customerPhone === cust.phone && o.status === 'Delivered' && !(o.customerFeedback && o.customerFeedback.rating);
+    });
+  }
+  if (!targetOrd) {
+    var cutoffMs = Date.now() - (30 * 24 * 60 * 60 * 1000);
+    var eligible = (state.orders || []).filter(function (o) {
+      if (!o || o.customerPhone !== cust.phone || o.status !== 'Delivered') return false;
+      if (o.customerFeedback && o.customerFeedback.rating) return false;
+      if (o.feedbackDismissedByCustomer || isFeedbackDismissedLocally(o.orderId)) return false;
+      var ts = Date.parse(o.deliveredAt || o.updatedAt || o.createdAt) || Date.now();
+      return ts >= cutoffMs;
+    });
+    eligible.sort(function (a, b) {
+      return String(b.deliveredAt || b.updatedAt || b.createdAt || '').localeCompare(String(a.deliveredAt || a.updatedAt || a.createdAt || ''));
+    });
+    if (eligible.length > 0) targetOrd = eligible[0];
+  }
+  if (targetOrd) openCustomerFeedbackModal(targetOrd);
+}
+
+(function wireCustomerFeedbackModalHandlers() {
+  var starsRow = document.getElementById('cust-fb-stars-row');
+  if (starsRow) {
+    starsRow.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-fb-star]');
+      if (!btn) return;
+      activeFeedbackStars = Number(btn.getAttribute('data-fb-star') || 0);
+      updateFeedbackModalSelectionUI();
+    });
+  }
+  var tagsRow = document.getElementById('cust-fb-tags-row');
+  if (tagsRow) {
+    tagsRow.addEventListener('click', function (e) {
+      var chip = e.target.closest('[data-fb-tag]');
+      if (!chip) return;
+      var tg = chip.getAttribute('data-fb-tag');
+      var idx = activeFeedbackTags.indexOf(tg);
+      if (idx === -1) activeFeedbackTags.push(tg);
+      else activeFeedbackTags.splice(idx, 1);
+      updateFeedbackModalSelectionUI();
+    });
+  }
+  var dismissBtn = document.getElementById('cust-feedback-dismiss-btn');
+  if (dismissBtn) {
+    dismissBtn.addEventListener('click', function () {
+      var oid = activeFeedbackOrderId;
+      if (oid) {
+        markFeedbackDismissedLocally(oid);
+        var ord = state.orders.find(function (o) { return o && o.orderId === oid; });
+        if (ord) {
+          ord.feedbackDismissedByCustomer = true;
+          writeJSON(KEYS.ORDERS, state.orders);
+          pushOrderToCloud(ord);
+        }
+      }
+      activeFeedbackOrderId = '';
+      closeModal('modal-customer-feedback');
+    });
+  }
+  var submitBtn = document.getElementById('cust-feedback-submit-btn');
+  if (submitBtn) {
+    submitBtn.addEventListener('click', function () {
+      if (!(activeFeedbackStars >= 1 && activeFeedbackStars <= 5)) {
+        showToast('Please tap 1 to 5 stars first.');
+        return;
+      }
+      var oid = activeFeedbackOrderId;
+      var ord = state.orders.find(function (o) { return o && o.orderId === oid; });
+      if (!ord) {
+        closeModal('modal-customer-feedback');
+        return;
+      }
+      var comEl = document.getElementById('cust-fb-comment');
+      var commentTxt = comEl ? comEl.value.trim() : '';
+      ord.customerFeedback = {
+        rating: activeFeedbackStars,
+        tags: activeFeedbackTags.slice(),
+        comment: commentTxt,
+        submittedAt: new Date().toISOString(),
+        customerName: ord.customerName || '',
+        customerPhone: ord.customerPhone || '',
+        orderId: ord.orderId
+      };
+      ord.feedbackDismissedByCustomer = true;
+      markFeedbackDismissedLocally(oid);
+      writeJSON(KEYS.ORDERS, state.orders);
+      pushOrderToCloud(ord);
+      showRoleNotification(
+        'admin',
+        '⭐ New ' + activeFeedbackStars + '★ Feedback (' + oid + ')',
+        (ord.customerName || 'Customer') + ' rated ' + activeFeedbackStars + '/5' + (commentTxt ? (': ' + commentTxt.slice(0, 80)) : ''),
+        { orderId: '__FB__' + oid, eventType: 'customer_feedback' }
+      );
+      activeFeedbackOrderId = '';
+      closeModal('modal-customer-feedback');
+      renderCustomerOrders();
+      showToast('🙏 Thank you for your ' + ord.customerFeedback.rating + '★ feedback!');
+    });
+  }
+
+  document.addEventListener('click', function (e) {
+    var rateBtn = e.target.closest('[data-open-feedback-order]');
+    if (rateBtn) {
+      var oid = rateBtn.getAttribute('data-open-feedback-order');
+      var ord = state.orders.find(function (o) { return o && o.orderId === oid; });
+      if (ord) openCustomerFeedbackModal(ord);
+    }
+  });
+})();
