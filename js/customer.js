@@ -2600,3 +2600,136 @@ function checkAndShowPendingFeedbackModal(preferredOrderId) {
     }
   });
 })();
+
+
+/* =========================================================
+   CUSTOMER PULL-TO-REFRESH (SWIPE DOWN FROM TOP TO SYNC FIREBASE + WEATHER)
+   ========================================================= */
+(function wireCustomerPullToRefresh() {
+  var screenEl = document.getElementById('screen-customer');
+  var barEl = document.getElementById('cust-ptr-bar');
+  var lblEl = document.getElementById('cust-ptr-label');
+  var iconEl = document.getElementById('cust-ptr-icon');
+  if (!screenEl || !barEl) return;
+
+  var armed = false;
+  var refreshing = false;
+  var startY = 0;
+  var startX = 0;
+  var pullPx = 0;
+  var THRESHOLD = 56;
+  var MAX_PULL = 82;
+
+  function getScrollTop() {
+    return window.pageYOffset || document.documentElement.scrollTop || document.body.scrollTop || 0;
+  }
+
+  function isBlockedTarget(target) {
+    if (!target || !target.closest) return false;
+    return !!target.closest('.map-picker-box, .sakura-map, .filter-chips-bar, input, textarea, select');
+  }
+
+  function hasAnyOpenOverlay() {
+    return !!document.querySelector('.modal-backdrop.open, .share-sheet-backdrop.open, #order-confirm-overlay.open');
+  }
+
+  function collapseBar() {
+    barEl.classList.remove('dragging', 'visible', 'ready', 'refreshing', 'done');
+    barEl.style.height = '0px';
+    if (iconEl) iconEl.textContent = '↓';
+    if (lblEl) lblEl.textContent = 'Pull to refresh';
+  }
+
+  function triggerCloudRefresh() {
+    refreshing = true;
+    barEl.classList.remove('dragging', 'ready', 'done');
+    barEl.classList.add('visible', 'refreshing');
+    barEl.style.height = '48px';
+    if (iconEl) iconEl.textContent = '↻';
+    if (lblEl) lblEl.textContent = 'Syncing latest data...';
+
+    var settled = false;
+    function finishPtr(ok) {
+      if (settled) return;
+      settled = true;
+      barEl.classList.remove('refreshing');
+      barEl.classList.add('done');
+      if (iconEl) iconEl.textContent = ok ? '✓' : '!';
+      if (lblEl) lblEl.textContent = ok ? 'Updated!' : 'Offline / Retry';
+      setTimeout(function () {
+        refreshing = false;
+        collapseBar();
+      }, 650);
+    }
+
+    var safetyTimer = setTimeout(function () { finishPtr(true); }, 7000);
+
+    try {
+      var cust = getCurrentCustomer();
+      var addr = getActiveAddress(cust);
+      if (window.SakuraWeather && typeof window.SakuraWeather.updateForContext === 'function') {
+        window.SakuraWeather.updateForContext(addr, true);
+      }
+    } catch (e) {}
+
+    if (typeof pullAllFromCloud === 'function') {
+      pullAllFromCloud(true, function (ok) {
+        clearTimeout(safetyTimer);
+        finishPtr(!!ok);
+      });
+    } else {
+      clearTimeout(safetyTimer);
+      finishPtr(true);
+    }
+  }
+
+  screenEl.addEventListener('touchstart', function (ev) {
+    if (refreshing || !screenEl.classList.contains('active')) return;
+    if (ev.touches.length !== 1) return;
+    if (getScrollTop() > 2 || hasAnyOpenOverlay() || isBlockedTarget(ev.target)) return;
+    armed = true;
+    pullPx = 0;
+    startY = ev.touches[0].clientY;
+    startX = ev.touches[0].clientX;
+  }, { passive: true });
+
+  screenEl.addEventListener('touchmove', function (ev) {
+    if (!armed || refreshing || ev.touches.length !== 1) return;
+    var dy = ev.touches[0].clientY - startY;
+    var dx = ev.touches[0].clientX - startX;
+    if (dy <= 0 || Math.abs(dx) > Math.abs(dy) * 1.15) {
+      if (pullPx === 0) armed = false;
+      return;
+    }
+    if (getScrollTop() > 2) {
+      armed = false;
+      collapseBar();
+      return;
+    }
+    pullPx = Math.min(MAX_PULL, Math.round(dy * 0.48));
+    if (pullPx > 8) {
+      if (ev.cancelable) ev.preventDefault();
+      barEl.classList.add('dragging', 'visible');
+      barEl.style.height = pullPx + 'px';
+      var isReady = pullPx >= THRESHOLD;
+      barEl.classList.toggle('ready', isReady);
+      if (lblEl) lblEl.textContent = isReady ? 'Release to refresh' : 'Pull to refresh';
+    }
+  }, { passive: false });
+
+  function onTouchFinish() {
+    if (!armed) return;
+    armed = false;
+    var finalPull = pullPx;
+    pullPx = 0;
+    if (refreshing) return;
+    if (finalPull >= THRESHOLD) {
+      triggerCloudRefresh();
+    } else {
+      collapseBar();
+    }
+  }
+
+  screenEl.addEventListener('touchend', onTouchFinish);
+  screenEl.addEventListener('touchcancel', onTouchFinish);
+})();

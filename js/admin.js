@@ -936,77 +936,207 @@ function buildAdminOrdersHtml() {
   '</div>';
 }
 
+var adminSelectedCatId = '';
+var adminCatReorderMode = false;
+var adminCatalogSearch = '';
+
+function sortCatalogPreservingAdminOrder(importedCatalog, existingCatalog) {
+  var defaultOrder = [
+    "men's wear", 'ladies wear', 'kids wear', 'unisex', 'winter',
+    'steam iron', 'iron', 'laundry', 'charak service', 'upholstery',
+    'house care', "bag's", 'footwear', 'blanket & quilts', 'accessories'
+  ];
+  var orderMap = {};
+  var visMap = {};
+  var existingList = Array.isArray(existingCatalog) ? existingCatalog : [];
+  for (var i = 0; i < existingList.length; i++) {
+    var k = String((existingList[i] && existingList[i].name) || '').trim().toLowerCase();
+    if (k && orderMap[k] == null) {
+      orderMap[k] = i;
+      visMap[k] = existingList[i].visible !== false;
+    }
+  }
+  var baseOffset = existingList.length;
+  for (var j = 0; j < defaultOrder.length; j++) {
+    if (orderMap[defaultOrder[j]] == null) {
+      orderMap[defaultOrder[j]] = baseOffset + j;
+    }
+  }
+  var copy = (importedCatalog || []).map(function (cat, idx) {
+    var k = String((cat && cat.name) || '').trim().toLowerCase();
+    if (visMap[k] === false) cat.visible = false;
+    return { cat: cat, rank: orderMap[k] != null ? orderMap[k] : (10000 + idx) };
+  });
+  copy.sort(function (a, b) { return a.rank - b.rank; });
+  return copy.map(function (x) { return x.cat; });
+}
+
+function buildAdminCatalogItemRowHtml(cat, it, iIdx, showCatTag) {
+  return (
+    '<div style="padding:9px 12px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:6px;">' +
+      (showCatTag ? '<div style="font-size:10.5px;font-weight:800;color:var(--royal-deep);">' + esc(cat.name) + '</div>' : '') +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+        '<input type="text" class="form-input" style="padding:5px 8px;font-size:12.5px;font-weight:700;" value="' + esc(it.name) + '" data-edit-item-name="' + esc(cat.id + '::' + it.id) + '" />' +
+        '<button type="button" class="btn btn-subtle btn-sm" style="padding:4px 8px;" data-move-item="' + esc(cat.id + '::' + iIdx + '::-1') + '">↑</button>' +
+        '<button type="button" class="btn btn-subtle btn-sm" style="padding:4px 8px;" data-move-item="' + esc(cat.id + '::' + iIdx + '::1') + '">↓</button>' +
+      '</div>' +
+      '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
+        '<input type="number" class="form-input" style="width:74px;padding:5px 7px;font-size:12px;" value="' + esc(it.minPrice) + '" data-edit-item-min="' + esc(cat.id + '::' + it.id) + '" title="MRP / Price (₹)" />' +
+        '<input type="number" class="form-input" style="width:74px;padding:5px 7px;font-size:12px;" value="' + (it.maxPrice != null ? esc(it.maxPrice) : '') + '" placeholder="Max ₹" data-edit-item-max="' + esc(cat.id + '::' + it.id) + '" title="Optional Max Price ₹" />' +
+        '<input type="number" min="0" max="90" step="0.5" class="form-input" style="width:68px;padding:5px 7px;font-size:12px;" value="' + (it.discountPct ? esc(it.discountPct) : '') + '" placeholder="Disc %" data-edit-item-disc="' + esc(cat.id + '::' + it.id) + '" title="Discount % (e.g. 10)" />' +
+        '<input type="text" class="form-input" style="width:92px;padding:5px 7px;font-size:12px;" value="' + esc(it.unitLabel || '') + '" placeholder="Unit (/ sq. ft.)" data-edit-item-unit="' + esc(cat.id + '::' + it.id) + '" title="Optional Unit Label" />' +
+        '<input type="text" class="form-input" style="width:118px;padding:5px 7px;font-size:12px;" value="' + esc(it.service || '') + '" placeholder="Tag (e.g. Dry Clean)" data-edit-item-srv="' + esc(cat.id + '::' + it.id) + '" title="Service / Category Tag" />' +
+      '</div>' +
+      '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
+        '<input type="text" class="form-input" style="flex:1;min-width:140px;padding:5px 8px;font-size:12px;" value="' + esc(it.customNote || '') + '" placeholder="Custom note tag (optional)" data-edit-item-note="' + esc(cat.id + '::' + it.id) + '" title="Custom Note Text" />' +
+        '<label style="font-size:11px;font-weight:700;display:inline-flex;align-items:center;gap:3px;"><input type="checkbox" ' + (it.showServiceTag !== false ? 'checked' : '') + ' data-edit-item-show-srv="' + esc(cat.id + '::' + it.id) + '" />Srv Tag</label>' +
+        '<label style="font-size:11px;font-weight:700;display:inline-flex;align-items:center;gap:3px;"><input type="checkbox" ' + (it.showPriceTag !== false ? 'checked' : '') + ' data-edit-item-show-prc="' + esc(cat.id + '::' + it.id) + '" />Price</label>' +
+        '<label style="font-size:11px;font-weight:700;display:inline-flex;align-items:center;gap:3px;"><input type="checkbox" ' + (it.showNoteTag !== false ? 'checked' : '') + ' data-edit-item-show-not="' + esc(cat.id + '::' + it.id) + '" />Note</label>' +
+        '<button type="button" class="btn btn-primary btn-sm" style="padding:5px 9px;" data-save-item="' + esc(cat.id + '::' + it.id) + '">Save</button>' +
+        '<button type="button" class="btn ' + (it.visible !== false ? 'btn-subtle' : 'btn-danger') + ' btn-sm" style="padding:5px 9px;" data-toggle-item-vis="' + esc(cat.id + '::' + it.id) + '">' + (it.visible !== false ? 'Visible' : 'Hidden') + '</button>' +
+      '</div>' +
+    '</div>'
+  );
+}
+
 function buildAdminCatalogHtml() {
-  var catOptions = state.catalog.map(function (c) {
-    return '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>';
+  var catalogList = Array.isArray(state.catalog) ? state.catalog : [];
+  if (!adminSelectedCatId || !catalogList.some(function (c) { return c && c.id === adminSelectedCatId; })) {
+    adminSelectedCatId = catalogList.length ? catalogList[0].id : '';
+  }
+
+  var catOptions = catalogList.map(function (c) {
+    return '<option value="' + esc(c.id) + '"' + (c.id === adminSelectedCatId ? ' selected' : '') + '>' + esc(c.name) + '</option>';
   }).join('');
 
   var serviceOptions = ['Dry Clean', 'Steam Iron', 'Laundry', 'Charak', 'Upholstery', 'Footwear', 'Other'].map(function (s) {
     return '<option value="' + s + '">' + s + '</option>';
   }).join('');
 
-  var addForms =
-    '<div class="card card-royal" style="margin-bottom:14px;">' +
-      '<div style="font-size:14.5px;font-weight:800;margin-bottom:8px;">Add New Category or Item</div>' +
-      '<div style="display:flex;gap:6px;margin-bottom:12px;">' +
-        '<input id="admin-new-cat-name" class="form-input" style="padding:8px 10px;font-size:13px;" placeholder="New Category Name" />' +
-        '<button type="button" id="admin-add-cat-btn" class="btn btn-primary btn-sm">+ Category</button>' +
-      '</div>' +
-      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">' +
-        '<select id="admin-new-item-cat" class="form-select" style="padding:8px;font-size:12.5px;">' + catOptions + '</select>' +
-        '<select id="admin-new-item-srv" class="form-select" style="padding:8px;font-size:12.5px;">' + serviceOptions + '</select>' +
-      '</div>' +
-      '<div style="display:grid;grid-template-columns:2fr 1fr 1fr 0.85fr;gap:6px;margin-bottom:8px;">' +
-        '<input id="admin-new-item-name" class="form-input" style="padding:8px;font-size:12.5px;" placeholder="Garment / Item Name" />' +
-        '<input id="admin-new-item-min" type="number" class="form-input" style="padding:8px;font-size:12.5px;" placeholder="Price ₹" />' +
-        '<input id="admin-new-item-max" type="number" class="form-input" style="padding:8px;font-size:12.5px;" placeholder="Max ₹" />' +
-        '<input id="admin-new-item-disc" type="number" min="0" max="90" step="0.5" class="form-input" style="padding:8px;font-size:12.5px;" placeholder="Disc %" />' +
-      '</div>' +
-      '<button type="button" id="admin-add-item-btn" class="btn btn-royal btn-block btn-sm">+ Add Item to Catalog</button>' +
-    '</div>';
-
-  var catsHtml = state.catalog.map(function (cat, cIdx) {
-    var rows = cat.items.map(function (it, iIdx) {
-      return (
-        '<div style="padding:9px 12px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:6px;">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
-            '<input type="text" class="form-input" style="padding:5px 8px;font-size:12.5px;font-weight:700;" value="' + esc(it.name) + '" data-edit-item-name="' + esc(cat.id + '::' + it.id) + '" />' +
-            '<button type="button" class="btn btn-subtle btn-sm" style="padding:4px 8px;" data-move-item="' + esc(cat.id + '::' + iIdx + '::-1') + '">↑</button>' +
-            '<button type="button" class="btn btn-subtle btn-sm" style="padding:4px 8px;" data-move-item="' + esc(cat.id + '::' + iIdx + '::1') + '">↓</button>' +
-          '</div>' +
-          '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
-            '<input type="number" class="form-input" style="width:74px;padding:5px 7px;font-size:12px;" value="' + esc(it.minPrice) + '" data-edit-item-min="' + esc(cat.id + '::' + it.id) + '" title="MRP / Price (₹)" />' +
-            '<input type="number" class="form-input" style="width:74px;padding:5px 7px;font-size:12px;" value="' + (it.maxPrice != null ? esc(it.maxPrice) : '') + '" placeholder="Max ₹" data-edit-item-max="' + esc(cat.id + '::' + it.id) + '" title="Optional Max Price ₹" />' +
-            '<input type="number" min="0" max="90" step="0.5" class="form-input" style="width:68px;padding:5px 7px;font-size:12px;" value="' + (it.discountPct ? esc(it.discountPct) : '') + '" placeholder="Disc %" data-edit-item-disc="' + esc(cat.id + '::' + it.id) + '" title="Discount % (e.g. 10)" />' +
-            '<input type="text" class="form-input" style="width:92px;padding:5px 7px;font-size:12px;" value="' + esc(it.unitLabel || '') + '" placeholder="Unit (/ sq. ft.)" data-edit-item-unit="' + esc(cat.id + '::' + it.id) + '" title="Optional Unit Label" />' +
-            '<input type="text" class="form-input" style="width:118px;padding:5px 7px;font-size:12px;" value="' + esc(it.service || '') + '" placeholder="Tag (e.g. Dry Clean)" data-edit-item-srv="' + esc(cat.id + '::' + it.id) + '" title="Service / Category Tag" />' +
-          '</div>' +
-          '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
-            '<input type="text" class="form-input" style="flex:1;min-width:140px;padding:5px 8px;font-size:12px;" value="' + esc(it.customNote || '') + '" placeholder="Custom note tag (optional)" data-edit-item-note="' + esc(cat.id + '::' + it.id) + '" title="Custom Note Text" />' +
-            '<label style="font-size:11px;font-weight:700;display:inline-flex;align-items:center;gap:3px;"><input type="checkbox" ' + (it.showServiceTag !== false ? 'checked' : '') + ' data-edit-item-show-srv="' + esc(cat.id + '::' + it.id) + '" />Srv Tag</label>' +
-            '<label style="font-size:11px;font-weight:700;display:inline-flex;align-items:center;gap:3px;"><input type="checkbox" ' + (it.showPriceTag !== false ? 'checked' : '') + ' data-edit-item-show-prc="' + esc(cat.id + '::' + it.id) + '" />Price</label>' +
-            '<label style="font-size:11px;font-weight:700;display:inline-flex;align-items:center;gap:3px;"><input type="checkbox" ' + (it.showNoteTag !== false ? 'checked' : '') + ' data-edit-item-show-not="' + esc(cat.id + '::' + it.id) + '" />Note</label>' +
-            '<button type="button" class="btn btn-primary btn-sm" style="padding:5px 9px;" data-save-item="' + esc(cat.id + '::' + it.id) + '">Save</button>' +
-            '<button type="button" class="btn ' + (it.visible !== false ? 'btn-subtle' : 'btn-danger') + ' btn-sm" style="padding:5px 9px;" data-toggle-item-vis="' + esc(cat.id + '::' + it.id) + '">' + (it.visible !== false ? 'Visible' : 'Hidden') + '</button>' +
-          '</div>' +
+  // Visual Browse Categories Grid (Matches Customer Portal + 1-Tap Reorder Customizer!)
+  var gridCardsHtml = catalogList.map(function (cat, cIdx) {
+    var isSel = !adminCatalogSearch && cat.id === adminSelectedCatId;
+    var isHidden = cat.visible === false;
+    var reorderBar = adminCatReorderMode
+      ? '<div class="admin-cat-reorder-bar">' +
+          '<button type="button" class="admin-cat-reorder-btn" data-move-cat="' + cIdx + '::-1" title="Move Left / Earlier">←</button>' +
+          '<button type="button" class="admin-cat-reorder-btn" data-move-cat="' + cIdx + '::1" title="Move Right / Later">→</button>' +
+          '<button type="button" class="admin-cat-reorder-btn" data-move-cat-top="' + cIdx + '" title="Move to #1 Top">⬆</button>' +
+          '<button type="button" class="admin-cat-reorder-btn" data-toggle-cat-vis="' + esc(cat.id) + '" title="Show / Hide">' + (isHidden ? '🚫' : '👁️') + '</button>' +
         '</div>'
-      );
-    }).join('');
+      : '';
 
     return (
-      '<div class="category-block">' +
-        '<div class="category-header" style="gap:6px;">' +
-          '<h3 style="flex:1;">' + esc(cat.name) + '</h3>' +
-          '<button type="button" class="btn btn-subtle btn-sm" style="padding:3px 7px;" data-move-cat="' + cIdx + '::-1">↑</button>' +
-          '<button type="button" class="btn btn-subtle btn-sm" style="padding:3px 7px;" data-move-cat="' + cIdx + '::1">↓</button>' +
-          '<button type="button" class="btn btn-royal btn-sm" style="padding:3px 8px;" data-toggle-cat-vis="' + esc(cat.id) + '">' + (cat.visible !== false ? 'Shown' : 'Hidden') + '</button>' +
-        '</div>' +
-        rows +
+      '<div class="admin-cat-card' + (isSel ? ' active' : '') + (isHidden ? ' is-hidden' : '') + '" data-admin-browse-cat="' + esc(cat.id) + '">' +
+        '<span class="admin-cat-rank">#' + (cIdx + 1) + '</span>' +
+        (isHidden ? '<span class="admin-cat-hidden-dot">Off</span>' : '') +
+        getCategoryIconPillHtml(cat.id) +
+        '<span style="font-size:11.5px;font-weight:800;color:var(--black);line-height:1.22;">' + esc(cat.name) + '</span>' +
+        '<span style="font-size:10.5px;color:var(--royal-deep);font-weight:700;">' + (cat.items ? cat.items.length : 0) + ' items</span>' +
+        reorderBar +
       '</div>'
     );
   }).join('');
 
-  return buildHitechImportExportCardHtml() + addForms + catsHtml;
+  var browseCategoriesCard =
+    '<div class="card card-royal" style="margin-bottom:14px;">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">' +
+        '<div>' +
+          '<div style="font-size:15px;font-weight:900;">Browse Categories (' + catalogList.length + ')</div>' +
+          '<div style="font-size:11.5px;color:var(--muted);">Tap any category to edit its items, or Reorder to set exact Customer Home layout.</div>' +
+        '</div>' +
+        '<button type="button" id="admin-toggle-cat-reorder-btn" class="btn ' + (adminCatReorderMode ? 'btn-royal' : 'btn-outline') + ' btn-sm" style="white-space:nowrap;">' +
+          (adminCatReorderMode ? '✓ Done Reordering' : '↕️ Reorder Categories') +
+        '</button>' +
+      '</div>' +
+      (adminCatReorderMode
+        ? '<div style="padding:8px 10px;border-radius:9px;background:var(--royal-soft);border:1px solid var(--royal-border);font-size:11.5px;font-weight:700;color:var(--royal-deep);margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+            '<span>Use <strong>← →</strong> or <strong>⬆ Top</strong> to set #1, #2, #3 order on Customer Home.</span>' +
+            '<button type="button" id="admin-save-cat-order-btn" class="btn btn-royal btn-sm" style="padding:4px 10px;font-size:11px;">☁️ Sync Order</button>' +
+          '</div>'
+        : '') +
+      '<div class="quick-cat-grid" style="margin-top:6px;">' + gridCardsHtml + '</div>' +
+    '</div>';
+
+  var searchAndAddHtml =
+    '<div class="card" style="margin-bottom:14px;padding:11px 12px;">' +
+      '<div style="display:flex;gap:6px;margin-bottom:8px;">' +
+        '<input id="admin-catalog-search-input" type="search" class="form-input" style="padding:8px 10px;font-size:12.5px;" placeholder="🔍 Search any garment across all categories..." value="' + esc(adminCatalogSearch) + '" />' +
+        (adminCatalogSearch ? '<button type="button" id="admin-catalog-search-clear" class="btn btn-subtle btn-sm">✕</button>' : '') +
+      '</div>' +
+      '<details style="border:1px dashed var(--royal-border);border-radius:10px;padding:8px 10px;background:var(--pearl);">' +
+        '<summary style="font-size:12.5px;font-weight:800;color:var(--royal-deep);cursor:pointer;">➕ Add New Category or Garment Item</summary>' +
+        '<div style="margin-top:10px;">' +
+          '<div style="display:flex;gap:6px;margin-bottom:10px;">' +
+            '<input id="admin-new-cat-name" class="form-input" style="padding:8px 10px;font-size:12.5px;" placeholder="New Category Name" />' +
+            '<button type="button" id="admin-add-cat-btn" class="btn btn-primary btn-sm" style="white-space:nowrap;">+ Category</button>' +
+          '</div>' +
+          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">' +
+            '<select id="admin-new-item-cat" class="form-select" style="padding:8px;font-size:12.5px;">' + catOptions + '</select>' +
+            '<select id="admin-new-item-srv" class="form-select" style="padding:8px;font-size:12.5px;">' + serviceOptions + '</select>' +
+          '</div>' +
+          '<div style="display:grid;grid-template-columns:2fr 1fr 1fr 0.85fr;gap:6px;margin-bottom:8px;">' +
+            '<input id="admin-new-item-name" class="form-input" style="padding:8px;font-size:12.5px;" placeholder="Garment / Item Name" />' +
+            '<input id="admin-new-item-min" type="number" class="form-input" style="padding:8px;font-size:12.5px;" placeholder="Price ₹" />' +
+            '<input id="admin-new-item-max" type="number" class="form-input" style="padding:8px;font-size:12.5px;" placeholder="Max ₹" />' +
+            '<input id="admin-new-item-disc" type="number" min="0" max="90" step="0.5" class="form-input" style="padding:8px;font-size:12.5px;" placeholder="Disc %" />' +
+          '</div>' +
+          '<button type="button" id="admin-add-item-btn" class="btn btn-royal btn-block btn-sm">+ Add Item to Selected Category</button>' +
+        '</div>' +
+      '</details>' +
+    '</div>';
+
+  var activeEditorHtml = '';
+  var q = String(adminCatalogSearch || '').trim().toLowerCase();
+  if (q) {
+    var matchedRows = [];
+    for (var ci = 0; ci < catalogList.length; ci++) {
+      var cObj = catalogList[ci];
+      var cItems = (cObj && Array.isArray(cObj.items)) ? cObj.items : [];
+      for (var ii = 0; ii < cItems.length; ii++) {
+        var itObj = cItems[ii];
+        var hay = (String(itObj.name || '') + ' ' + String(itObj.service || '') + ' ' + String(cObj.name || '') + ' ' + String(itObj.minPrice || '')).toLowerCase();
+        if (hay.indexOf(q) !== -1) {
+          matchedRows.push(buildAdminCatalogItemRowHtml(cObj, itObj, ii, true));
+        }
+      }
+    }
+    activeEditorHtml =
+      '<div class="category-block" id="admin-selected-cat-editor">' +
+        '<div class="category-header">' +
+          '<h3 style="flex:1;">🔍 Search Results (' + matchedRows.length + ')</h3>' +
+        '</div>' +
+        (matchedRows.length ? matchedRows.join('') : '<div style="padding:20px;text-align:center;color:var(--muted);font-size:13px;font-weight:700;">No garments matched "' + esc(adminCatalogSearch) + '".</div>') +
+      '</div>';
+  } else {
+    var selIdx = -1;
+    var selCat = null;
+    for (var si = 0; si < catalogList.length; si++) {
+      if (catalogList[si] && catalogList[si].id === adminSelectedCatId) {
+        selIdx = si;
+        selCat = catalogList[si];
+        break;
+      }
+    }
+    if (selCat) {
+      var rows = (selCat.items || []).map(function (it, iIdx) {
+        return buildAdminCatalogItemRowHtml(selCat, it, iIdx, false);
+      }).join('');
+      activeEditorHtml =
+        '<div class="category-block" id="admin-selected-cat-editor">' +
+          '<div class="category-header" style="gap:6px;">' +
+            '<span class="cat-hdr-icon">' + getCategoryIconSvg(selCat.id, 18) + '</span>' +
+            '<h3 style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">#' + (selIdx + 1) + ' ' + esc(selCat.name) + ' (' + (selCat.items ? selCat.items.length : 0) + ')</h3>' +
+            '<button type="button" class="btn btn-subtle btn-sm" style="padding:3px 7px;" data-move-cat="' + selIdx + '::-1" title="Move Category Earlier">←</button>' +
+            '<button type="button" class="btn btn-subtle btn-sm" style="padding:3px 7px;" data-move-cat="' + selIdx + '::1" title="Move Category Later">→</button>' +
+            '<button type="button" class="btn btn-royal btn-sm" style="padding:3px 8px;" data-toggle-cat-vis="' + esc(selCat.id) + '">' + (selCat.visible !== false ? 'Shown' : 'Hidden') + '</button>' +
+          '</div>' +
+          (rows || '<div style="padding:20px;text-align:center;color:var(--muted);font-size:13px;">No items in this category yet.</div>') +
+        '</div>';
+    }
+  }
+
+  return buildHitechImportExportCardHtml() + browseCategoriesCard + searchAndAddHtml + activeEditorHtml;
 }
 
 function buildAdminBrandingHtml() {
@@ -1050,6 +1180,7 @@ function buildAdminBrandingHtml() {
         '<div class="form-group"><label class="form-label">Express Delivery Surcharge (%)</label><input id="set-express-pct" type="number" min="0" max="200" class="form-input" value="' + esc(state.settings.expressSurchargePct) + '" required /></div>' +
         '<div class="form-group"><label class="form-label">Smart Share Link URL (Android → Play Store, iPhone → PWA)</label><input id="set-smart-share-url" type="url" class="form-input" placeholder="https://sakura09985.github.io/Sakura/go.html" value="' + esc(state.settings.smartShareUrl || DEFAULT_SMART_SHARE_URL) + '" /></div>' +
         '<div class="form-group"><label class="form-label">✨ Gemini Support Worker URL (Free Cloudflare Proxy — Optional)</label><input id="set-ai-proxy-url" type="url" class="form-input" placeholder="https://sakura-gemini-support.yourname.workers.dev" value="' + esc(state.settings.aiProxyUrl || '') + '" /></div>' +
+        '<div class="form-group"><label class="form-label">🌤️ WeatherAPI.com Key (Optional — Real-Time Ground Station Weather)</label><input id="set-weather-api-key" type="text" class="form-input" placeholder="Leave blank for free Open-Meteo" value="' + esc(state.settings.weatherApiKey || '') + '" /></div>' +
         '<button type="submit" class="btn btn-royal btn-block">Save Business Settings</button>' +
       '</form>' +
     '</div>' +
@@ -1192,6 +1323,19 @@ function buildAdminCloudHtml() {
         '<input id="admin-closed-msg-input" class="form-input" style="padding:8px 10px;font-size:12px;" placeholder="Message shown when paused..." value="' + esc(state.settings.bookingClosedMsg || '') + '" />' +
         '<button type="button" id="admin-save-closed-msg-btn" class="btn btn-primary btn-sm" style="white-space:nowrap;">Save Msg</button>' +
       '</div>' +
+    '</div>' +
+
+    '<div class="card card-royal" style="margin-bottom:14px;">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;">' +
+        '<div style="font-size:15px;font-weight:900;">🧹 Safe Firebase &amp; App Cache Cleaner</div>' +
+        '<span class="royal-badge" style="color:var(--green);border-color:rgba(22,163,74,0.4);background:rgba(22,163,74,0.12);">🔒 Zero Data Loss</span>' +
+      '</div>' +
+      '<div style="font-size:12px;color:var(--muted);margin-bottom:10px;line-height:1.45;">Safely deletes <strong>only junk cache</strong> (7+ day old notifications, orphaned deleted-order photos, stale legacy config copy) &amp; flushes stale cache on all Customer/Staff phones. <strong>Orders, Customers, Ratings, Referrals, Rate List &amp; PINs are 100% locked and never touched.</strong></div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1.25fr;gap:8px;">' +
+        '<button type="button" id="fb-scan-cache-btn" class="btn btn-outline btn-sm">🔍 Scan Junk Cache</button>' +
+        '<button type="button" id="fb-clean-cache-btn" class="btn btn-royal btn-sm">🧹 Clean &amp; Refresh Phones</button>' +
+      '</div>' +
+      '<div id="fb-cache-scan-box" style="display:none;margin-top:9px;padding:9px 10px;border-radius:9px;background:var(--pearl);border:1px solid var(--royal-border);font-size:12px;line-height:1.5;"></div>' +
     '</div>' +
 
     '<div class="card" style="margin-bottom:14px;">' +
@@ -1906,8 +2050,8 @@ staffBody.addEventListener('click', function (e) {
       state.catalog = merged.catalog;
       msg = 'Merged! Updated ' + merged.updated + ', Added ' + merged.added + ' items -> Syncing to Firebase...';
     } else {
-      state.catalog = hitechImportPreview.catalog;
-      msg = 'Replaced with ' + hitechImportPreview.groupCount + ' groups & ' + hitechImportPreview.itemCount + ' items -> Syncing to Firebase...';
+      state.catalog = sortCatalogPreservingAdminOrder(hitechImportPreview.catalog, state.catalog);
+      msg = 'Replaced with ' + hitechImportPreview.groupCount + ' groups & ' + hitechImportPreview.itemCount + ' items (your category order kept!) -> Syncing...';
     }
     hitechImportPreview = null;
     writeJSON(KEYS.CATALOG, state.catalog);
@@ -2028,6 +2172,7 @@ staffBody.addEventListener('click', function (e) {
 
   var togCatBtn = e.target.closest('[data-toggle-cat-vis]');
   if (togCatBtn) {
+    e.stopPropagation();
     var cid = togCatBtn.getAttribute('data-toggle-cat-vis');
     var cat = state.catalog.find(function (c) { return c.id === cid; });
     if (cat) {
@@ -2041,6 +2186,7 @@ staffBody.addEventListener('click', function (e) {
 
   var moveCatBtn = e.target.closest('[data-move-cat]');
   if (moveCatBtn) {
+    e.stopPropagation();
     var p = moveCatBtn.getAttribute('data-move-cat').split('::');
     var idx = Number(p[0]), dir = Number(p[1]), targetIdx = idx + dir;
     if (targetIdx >= 0 && targetIdx < state.catalog.length) {
@@ -2259,6 +2405,8 @@ staffBody.addEventListener('submit', function (e) {
     delete state.settings.apkDownloadUrl;
     var aiUrlEl = document.getElementById('set-ai-proxy-url');
     if (aiUrlEl) state.settings.aiProxyUrl = aiUrlEl.value.trim();
+    var wxKeyEl = document.getElementById('set-weather-api-key');
+    if (wxKeyEl) state.settings.weatherApiKey = wxKeyEl.value.trim();
     writeJSON(KEYS.SETTINGS, state.settings);
     pushConfigToCloud();
     showToast('Business settings saved.');
@@ -2496,5 +2644,252 @@ document.addEventListener('click', function (e) {
   if (rfBtn && state.staffRole === 'admin') {
     adminRatingsFilter = rfBtn.getAttribute('data-admin-rating-filter') || 'ALL';
     renderAdminPortal();
+  }
+});
+
+
+/* =========================================================
+   ADMIN BROWSE CATEGORIES + ORDER CUSTOMIZER + SAFE CACHE CLEANER HANDLERS
+   ========================================================= */
+var lastSafeCacheScan = null;
+
+function runSafeFirebaseCacheScan(onDone) {
+  var box = document.getElementById('fb-cache-scan-box');
+  if (box) {
+    box.style.display = 'block';
+    box.style.color = 'var(--text-secondary)';
+    box.innerHTML = '🔍 Scanning Firebase for safe junk cache (Read-Only)...';
+  }
+  if (!getFirebaseBaseUrl()) {
+    if (box) box.innerHTML = '⚠️ Firebase Database URL is not set.';
+    if (onDone) onDone(null);
+    return;
+  }
+
+  var res = { oldNotifIds: [], orphanPhotoIds: [], hasLegacyConfigCatalog: false, totalOrders: 0 };
+  var pending = 4;
+
+  var rawOrders = {};
+  var rawNotifs = {};
+  var rawPhotos = {};
+  var rawCfg = {};
+
+  function finishOne() {
+    pending--;
+    if (pending > 0) return;
+
+    var nowMs = Date.now();
+    var sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+    var liveOrderIds = {};
+    if (rawOrders && typeof rawOrders === 'object') {
+      var oKeys = Object.keys(rawOrders);
+      res.totalOrders = oKeys.length;
+      for (var i = 0; i < oKeys.length; i++) {
+        var oObj = rawOrders[oKeys[i]];
+        liveOrderIds[oKeys[i]] = true;
+        if (oObj && oObj.orderId) liveOrderIds[oObj.orderId] = true;
+      }
+    }
+
+    if (rawNotifs && typeof rawNotifs === 'object') {
+      var nKeys = Object.keys(rawNotifs);
+      for (var n = 0; n < nKeys.length; n++) {
+        var nObj = rawNotifs[nKeys[n]];
+        if (!nObj) continue;
+        var ts = Date.parse(nObj.createdAt || '') || 0;
+        if (ts > 0 && (nowMs - ts) > sevenDaysMs) {
+          res.oldNotifIds.push(nKeys[n]);
+        }
+      }
+    }
+
+    if (rawPhotos && typeof rawPhotos === 'object') {
+      var pKeys = Object.keys(rawPhotos);
+      for (var p = 0; p < pKeys.length; p++) {
+        var pk = pKeys[p];
+        // STRICT WHITELIST PROTECTION: NEVER touch system mirror keys (__sakura_*) or any live order!
+        if (!pk || pk.indexOf('__sakura_') === 0) continue;
+        if (!liveOrderIds[pk]) {
+          res.orphanPhotoIds.push(pk);
+        }
+      }
+    }
+
+    if (rawCfg && typeof rawCfg === 'object' && Array.isArray(rawCfg.catalog) && rawCfg.catalog.length > 0) {
+      res.hasLegacyConfigCatalog = true;
+    }
+
+    lastSafeCacheScan = res;
+    if (box) {
+      box.style.display = 'block';
+      box.innerHTML =
+        '<div style="font-weight:900;color:var(--royal-deep);margin-bottom:4px;">✅ Safe Scan Complete (Zero Business Data Touched)</div>' +
+        '<div>• Old notifications (&gt;7 days): <strong>' + res.oldNotifIds.length + '</strong></div>' +
+        '<div>• Orphaned deleted-order photos: <strong>' + res.orphanPhotoIds.length + '</strong></div>' +
+        '<div>• Stale legacy config catalog copy: <strong>' + (res.hasLegacyConfigCatalog ? 'Yes (will clean)' : 'Already clean') + '</strong></div>' +
+        '<div>• Remote phone cache flush: <strong>Ready (forces fresh sync on all phones)</strong></div>' +
+        '<div style="margin-top:4px;font-size:11px;color:var(--green);font-weight:800;">🔒 Protected: ' + res.totalOrders + ' Live Orders, All Customers, Ratings, Referrals &amp; Rate List = 0 touched.</div>';
+    }
+    if (onDone) onDone(res);
+  }
+
+  sendDirectFirebase('GET', 'orders', null, function (d, ok) { if (ok && d) rawOrders = d; finishOne(); });
+  sendDirectFirebase('GET', 'notifications', null, function (d, ok) { if (ok && d) rawNotifs = d; finishOne(); });
+  sendDirectFirebase('GET', 'orderPhotos', null, function (d, ok) { if (ok && d) rawPhotos = d; finishOne(); });
+  sendDirectFirebase('GET', 'config', null, function (d, ok) { if (ok && d) rawCfg = d; finishOne(); });
+}
+
+function executeSafeFirebaseCacheClean() {
+  var box = document.getElementById('fb-cache-scan-box');
+  function runWithScan(scan) {
+    if (!scan) return;
+    if (box) {
+      box.style.display = 'block';
+      box.innerHTML = '🧹 Cleaning safe junk cache &amp; signaling all phones to refresh...';
+    }
+
+    var tasks = [];
+    // 1. Delete ONLY >7-day-old notifications
+    for (var i = 0; i < scan.oldNotifIds.length; i++) {
+      tasks.push({ path: 'notifications/' + encodeURIComponent(scan.oldNotifIds[i]), kind: 'notif' });
+    }
+    // 2. Delete ONLY orphaned orderPhotos (DOUBLE-GUARDED: never __sakura_* system nodes!)
+    for (var j = 0; j < scan.orphanPhotoIds.length; j++) {
+      var pk = scan.orphanPhotoIds[j];
+      if (pk && pk.indexOf('__sakura_') !== 0) {
+        tasks.push({ path: 'orderPhotos/' + encodeURIComponent(pk), kind: 'photo' });
+      }
+    }
+    // 3. Delete ONLY legacy stale config/catalog sub-key (never config/settings or config/pins!)
+    if (scan.hasLegacyConfigCatalog) {
+      tasks.push({ path: 'config/catalog', kind: 'legacy' });
+    }
+
+    var cleanedNotifs = 0, cleanedPhotos = 0, cleanedLegacy = false;
+    var idx = 0;
+
+    function nextTask() {
+      if (idx >= tasks.length) {
+        // 4. Broadcast remote cache-bust timestamp so all Customer/Rider/Vendor phones flush stale caches cleanly!
+        var bustIso = new Date().toISOString();
+        setLocalCacheBustVer(bustIso);
+        clearDeviceSafeCachesOnly(false);
+        sendDirectFirebase('PUT', CACHE_BUST_PATH, { updatedAt: bustIso, reason: 'admin_safe_clean' }, function (_, okBust) {
+          lastSafeCacheScan = null;
+          if (box) {
+            box.style.display = 'block';
+            box.innerHTML =
+              '<div style="font-weight:900;color:var(--green);margin-bottom:4px;">✅ Safe Cache Cleaned Successfully!</div>' +
+              '<div>• Old notifications cleared: <strong>' + cleanedNotifs + '</strong></div>' +
+              '<div>• Orphaned photo cache cleared: <strong>' + cleanedPhotos + '</strong></div>' +
+              '<div>• Legacy config catalog cleared: <strong>' + (cleanedLegacy ? 'Yes' : 'Not needed / Auth protected') + '</strong></div>' +
+              '<div>• All phones remote cache-flush signal: <strong>' + (okBust ? 'Sent ✓' : 'Local only') + '</strong></div>' +
+              '<div style="margin-top:4px;font-size:11px;color:var(--royal-deep);font-weight:800;">🔒 0 Orders, 0 Customers, 0 Ratings &amp; 0 Rates deleted.</div>';
+          }
+          showToast('✅ Safe cache cleaned & all phones signaled to refresh!');
+        });
+        return;
+      }
+      var t = tasks[idx++];
+      sendDirectFirebase('DELETE', t.path, null, function (_, ok) {
+        if (ok) {
+          if (t.kind === 'notif') cleanedNotifs++;
+          else if (t.kind === 'photo') cleanedPhotos++;
+          else if (t.kind === 'legacy') cleanedLegacy = true;
+        }
+        nextTask();
+      });
+    }
+
+    nextTask();
+  }
+
+  if (lastSafeCacheScan) {
+    runWithScan(lastSafeCacheScan);
+  } else {
+    runSafeFirebaseCacheScan(function (scan) {
+      if (scan) runWithScan(scan);
+    });
+  }
+}
+
+document.addEventListener('click', function (e) {
+  if (state.staffRole !== 'admin') return;
+
+  if (e.target.id === 'admin-toggle-cat-reorder-btn') {
+    adminCatReorderMode = !adminCatReorderMode;
+    renderAdminPortal();
+    return;
+  }
+
+  if (e.target.id === 'admin-save-cat-order-btn') {
+    writeJSON(KEYS.CATALOG, state.catalog);
+    showToast('Syncing custom category order to Firebase...');
+    pushCatalogToCloud(function (ok, errMsg) {
+      renderAdminPortal();
+      showToast(ok ? '✅ Category order synced to all phones!' : ('⚠️ Saved locally — ' + (errMsg || 'Check connection')));
+    });
+    return;
+  }
+
+  var moveTopBtn = e.target.closest('[data-move-cat-top]');
+  if (moveTopBtn) {
+    e.stopPropagation();
+    var idxTop = Number(moveTopBtn.getAttribute('data-move-cat-top'));
+    if (idxTop > 0 && idxTop < state.catalog.length) {
+      var moved = state.catalog.splice(idxTop, 1)[0];
+      state.catalog.unshift(moved);
+      adminSelectedCatId = moved.id;
+      writeJSON(KEYS.CATALOG, state.catalog);
+      pushCatalogToCloud();
+      renderAdminPortal();
+      showToast('Moved "' + moved.name + '" to #1 Top!');
+    }
+    return;
+  }
+
+  // Clicking a category card in Admin Browse Categories Grid (ignore clicks on inner reorder buttons!)
+  var browseCard = e.target.closest('[data-admin-browse-cat]');
+  if (browseCard && !e.target.closest('.admin-cat-reorder-btn')) {
+    adminSelectedCatId = browseCard.getAttribute('data-admin-browse-cat') || '';
+    adminCatalogSearch = '';
+    renderAdminPortal();
+    if (!adminCatReorderMode) {
+      var edEl = document.getElementById('admin-selected-cat-editor');
+      if (edEl && edEl.scrollIntoView) {
+        try { edEl.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (er) {}
+      }
+    }
+    return;
+  }
+
+  if (e.target.id === 'admin-catalog-search-clear') {
+    adminCatalogSearch = '';
+    renderAdminPortal();
+    return;
+  }
+
+  if (e.target.id === 'fb-scan-cache-btn') {
+    runSafeFirebaseCacheScan();
+    return;
+  }
+
+  if (e.target.id === 'fb-clean-cache-btn') {
+    executeSafeFirebaseCacheClean();
+    return;
+  }
+});
+
+document.addEventListener('input', function (e) {
+  if (state.staffRole !== 'admin') return;
+  if (e.target && e.target.id === 'admin-catalog-search-input') {
+    adminCatalogSearch = e.target.value || '';
+    var pos = e.target.selectionStart || adminCatalogSearch.length;
+    renderAdminPortal();
+    var inp = document.getElementById('admin-catalog-search-input');
+    if (inp) {
+      inp.focus();
+      try { inp.setSelectionRange(pos, pos); } catch (er) {}
+    }
   }
 });

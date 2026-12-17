@@ -1,7 +1,7 @@
 'use strict';
-/* Sakura Dry Cleaners — Dedicated Weather Module (./js/weather.js) */
+/* Sakura Dry Cleaners — Upgraded Weather & Real Moon Astronomy Engine (./js/weather.js v23.17) */
 (function () {
-  var WEATHER_CACHE_KEY = 'sakura_weather_cache_v3';
+  var WEATHER_CACHE_KEY = 'sakura_weather_cache_v4';
   var weatherCache = readJSON(WEATHER_CACHE_KEY, {});
   var CACHE_TTL_MS = 120000;
 
@@ -64,37 +64,122 @@
     return { key: 'autumn', label: 'Autumn' };
   }
 
-  function getLunarPhaseInfo(dateObj) {
-    var d = dateObj || new Date();
-    var refUtc = Date.UTC(2026, 11, 9, 0, 52, 0);
-    var nowUtc = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds());
-    var synodicMonth = 29.530588853;
-    var phaseFrac = ((nowUtc - refUtc) / 86400000 % synodicMonth + synodicMonth) % synodicMonth / synodicMonth;
-    var illum = 0.5 * (1 - Math.cos(2 * Math.PI * phaseFrac));
-    var isWaxing = phaseFrac < 0.5;
-    var isCappedHalf = illum >= 0.5;
-    var visibleFrac = isCappedHalf ? 0.5 : Math.max(0.06, illum);
-    return { illum: illum, visibleFrac: visibleFrac, isCappedHalf: isCappedHalf, isWaxing: isWaxing };
+  /* Real Astronomy Calculation:
+     Computes exact Moon illumination (0..1), Waxing/Waning, and Moon Altitude (degrees above/below horizon)
+     at the user's actual latitude & longitude using true UTC epoch milliseconds! */
+  function computeMoonAstronomy(dateObj, latDeg, lngDeg) {
+    var dObj = dateObj || new Date();
+    var lat = (latDeg != null && !isNaN(Number(latDeg))) ? Number(latDeg) : Number((state.settings && state.settings.shopLat) || 29.3854421);
+    var lng = (lngDeg != null && !isNaN(Number(lngDeg))) ? Number(lngDeg) : Number((state.settings && state.settings.shopLng) || 76.9487159);
+    var rad = Math.PI / 180;
+
+    // True Julian Date from UTC epoch ms (fixes IST-treated-as-UTC offset bug!)
+    var jd = (dObj.getTime() / 86400000) + 2440587.5;
+    var d = jd - 2451545.0;
+
+    // Sun ecliptic longitude
+    var g = (((357.529 + 0.98560028 * d) % 360) + 360) % 360 * rad;
+    var q = (((280.459 + 0.98564736 * d) % 360) + 360) % 360;
+    var lSun = (((q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) % 360) + 360) % 360 * rad;
+    var eps = (23.439 - 0.00000036 * d) * rad;
+
+    // Moon ecliptic coordinates
+    var lMoon = (((218.316 + 13.176396 * d) % 360) + 360) % 360 * rad;
+    var mMoon = (((134.963 + 13.064993 * d) % 360) + 360) % 360 * rad;
+    var fMoon = (((93.272 + 13.229350 * d) % 360) + 360) % 360 * rad;
+
+    var lonM = lMoon + (6.289 * Math.sin(mMoon)) * rad;
+    var latM = (5.128 * Math.sin(fMoon)) * rad;
+
+    // Phase elongation (0 = New Moon, 180 = Full Moon)
+    var elong = ((((lonM - lSun) / rad) % 360) + 360) % 360;
+    var illum = 0.5 * (1 - Math.cos(elong * rad));
+    var isWaxing = elong < 180;
+
+    // Equatorial RA & Dec of Moon
+    var raM = Math.atan2(
+      Math.sin(lonM) * Math.cos(eps) - Math.tan(latM) * Math.sin(eps),
+      Math.cos(lonM)
+    );
+    var sinDec = Math.max(-1, Math.min(1, Math.sin(latM) * Math.cos(eps) + Math.cos(latM) * Math.sin(eps) * Math.sin(lonM)));
+    var decM = Math.asin(sinDec);
+
+    // Local Sidereal Time -> Hour Angle -> Altitude above horizon
+    var gmst = (((280.46061837 + 360.98564736629 * d) % 360) + 360) % 360;
+    var lst = ((((gmst + lng) % 360) + 360) % 360) * rad;
+    var ha = lst - raM;
+
+    var latR = lat * rad;
+    var sinAlt = Math.max(-1, Math.min(1, Math.sin(latR) * Math.sin(decM) + Math.cos(latR) * Math.cos(decM) * Math.cos(ha)));
+    var altDeg = Math.asin(sinAlt) / rad;
+
+    // Moon is visible in the sky ONLY if above horizon (> -1 deg) AND illuminated >= 4% (not New Moon/Amavasya)
+    var isVisible = (altDeg > -1.0) && (illum >= 0.04);
+
+    return {
+      illum: illum,
+      illumPct: Math.round(illum * 100),
+      isWaxing: isWaxing,
+      altDeg: altDeg,
+      isVisible: isVisible
+    };
   }
 
-  function buildMoonPathD(lunar, cx, cy, r) {
-    var info = lunar || getLunarPhaseInfo(new Date());
-    var topY = cy - r, botY = cy + r;
-    if (info.isCappedHalf) {
-      return info.isWaxing
-        ? ('M ' + cx + ' ' + topY + ' A ' + r + ' ' + r + ' 0 0 1 ' + cx + ' ' + botY + ' Z')
-        : ('M ' + cx + ' ' + topY + ' A ' + r + ' ' + r + ' 0 0 0 ' + cx + ' ' + botY + ' Z');
+  // Draws TRUE moon phase SVG (Crescent, Quarter/Half, Gibbous, Full Moon) — no fake half-moon cap!
+  function buildTrueMoonSvg(lunar, cx, cy, r) {
+    if (!lunar || !lunar.isVisible) return '';
+    var glowR = (r * 1.55).toFixed(1);
+    var glow = '<circle cx="' + cx + '" cy="' + cy + '" r="' + glowR + '" fill="url(#sakuraMoonSoftGlow)" />';
+    var illum = lunar.illum;
+
+    // Full Moon (>= 94% illuminated)
+    if (illum >= 0.94) {
+      return glow + '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="#F8FAFC" />';
     }
-    var frac = Math.max(0.06, Math.min(0.49, info.visibleFrac));
-    var rx = Math.max(3.0, (1 - frac * 1.6) * r);
-    return info.isWaxing
-      ? ('M ' + cx + ' ' + topY + ' A ' + r + ' ' + r + ' 0 0 1 ' + cx + ' ' + botY + ' A ' + rx.toFixed(2) + ' ' + r + ' 0 0 0 ' + cx + ' ' + topY + ' Z')
-      : ('M ' + cx + ' ' + topY + ' A ' + r + ' ' + r + ' 0 0 0 ' + cx + ' ' + botY + ' A ' + rx.toFixed(2) + ' ' + r + ' 0 0 1 ' + cx + ' ' + topY + ' Z');
+
+    var topY = (cy - r).toFixed(2);
+    var botY = (cy + r).toFixed(2);
+    var rx = Math.abs(1 - 2 * illum) * r;
+    var pathD = '';
+
+    if (rx < 0.65) {
+      // Exact Half / Quarter Moon
+      var outerSweepH = lunar.isWaxing ? 1 : 0;
+      pathD = 'M ' + cx + ' ' + topY + ' A ' + r + ' ' + r + ' 0 0 ' + outerSweepH + ' ' + cx + ' ' + botY + ' Z';
+    } else if (illum < 0.5) {
+      // Crescent Moon (lit outer arc + concave inner terminator)
+      var sOutC = lunar.isWaxing ? 1 : 0;
+      var sInC = lunar.isWaxing ? 0 : 1;
+      pathD = 'M ' + cx + ' ' + topY + ' A ' + r + ' ' + r + ' 0 0 ' + sOutC + ' ' + cx + ' ' + botY + ' A ' + rx.toFixed(2) + ' ' + r + ' 0 0 ' + sInC + ' ' + cx + ' ' + topY + ' Z';
+    } else {
+      // Gibbous Moon (> 50%: lit outer arc + convex inner terminator bulging across center)
+      var sOutG = lunar.isWaxing ? 1 : 0;
+      var sInG = lunar.isWaxing ? 1 : 0;
+      pathD = 'M ' + cx + ' ' + topY + ' A ' + r + ' ' + r + ' 0 0 ' + sOutG + ' ' + cx + ' ' + botY + ' A ' + rx.toFixed(2) + ' ' + r + ' 0 0 ' + sInG + ' ' + cx + ' ' + topY + ' Z';
+    }
+
+    return glow + '<path d="' + pathD + '" fill="#F8FAFC" />';
   }
 
   function buildNightWeatherSvg(wxKey, lunar) {
-    var moonMain = '<circle cx="23" cy="23" r="19" fill="url(#sakuraMoonSoftGlow)" /><path d="' + buildMoonPathD(lunar, 23, 23, 12.2) + '" fill="#F8FAFC" />';
-    var moonCorner = '<circle cx="30" cy="14" r="11" fill="url(#sakuraMoonSoftGlow)" /><path d="' + buildMoonPathD(lunar, 30, 14, 7.6) + '" fill="#F8FAFC" />';
+    var hasMoon = !!(lunar && lunar.isVisible);
+    // Crisp starry sky icon when Moon is below horizon or New Moon (Amavasya) — NEVER show a fake moon!
+    var starryNightMain =
+      '<g fill="#E0F2FE">' +
+        '<path d="M23 11l1.7 4.5L29.2 17.2l-4.5 1.7L23 23.4l-1.7-4.5-4.5-1.7 4.5-1.7L23 11z" fill="#F8FAFC" />' +
+        '<path d="M33 25l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1 1-2.6z" fill="#BAE6FD" />' +
+        '<circle cx="13" cy="29" r="1.7" fill="#93C5FD" />' +
+        '<circle cx="34" cy="12" r="1.4" fill="#E0F2FE" />' +
+        '<circle cx="13" cy="15" r="1.2" fill="#CBD5E1" />' +
+      '</g>';
+    var starryCorner =
+      '<g fill="#E0F2FE">' +
+        '<path d="M31 9l1.1 2.8 2.8 1.1-2.8 1.1L31 16.8l-1.1-2.8-2.8-1.1 2.8-1.1L31 9z" fill="#F8FAFC" />' +
+        '<circle cx="19" cy="12" r="1.3" fill="#BAE6FD" />' +
+      '</g>';
+
+    var moonMain = hasMoon ? buildTrueMoonSvg(lunar, 23, 23, 11.8) : starryNightMain;
+    var moonCorner = hasMoon ? buildTrueMoonSvg(lunar, 30, 14, 7.2) : starryCorner;
     var cloudSvg = '<g class="wx-anim-cloud"><path d="M12 33 H34 A6.2 6.2 0 0 0 34.5 20.6 A8.6 8.6 0 0 0 17.6 18.8 A5.8 5.8 0 0 0 12 33 Z" fill="#E2E8F0" stroke="#94A3B8" stroke-width="0.9" /></g>';
     var mistSvg = '<g class="wx-anim-cloud" stroke="#CBD5E1" stroke-width="2" stroke-linecap="round"><line x1="9" y1="31" x2="31" y2="31" opacity="0.88" /><line x1="14" y1="36" x2="37" y2="36" opacity="0.72" /><line x1="11" y1="41" x2="33" y2="41" opacity="0.58" /></g>';
     var rainOverlay = '<g class="wx-anim-rain" stroke="#38BDF8" stroke-width="2" stroke-linecap="round"><line x1="16" y1="35" x2="14" y2="41" /><line x1="23" y1="35" x2="21" y2="41" /><line x1="30" y1="35" x2="28" y2="41" /></g>';
@@ -168,7 +253,6 @@
     var w = header.clientWidth || 360, h = header.clientHeight || 76;
     var maxTravelByHeight = Math.max(44, Math.floor((h * 0.56) / 0.4384));
     var travelPx = Math.round(48 + Math.random() * Math.min(48, Math.max(12, maxTravelByHeight - 48)));
-    // Strictly start on right half (66%..97%) so meteor streaks visibly inside the weather half
     var sx = Math.round(w * (0.68 + Math.random() * 0.28));
     var sy = Math.round(6 + Math.random() * Math.max(4, h * 0.22));
     var durMs = Math.round(880 + Math.random() * 260);
@@ -205,7 +289,6 @@
     if (!box) return;
     if (!showStars) { box.innerHTML = ''; stopRandomShootingStars(); return; }
     if (box.childElementCount === 0) {
-      // All stars concentrated on right half (50%..97%) so they shine crisp and bright on the weather side
       var coords = [
         [52, 20, 1.8, '2.3s', '0.1s'], [58, 56, 1.5, '3.0s', '0.6s'], [64, 16, 2.2, '2.1s', '1.0s'],
         [69, 44, 1.7, '2.8s', '0.4s'], [74, 68, 1.5, '3.2s', '1.2s'], [79, 22, 2.3, '2.0s', '0.2s'],
@@ -283,12 +366,24 @@
     }).join('');
   }
 
-  function classifyWeatherForecast(code, windKmh, isDay, tempC, cloudCoverPct, humidityPct, visibilityM, precipMm) {
+  function computeEffectiveCloudCover(data) {
+    if (!data) return null;
+    var low = (data.cloudLow != null && !isNaN(Number(data.cloudLow))) ? Number(data.cloudLow) : null;
+    var mid = (data.cloudMid != null && !isNaN(Number(data.cloudMid))) ? Number(data.cloudMid) : null;
+    var high = (data.cloudHigh != null && !isNaN(Number(data.cloudHigh))) ? Number(data.cloudHigh) : 0;
+    if (low != null && mid != null) {
+      // Ignore thin transparent high-altitude cirrus that looks 100% clear from the ground!
+      return Math.round(Math.max(low, mid * 0.9, low * 0.72 + mid * 0.45 + high * 0.12));
+    }
+    return (data.cloudCover != null && !isNaN(Number(data.cloudCover))) ? Number(data.cloudCover) : null;
+  }
+
+  function classifyWeatherForecast(code, windKmh, isDay, tempC, effectiveCloudPct, humidityPct, visibilityM, precipMm) {
     var c = Number(code);
     var w = Number(windKmh || 0);
     var day = !!isDay;
     var t = (tempC != null && !isNaN(Number(tempC))) ? Number(tempC) : null;
-    var cc = (cloudCoverPct != null && !isNaN(Number(cloudCoverPct))) ? Number(cloudCoverPct) : null;
+    var cc = (effectiveCloudPct != null && !isNaN(Number(effectiveCloudPct))) ? Number(effectiveCloudPct) : null;
     var hum = (humidityPct != null && !isNaN(Number(humidityPct))) ? Number(humidityPct) : null;
     var visM = (visibilityM != null && !isNaN(Number(visibilityM))) ? Number(visibilityM) : null;
     var pr = (precipMm != null && !isNaN(Number(precipMm))) ? Number(precipMm) : 0;
@@ -303,8 +398,8 @@
     if (c >= 71 && c <= 75) return { key: 'snow', isStorm: false, label: 'Snow', scene: 'linear-gradient(135deg, #0F172A 0%, #1E3A8A 56%, #3B82F6 100%)' };
 
     // Accurate Fog / Mist detection using WMO code + real visibility + humidity
-    if (c === 45 || c === 48 || (visM != null && visM <= 2200) || (visM != null && visM <= 4200 && hum != null && hum >= 78)) {
-      var fLbl = (c === 45 || c === 48 || (visM != null && visM <= 2200)) ? 'Foggy' : 'Misty';
+    if (c === 45 || c === 48 || (visM != null && visM <= 2000) || (visM != null && visM <= 3600 && hum != null && hum >= 82)) {
+      var fLbl = (c === 45 || c === 48 || (visM != null && visM <= 2000)) ? 'Foggy' : 'Misty';
       return {
         key: 'fog',
         isStorm: false,
@@ -318,8 +413,9 @@
     if (w >= 55) return { key: 'windstorm', isStorm: true, label: 'Windstorm', scene: 'linear-gradient(135deg, #0B1324 0%, #1E293B 55%, #0369A1 100%)' };
     if (w >= 34) return { key: 'wind', isStorm: false, label: 'Windy', scene: 'linear-gradient(135deg, #0C152B 0%, #172554 55%, #1D4ED8 100%)' };
 
-    // Accurate Overcast / Cloudy / Partly Cloudy detection
-    if (c === 3 || (cc != null && cc >= 72)) {
+    // Realistic Cloudy threshold (ONLY when real low/mid clouds >= 58% or WMO Overcast with real cloud >= 50%)
+    // Never shows "Pt." or triggers false Cloudy on clear nights with 20% thin high cirrus!
+    if ((cc != null && cc >= 58) || (c === 3 && (cc == null || cc >= 50))) {
       return {
         key: 'cloudy',
         isStorm: false,
@@ -330,19 +426,8 @@
       };
     }
 
-    if (c === 2 || (cc != null && cc >= 28) || (c === 1 && cc != null && cc >= 20)) {
-      return {
-        key: 'cloudy',
-        isStorm: false,
-        label: 'Pt. Cloudy',
-        scene: day
-          ? 'linear-gradient(135deg, #0F2047 0%, #1E3A8A 56%, #2563EB 100%)'
-          : 'linear-gradient(135deg, #121029 0%, #231C42 56%, #352B5C 100%)'
-      };
-    }
-
     // North India winter/summer dry haze
-    if (visM != null && visM <= 5500) {
+    if (visM != null && visM <= 4200) {
       return {
         key: 'haze',
         isStorm: false,
@@ -353,12 +438,12 @@
       };
     }
 
-    // Cold & Dry ONLY when truly clear sky + low humidity + cool temp
-    if ((c === 0 || c === 1) && (cc == null || cc < 20) && t != null && t <= 15 && w < 14 && (hum == null || hum < 62)) {
+    // Clear sky (with subtle crisp winter frost scene when <= 13°C & dry, still cleanly labeled "Clear")
+    if (t != null && t <= 13 && w < 15 && (hum == null || hum < 68)) {
       return {
         key: 'cold-dry',
         isStorm: false,
-        label: 'Cold',
+        label: 'Clear',
         scene: day
           ? 'linear-gradient(135deg, #0B1B36 0%, #163A6B 56%, #1D4ED8 100%)'
           : 'linear-gradient(135deg, #071022 0%, #0F2547 56%, #1B3B6F 100%)'
@@ -379,15 +464,16 @@
     var now = new Date();
     var season = getCurrentSeasonInfo(now);
     var isDay = resolveIsDaytime(data && data.isDay, now);
-    var lunar = getLunarPhaseInfo(now);
+    var lunar = computeMoonAstronomy(now, data && data.lat, data && data.lng);
 
     if (header) {
       for (var i = 0; i < ALL_WX_CLASSES.length; i++) header.classList.remove(ALL_WX_CLASSES[i]);
       header.style.removeProperty('--weather-scene');
     }
 
+    var effCloud = computeEffectiveCloudCover(data);
     var wx = (data && data.temp != null)
-      ? classifyWeatherForecast(data.code, data.wind, isDay, data.temp, data.cloudCover, data.humidity, data.visibility, data.precip)
+      ? classifyWeatherForecast(data.code, data.wind, isDay, data.temp, effCloud, data.humidity, data.visibility, data.precip)
       : null;
 
     var showNightStars = !isDay && wx && (wx.key === 'sunny' || wx.key === 'cold-dry' || wx.key === 'cloudy' || wx.key === 'haze');
@@ -398,14 +484,15 @@
     renderCafeGlassDrops(wx && (wx.key === 'rain' || wx.key === 'hailstorm'));
 
     if (!data || data.temp == null || !wx) {
-      mainEl.textContent = '--°';
+      mainEl.textContent = '--°C';
       metaEl.textContent = season.label;
       if (header) header.classList.add(isDay ? 'sky-day' : 'sky-night');
       if (artBox) artBox.innerHTML = isDay ? buildDayWeatherSvg('sunny') : buildNightWeatherSvg('sunny', lunar);
       return;
     }
 
-    mainEl.textContent = Math.round(Number(data.temp)) + '° ' + wx.label;
+    // Always clean Celsius format: e.g. "9°C Clear", "24°C Cloudy" (NEVER "9° Pt.")
+    mainEl.textContent = Math.round(Number(data.temp)) + '°C ' + wx.label;
     metaEl.textContent = season.label;
 
     if (header) {
@@ -435,6 +522,20 @@
     return null;
   }
 
+  function mapWeatherApiCodeToWmo(waCode) {
+    var k = Number(waCode || 1000);
+    if (k === 1000) return 0;
+    if (k === 1003) return 1;
+    if (k === 1006 || k === 1009) return 3;
+    if (k === 1030 || k === 1135 || k === 1147) return 45;
+    if (k === 1087 || k === 1273 || k === 1276) return 95;
+    if (k === 1279 || k === 1282 || k === 1237 || k === 1261 || k === 1264) return 96;
+    if (k >= 1150 && k <= 1171) return 53;
+    if ((k >= 1180 && k <= 1201) || (k >= 1240 && k <= 1246)) return 63;
+    if ((k >= 1210 && k <= 1225) || (k >= 1255 && k <= 1258)) return 73;
+    return 0;
+  }
+
   function fetchWeatherForCoords(coordsObj, forceFresh, onDone) {
     var lat = Number(coordsObj.lat);
     var lng = Number(coordsObj.lng);
@@ -443,23 +544,34 @@
 
     var cached = weatherCache[coordKey];
     if (!forceFresh && cached && cached.temp != null && (Date.now() - Number(cached.fetchedAt || 0)) < CACHE_TTL_MS) {
-      renderWeatherPill(Object.assign({}, cached, { source: src }));
+      renderWeatherPill(Object.assign({}, cached, { lat: lat, lng: lng, source: src }));
       if (onDone) onDone(cached, true);
       return;
     }
     if (cached && cached.temp != null) {
-      renderWeatherPill(Object.assign({}, cached, { source: src }));
+      renderWeatherPill(Object.assign({}, cached, { lat: lat, lng: lng, source: src }));
+    }
+
+    function saveAndRender(entry) {
+      entry.lat = lat;
+      entry.lng = lng;
+      entry.source = src;
+      entry.fetchedAt = Date.now();
+      weatherCache[coordKey] = entry;
+      try { localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify(weatherCache)); } catch (e) {}
+      renderWeatherPill(entry);
+      if (onDone) onDone(entry, false);
     }
 
     var richUrl = 'https://api.open-meteo.com/v1/forecast?latitude=' + encodeURIComponent(lat) +
                   '&longitude=' + encodeURIComponent(lng) +
-                  '&current=temperature_2m,relative_humidity_2m,is_day,precipitation,rain,showers,snowfall,weather_code,cloud_cover,wind_speed_10m' +
+                  '&current=temperature_2m,relative_humidity_2m,is_day,precipitation,rain,showers,snowfall,weather_code,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m' +
                   '&hourly=visibility&forecast_days=1&timezone=auto';
     var fallbackUrl = 'https://api.open-meteo.com/v1/forecast?latitude=' + encodeURIComponent(lat) +
                       '&longitude=' + encodeURIComponent(lng) +
                       '&current=temperature_2m,weather_code,wind_speed_10m,cloud_cover,is_day&current_weather=true&timezone=auto';
 
-    function handleJson(json) {
+    function handleOpenMeteoJson(json) {
       var cur = (json && json.current) || (json && json.current_weather) || null;
       if (!cur) return;
       var tempVal = cur.temperature_2m != null ? cur.temperature_2m : cur.temperature;
@@ -467,45 +579,80 @@
       var windVal = cur.wind_speed_10m != null ? cur.wind_speed_10m : cur.windspeed;
       var dayVal = cur.is_day != null ? cur.is_day : 0;
       var ccVal = cur.cloud_cover != null ? cur.cloud_cover : null;
+      var ccLow = cur.cloud_cover_low != null ? Number(cur.cloud_cover_low) : null;
+      var ccMid = cur.cloud_cover_mid != null ? Number(cur.cloud_cover_mid) : null;
+      var ccHigh = cur.cloud_cover_high != null ? Number(cur.cloud_cover_high) : null;
       var humVal = cur.relative_humidity_2m != null ? cur.relative_humidity_2m : null;
       var prVal = Math.max(Number(cur.precipitation || 0), Number(cur.rain || 0), Number(cur.showers || 0));
       var visVal = extractCurrentVisibility(json);
       if (tempVal == null) return;
 
-      var entry = {
+      saveAndRender({
         temp: Number(tempVal),
         code: Number(codeVal),
         wind: Number(windVal || 0),
         isDay: Number(dayVal),
         cloudCover: ccVal != null ? Number(ccVal) : null,
+        cloudLow: ccLow,
+        cloudMid: ccMid,
+        cloudHigh: ccHigh,
         humidity: humVal != null ? Number(humVal) : null,
         visibility: visVal,
         precip: prVal,
-        source: src,
-        fetchedAt: Date.now()
-      };
-      weatherCache[coordKey] = entry;
-      try { localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify(weatherCache)); } catch (e) {}
-      renderWeatherPill(entry);
-      if (onDone) onDone(entry, false);
+        provider: 'open-meteo'
+      });
     }
 
-    try {
-      fetch(richUrl, { cache: 'no-store' })
-        .then(function (res) {
-          if (!res.ok) throw new Error('Rich Weather HTTP ' + res.status);
-          return res.json();
-        })
-        .then(handleJson)
-        .catch(function () {
-          fetch(fallbackUrl, { cache: 'no-store' })
-            .then(function (r2) { if (!r2.ok) throw new Error('Fallback Weather HTTP ' + r2.status); return r2.json(); })
-            .then(handleJson)
-            .catch(function () { if (onDone) onDone(cached || null, false); });
-        });
-    } catch (e) {
-      if (onDone) onDone(cached || null, false);
+    function runOpenMeteo() {
+      try {
+        fetch(richUrl, { cache: 'no-store' })
+          .then(function (res) {
+            if (!res.ok) throw new Error('Rich Weather HTTP ' + res.status);
+            return res.json();
+          })
+          .then(handleOpenMeteoJson)
+          .catch(function () {
+            fetch(fallbackUrl, { cache: 'no-store' })
+              .then(function (r2) { if (!r2.ok) throw new Error('Fallback Weather HTTP ' + r2.status); return r2.json(); })
+              .then(handleOpenMeteoJson)
+              .catch(function () { if (onDone) onDone(cached || null, false); });
+          });
+      } catch (e) {
+        if (onDone) onDone(cached || null, false);
+      }
     }
+
+    // Optional Real-Time Ground Station WeatherAPI.com if Admin added a free API key
+    var waKey = String((state.settings && state.settings.weatherApiKey) || '').trim();
+    if (waKey) {
+      var waUrl = 'https://api.weatherapi.com/v1/current.json?key=' + encodeURIComponent(waKey) + '&q=' + encodeURIComponent(lat.toFixed(4) + ',' + lng.toFixed(4)) + '&aqi=no';
+      try {
+        fetch(waUrl, { cache: 'no-store' })
+          .then(function (r) { if (!r.ok) throw new Error('WeatherAPI HTTP ' + r.status); return r.json(); })
+          .then(function (j) {
+            var c = j && j.current;
+            if (!c || c.temp_c == null) throw new Error('Invalid WeatherAPI payload');
+            saveAndRender({
+              temp: Number(c.temp_c),
+              code: mapWeatherApiCodeToWmo(c.condition && c.condition.code),
+              wind: Number(c.wind_kph || 0),
+              isDay: Number(c.is_day || 0),
+              cloudCover: c.cloud != null ? Number(c.cloud) : null,
+              cloudLow: null,
+              cloudMid: null,
+              cloudHigh: null,
+              humidity: c.humidity != null ? Number(c.humidity) : null,
+              visibility: c.vis_km != null ? Math.round(Number(c.vis_km) * 1000) : null,
+              precip: Number(c.precip_mm || 0),
+              provider: 'weatherapi'
+            });
+          })
+          .catch(runOpenMeteo);
+        return;
+      } catch (e) {}
+    }
+
+    runOpenMeteo();
   }
 
   window.SakuraWeather = {
@@ -521,8 +668,11 @@
           if (entry && entry.temp != null) {
             var now = new Date();
             var isDay = resolveIsDaytime(entry.isDay, now);
-            var wx = classifyWeatherForecast(entry.code, entry.wind, isDay, entry.temp, entry.cloudCover, entry.humidity, entry.visibility, entry.precip);
-            showToast(Math.round(entry.temp) + '°C • ' + wx.label);
+            var effCloud = computeEffectiveCloudCover(entry);
+            var wx = classifyWeatherForecast(entry.code, entry.wind, isDay, entry.temp, effCloud, entry.humidity, entry.visibility, entry.precip);
+            var lunar = computeMoonAstronomy(now, coords.lat, coords.lng);
+            var moonNote = !isDay ? (lunar.isVisible ? (' • Moon ' + lunar.illumPct + '%') : ' • No Moon in sky') : '';
+            showToast(Math.round(entry.temp) + '°C • ' + wx.label + moonNote);
           }
         });
       });

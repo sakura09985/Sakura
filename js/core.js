@@ -26,6 +26,7 @@ var KEYS = {
   CATALOG_ERR: 'sakura_catalog_err_v1',
   CATALOG_BUNDLE_VER: 'sakura_catalog_bundle_ver_v1',
   FEEDBACK_DISMISSED: 'sakura_feedback_dismissed_v1',
+  CACHE_BUST_VER: 'sakura_cache_bust_ver_v1',
   SETTINGS: 'sakura_settings_v1',
   PINS: 'sakura_pins_v1',
   STAFF_ROLE: 'sakura_staff_role_v1',
@@ -99,6 +100,7 @@ var DEFAULT_SETTINGS = {
   maxDeliveryKm: 10,
   smartShareUrl: 'https://sakura09985.github.io/Sakura/go.html',
   aiProxyUrl: '',
+  weatherApiKey: '',
   riderName: 'Sakura Delivery Partner',
   riderPhone: '',
   riderPhoto: '',
@@ -721,6 +723,32 @@ function fbRequest(method, subPath, bodyObj, onResult) {
 var lastLocalCatalogWriteAt = 0;
 var CATALOG_MIRROR_PATH = 'orderPhotos/__sakura_catalog_mirror__';
 var CATALOG_VER_PATH = 'orderPhotos/__sakura_catalog_ver__';
+var CACHE_BUST_PATH = 'orderPhotos/__sakura_cache_bust__';
+
+function getLocalCacheBustVer() {
+  try { return String(localStorage.getItem(KEYS.CACHE_BUST_VER) || ''); } catch (e) { return ''; }
+}
+
+function setLocalCacheBustVer(ver) {
+  try { if (ver) localStorage.setItem(KEYS.CACHE_BUST_VER, String(ver)); } catch (e) {}
+}
+
+function clearDeviceSafeCachesOnly(resetCatalogVer) {
+  try {
+    localStorage.removeItem('sakura_weather_cache_v3');
+    localStorage.removeItem('sakura_weather_cache_v4');
+    if (resetCatalogVer && !getLocalCatalogDirtyVer()) {
+      localStorage.removeItem(KEYS.CATALOG_VER);
+    }
+  } catch (e) {}
+  try {
+    if (typeof caches !== 'undefined' && caches && typeof caches.keys === 'function') {
+      caches.keys().then(function (keys) {
+        for (var i = 0; i < keys.length; i++) caches.delete(keys[i]);
+      }).catch(function () {});
+    }
+  } catch (e) {}
+}
 
 function getLastCatalogCloudError() {
   try { return String(localStorage.getItem(KEYS.CATALOG_ERR) || ''); } catch (e) { return ''; }
@@ -1154,16 +1182,10 @@ function pullAllFromCloud(showFeedback, onComplete) {
 
   lastConfigPullAt = nowMs;
   sendDirectFirebase('GET', 'config', null, function (cfg, ok) {
-    var shouldFetchCatalogNode = false;
     var remoteCatVer = '';
     if (ok && cfg && typeof cfg === 'object' && !configProtected) {
+      // NEVER read legacy cfg.catalog here — old stale config.catalog used to overwrite new Excel uploads after 15-30s!
       remoteCatVer = String(cfg.catalogUpdatedAt || '');
-      if (remoteCatVer && !catalogProtected) {
-        if (remoteCatVer !== getLocalCatalogVer() || showFeedback) shouldFetchCatalogNode = true;
-      } else if (Array.isArray(cfg.catalog) && cfg.catalog.length > 0 && !catalogProtected) {
-        state.catalog = normalizeCatalog(cfg.catalog);
-        writeJSON(KEYS.CATALOG, state.catalog);
-      }
       if (cfg.settings && typeof cfg.settings === 'object') {
         state.settings = Object.assign({}, DEFAULT_SETTINGS, cfg.settings);
         writeJSON(KEYS.SETTINGS, state.settings);
@@ -1179,45 +1201,64 @@ function pullAllFromCloud(showFeedback, onComplete) {
         writeJSON(KEYS.DELETED_ORDERS, deletedOrdersMap);
       }
     }
-    if (!catalogProtected) {
-      var applyIncomingCatalogDoc = function (catDoc, fallbackVer) {
-        if (!catDoc || !Array.isArray(catDoc.catalog) || !catDoc.catalog.length || getLocalCatalogDirtyVer()) return false;
-        var incomingVer = String(catDoc.updatedAt || fallbackVer || '');
-        var curVer = getLocalCatalogVer();
-        if (!curVer || showFeedback || (incomingVer && incomingVer > curVer)) {
-          state.catalog = normalizeCatalog(catDoc.catalog);
-          writeJSON(KEYS.CATALOG, state.catalog);
-          if (incomingVer) setLocalCatalogVer(incomingVer);
-          rerenderActiveViews();
-          return true;
+
+    // Check Admin Remote Safe Cache-Bust Signal (flushes stale phone caches safely without logout or data loss)
+    sendDirectFirebase('GET', CACHE_BUST_PATH, null, function (bustDoc, okBust) {
+      var didBust = false;
+      if (okBust && bustDoc && bustDoc.updatedAt) {
+        var remoteBust = String(bustDoc.updatedAt);
+        var localBust = getLocalCacheBustVer();
+        if (remoteBust && remoteBust > localBust) {
+          setLocalCacheBustVer(remoteBust);
+          clearDeviceSafeCachesOnly(true);
+          didBust = true;
         }
-        return false;
-      };
+      }
 
-      // Check lightweight ~60-byte mirror version ping first (works on every phone even without Firebase Auth!)
-      sendDirectFirebase('GET', CATALOG_VER_PATH, null, function (verDoc, okVer) {
-        var mirrorVer = (okVer && verDoc && verDoc.updatedAt) ? String(verDoc.updatedAt) : '';
-        var mirrorSrc = (okVer && verDoc && verDoc.source === 'catalog') ? 'catalog' : CATALOG_MIRROR_PATH;
-        var curVer = getLocalCatalogVer();
-        var bestRemoteVer = mirrorVer > remoteCatVer ? mirrorVer : remoteCatVer;
-        var needDownload = showFeedback || !curVer || (bestRemoteVer && bestRemoteVer > curVer) || shouldFetchCatalogNode;
-        if (!needDownload) return;
-
-        var primaryPath = (mirrorVer && mirrorVer >= remoteCatVer) ? mirrorSrc : 'catalog';
-        var secondaryPath = (primaryPath === 'catalog') ? CATALOG_MIRROR_PATH : 'catalog';
-        sendDirectFirebase('GET', primaryPath, null, function (doc1, ok1) {
-          if (ok1 && doc1 && Array.isArray(doc1.catalog) && doc1.catalog.length > 0) {
-            applyIncomingCatalogDoc(doc1, bestRemoteVer);
-            return;
+      if (!catalogProtected) {
+        var applyIncomingCatalogDoc = function (catDoc, fallbackVer, forceApply) {
+          if (!catDoc || !Array.isArray(catDoc.catalog) || !catDoc.catalog.length || getLocalCatalogDirtyVer()) return false;
+          var incomingVer = String(catDoc.updatedAt || fallbackVer || '');
+          var curVer = getLocalCatalogVer();
+          // Strictly only accept if newer than local version (or local has no version / forced refresh with >= version)
+          var isNewer = !curVer || (incomingVer && incomingVer > curVer);
+          var isSameOrNewerForce = (forceApply || showFeedback || didBust) && (!curVer || !incomingVer || incomingVer >= curVer);
+          if (isNewer || isSameOrNewerForce) {
+            state.catalog = normalizeCatalog(catDoc.catalog);
+            writeJSON(KEYS.CATALOG, state.catalog);
+            if (incomingVer) setLocalCatalogVer(incomingVer);
+            rerenderActiveViews();
+            return true;
           }
-          sendDirectFirebase('GET', secondaryPath, null, function (doc2, ok2) {
-            if (ok2 && doc2 && Array.isArray(doc2.catalog) && doc2.catalog.length > 0) {
-              applyIncomingCatalogDoc(doc2, bestRemoteVer);
+          return false;
+        };
+
+        // Check lightweight ~60-byte mirror version ping first (works on every phone even without Firebase Auth!)
+        sendDirectFirebase('GET', CATALOG_VER_PATH, null, function (verDoc, okVer) {
+          var mirrorVer = (okVer && verDoc && verDoc.updatedAt) ? String(verDoc.updatedAt) : '';
+          var mirrorSrc = (okVer && verDoc && verDoc.source === 'catalog') ? 'catalog' : CATALOG_MIRROR_PATH;
+          var curVer = getLocalCatalogVer();
+          var bestRemoteVer = mirrorVer > remoteCatVer ? mirrorVer : remoteCatVer;
+          var needDownload = showFeedback || didBust || !curVer || (bestRemoteVer && bestRemoteVer > curVer);
+          if (!needDownload) return;
+
+          var primaryPath = (mirrorVer && mirrorVer >= remoteCatVer) ? mirrorSrc : 'catalog';
+          var secondaryPath = (primaryPath === 'catalog') ? CATALOG_MIRROR_PATH : 'catalog';
+          sendDirectFirebase('GET', primaryPath, null, function (doc1, ok1) {
+            if (ok1 && doc1 && Array.isArray(doc1.catalog) && doc1.catalog.length > 0) {
+              applyIncomingCatalogDoc(doc1, bestRemoteVer, didBust);
+              return;
             }
+            sendDirectFirebase('GET', secondaryPath, null, function (doc2, ok2) {
+              if (ok2 && doc2 && Array.isArray(doc2.catalog) && doc2.catalog.length > 0) {
+                applyIncomingCatalogDoc(doc2, bestRemoteVer, didBust);
+              }
+            });
           });
         });
-      });
-    }
+      }
+    });
+
     stepPullOrdersAndTail(ok);
   });
 }
