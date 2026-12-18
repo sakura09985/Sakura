@@ -12,7 +12,7 @@
   <link id="sakura-favicon" rel="icon" type="image/png" href="./icon-192.png" />
   <link id="sakura-apple-icon" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="sakura-manifest" rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css?v=23-18" />
+  <link rel="stylesheet" href="./styles.css?v=23-19" />
 
   <script>
     (function () {
@@ -258,9 +258,10 @@
       <header class="app-topbar">
         <div class="topbar-inner">
           <div class="topbar-brand">
-            <img data-sakura-logo src="./icon-192.png" alt="Sakura Dry Cleaners" class="sakura-logo-img" style="width:38px;height:38px;flex-shrink:0;" />
+            <button type="button" id="cust-topbar-back-btn" class="cust-topbar-back-btn" style="display:none;" aria-label="Go Back">←</button>
+            <img id="cust-topbar-logo" data-sakura-logo src="./icon-192.png" alt="Sakura Dry Cleaners" class="sakura-logo-img" style="width:38px;height:38px;flex-shrink:0;" />
             <div style="min-width:0;flex:1;">
-              <div class="topbar-title">Sakura Dry Cleaners</div>
+              <div id="cust-topbar-title" class="topbar-title">Sakura Dry Cleaners</div>
               <div class="topbar-sub" id="topbar-address-trigger" title="Tap to switch address">📍 <span id="topbar-address-text">Saved Address</span> ▾</div>
             </div>
           </div>
@@ -1092,15 +1093,16 @@
     </div>
   </div>
 
+  <div id="edge-swipe-back-pill" class="edge-swipe-back-pill" aria-hidden="true">←</div>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/catalog-data.js?v=23-18"></script>
-  <script src="./js/core.js?v=23-18"></script>
-  <script src="./js/map.js?v=23-18"></script>
-  <script src="./js/weather.js?v=23-18"></script>
-  <script src="./js/customer.js?v=23-18"></script>
-  <script src="./js/chatbot.js?v=23-18"></script>
-  <script src="./js/boot.js?v=23-18"></script>
+  <script src="./js/catalog-data.js?v=23-19"></script>
+  <script src="./js/core.js?v=23-19"></script>
+  <script src="./js/map.js?v=23-19"></script>
+  <script src="./js/weather.js?v=23-19"></script>
+  <script src="./js/customer.js?v=23-19"></script>
+  <script src="./js/chatbot.js?v=23-19"></script>
+  <script src="./js/boot.js?v=23-19"></script>
   <script>
     (function () {
       function forceHideSplashFallback() {

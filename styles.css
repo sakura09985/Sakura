@@ -3330,3 +3330,119 @@
       flex-wrap: wrap;
       margin-top: 8px;
     }
+
+
+    /* Customer Sticky Topbar Back Button */
+    .cust-topbar-back-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      border: 1.5px solid rgba(147, 197, 253, 0.45);
+      background: rgba(29, 78, 216, 0.35);
+      color: #FFFFFF;
+      font-size: 18px;
+      font-weight: 900;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 0.12s ease, background 0.14s ease;
+    }
+    .cust-topbar-back-btn:active {
+      transform: scale(0.92);
+      background: #1D4ED8;
+    }
+
+    /* Sticky Sub-Page Back Bars (Never Disappear on Scroll!) */
+    .admin-ord-detail-head,
+    .staff-sticky-back-bar {
+      position: sticky;
+      top: calc(52px + var(--safe-top));
+      z-index: 88;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.16);
+    }
+    .staff-sticky-back-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 11px;
+      background: var(--white);
+      border: 1.5px solid var(--border);
+      margin-bottom: 10px;
+    }
+
+    /* iOS / Android Left-Edge Swipe-Right-to-Go-Back Pill Indicator */
+    .edge-swipe-back-pill {
+      position: fixed;
+      left: -52px;
+      top: 50%;
+      transform: translate3d(0, -50%, 0);
+      width: 44px;
+      height: 44px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.90);
+      border: 2px solid #3B82F6;
+      color: #FFFFFF;
+      font-size: 20px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1200;
+      pointer-events: none;
+      opacity: 0;
+      box-shadow: 0 6px 20px rgba(29, 78, 216, 0.35);
+      transition: opacity 0.15s ease, transform 0.18s ease, background 0.15s ease;
+    }
+    .edge-swipe-back-pill.dragging {
+      transition: none;
+    }
+    .edge-swipe-back-pill.ready {
+      background: #1D4ED8;
+      border-color: #93C5FD;
+    }
+
+    /* Rider Vendor Selector Cards (Step 5 Handover) */
+    .rider-vendor-pick-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .rider-vendor-pick-btn {
+      padding: 11px 10px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: var(--pearl);
+      color: var(--black);
+      font-size: 13px;
+      font-weight: 800;
+      text-align: center;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+    .rider-vendor-pick-btn.active {
+      background: var(--royal-soft);
+      border-color: var(--royal);
+      color: var(--royal-deep);
+      box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.22);
+    }
+
+    /* Vendor 30-Second Ready Delay Countdown Card */
+    .vendor-ready-delay-box {
+      padding: 10px 12px;
+      border-radius: 11px;
+      background: #FEF3C7;
+      border: 1.5px solid #F59E0B;
+      margin-bottom: 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
