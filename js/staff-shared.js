@@ -710,7 +710,7 @@ function openStaffAccountView() {
   if (state.staffRole === 'admin') {
     accPane.innerHTML =
       '<div class="staff-sticky-back-bar">' +
-        '<button type="button" id="staff-back-to-queue-btn" class="btn btn-subtle btn-sm">← Back</button>' +
+        '<strong style="font-size:13.5px;color:var(--black);">🛡️ Admin Account</strong>' +
         '<button type="button" id="staff-acc-sync-btn" class="btn btn-outline btn-sm">🔄 Sync Cloud</button>' +
       '</div>' +
       '<div class="theme-switcher-card" style="margin-bottom:12px;padding:12px 14px;border-radius:var(--radius-lg);">' +
@@ -787,8 +787,7 @@ function openStaffAccountView() {
   }
 
   accPane.innerHTML =
-    '<div class="staff-sticky-back-bar">' +
-      '<button type="button" id="staff-back-to-queue-btn" class="btn btn-subtle btn-sm">' + esc(backTxt) + '</button>' +
+    '<div class="staff-sticky-back-bar" style="justify-content:center;">' +
       '<span class="royal-badge">' + esc(badgeTxt) + '</span>' +
     '</div>' +
     '<div class="card card-royal" style="margin-bottom:12px;">' +

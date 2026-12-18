@@ -281,7 +281,6 @@ function enterCustomerApp() {
 var currentCustomerTab = 'home';
 
 function syncCustomerTopbarHeader() {
-  var backBtn = document.getElementById('cust-topbar-back-btn');
   var logoEl = document.getElementById('cust-topbar-logo');
   var titleEl = document.getElementById('cust-topbar-title');
   var addrSub = document.getElementById('topbar-address-trigger');
@@ -292,23 +291,19 @@ function syncCustomerTopbarHeader() {
 
   if (isCatOpen) {
     var catObj = (state.catalog || []).find(function (c) { return c && c.id === state.selectedCategoryId; });
-    if (backBtn) backBtn.style.display = 'inline-flex';
     if (logoEl) logoEl.style.display = 'none';
     titleEl.textContent = (catObj && catObj.name) ? catObj.name : 'Category';
     if (addrSub) addrSub.style.display = '';
   } else if (isHome) {
-    if (backBtn) backBtn.style.display = 'none';
     if (logoEl) logoEl.style.display = '';
     titleEl.textContent = 'Sakura Dry Cleaners';
     if (addrSub) addrSub.style.display = '';
   } else {
-    // Bottom nav main tabs (Cart, Orders, Account): NO Back button & NO repeated "Sakura Dry Cleaners" title!
     var tabTitles = {
       cart: 'My Garment Bag',
       orders: 'My Orders',
       account: 'My Account'
     };
-    if (backBtn) backBtn.style.display = 'none';
     if (logoEl) logoEl.style.display = 'none';
     titleEl.textContent = tabTitles[currentCustomerTab] || 'Sakura';
     if (addrSub) addrSub.style.display = (currentCustomerTab === 'cart') ? '' : 'none';
@@ -490,6 +485,9 @@ function renderCatalog() {
                   : (isPerSqFt ? '<span class="range-note">Measured in sq. ft. at pickup</span>' : '')
               ) : '') +
             '</div>' +
+            (/bean\s*bag/i.test(String(item.name || ''))
+              ? '<div class="item-guideline-pill">🫘 Remove all beans — empty bag/cover only</div>'
+              : '') +
           '</div>' +
           actionHtml +
         '</div>'
@@ -505,6 +503,9 @@ function renderCatalog() {
           '</div>' +
           '<span style="font-size:11px;color:#93C5FD;font-weight:700;">' + matchedItems.length + ' items</span>' +
         '</div>' +
+        ((cat.id === 'cat_upholstery' || /upholstery/i.test(String(cat.name || '')))
+          ? '<div class="cat-guideline-strip">🏠 <strong>Onsite Home Wash:</strong> Team comes to your home • Drying takes time • Please keep space ready (shifting to balcony/sun is customer&rsquo;s responsibility).</div>'
+          : '') +
         rowsHtml +
       '</div>'
     );
@@ -912,6 +913,17 @@ function showOrderConfirmedOverlay(orderId, deliveryType, deliveryFee) {
 var pendingPickupBookingPayload = null;
 var pendingBookingGpsPayload = null;
 
+function isOnsiteUpholsteryCartEntry(entry) {
+  if (!entry) return false;
+  var nm = String(entry.name || '');
+  if (/sofa\s*cover/i.test(nm)) return false;
+  if (/sofa|mattress|carpet/i.test(nm)) return true;
+  if (String(entry.categoryId || '') === 'cat_upholstery' || String(entry.service || '').toLowerCase() === 'upholstery') {
+    return true;
+  }
+  return false;
+}
+
 function openPrePickupInstructionsGate(isInstantPickup, noteText, onAfterConfirm, verifiedGpsFix) {
   pendingPickupBookingPayload = {
     isInstantPickup: !!isInstantPickup,
@@ -919,6 +931,61 @@ function openPrePickupInstructionsGate(isInstantPickup, noteText, onAfterConfirm
     onAfterConfirm: typeof onAfterConfirm === 'function' ? onAfterConfirm : null,
     verifiedGpsFix: verifiedGpsFix || null
   };
+
+  var hasOnsiteUpholstery = false;
+  var hasBeanBag = false;
+  var hasNormalGarments = !!isInstantPickup;
+
+  if (!isInstantPickup && state.cart && typeof state.cart === 'object') {
+    var cIds = Object.keys(state.cart);
+    for (var i = 0; i < cIds.length; i++) {
+      var ce = state.cart[cIds[i]];
+      if (!ce || !(Number(ce.qty) > 0)) continue;
+      if (isOnsiteUpholsteryCartEntry(ce)) {
+        hasOnsiteUpholstery = true;
+      } else {
+        hasNormalGarments = true;
+      }
+      if (/bean\s*bag/i.test(String(ce.name || ''))) {
+        hasBeanBag = true;
+      }
+    }
+  }
+  if (!hasOnsiteUpholstery && !hasBeanBag) hasNormalGarments = true;
+
+  var cDamage = document.getElementById('inst-card-damage');
+  var cPockets = document.getElementById('inst-card-pockets');
+  var cPack = document.getElementById('inst-card-pack');
+  var cUph = document.getElementById('inst-card-upholstery');
+  var cBean = document.getElementById('inst-card-beanbag');
+  var agreeTxt = document.getElementById('pickup-instructions-agree-text');
+  var titleEl = document.getElementById('pickup-inst-modal-title');
+
+  if (cDamage) cDamage.style.display = 'flex';
+  if (cPockets) cPockets.style.display = hasNormalGarments ? 'flex' : 'none';
+  if (cPack) cPack.style.display = hasNormalGarments ? 'flex' : 'none';
+  if (cUph) cUph.style.display = hasOnsiteUpholstery ? 'flex' : 'none';
+  if (cBean) cBean.style.display = hasBeanBag ? 'flex' : 'none';
+
+  if (titleEl) {
+    titleEl.textContent = (hasOnsiteUpholstery && !hasNormalGarments)
+      ? '🛋️ Onsite Upholstery Guidelines'
+      : '📋 Important Service Guidelines';
+  }
+  if (agreeTxt) {
+    if (hasOnsiteUpholstery && !hasNormalGarments) {
+      agreeTxt.textContent = 'I understand this is onsite home wash, takes time to dry, and I will keep space ready (and arrange shifting if outside/sun wash is needed).';
+    } else if (hasBeanBag && hasOnsiteUpholstery) {
+      agreeTxt.textContent = 'I have checked pockets/damage, packed clothes, emptied bean bag beans, and agree to onsite upholstery space & drying guidelines.';
+    } else if (hasBeanBag) {
+      agreeTxt.textContent = 'I have removed all beans from the bean bag (empty bag only), checked pockets/damage, and packed my items securely.';
+    } else if (hasOnsiteUpholstery) {
+      agreeTxt.textContent = 'I have checked pockets/packed clothes AND agree to onsite upholstery drying & space/shifting guidelines.';
+    } else {
+      agreeTxt.textContent = 'I have checked all pockets, inspected existing wear & tear, and packed my garments securely.';
+    }
+  }
+
   var cb = document.getElementById('pickup-instructions-agree-cb');
   var btn = document.getElementById('confirm-pickup-instructions-btn');
   if (cb) cb.checked = false;

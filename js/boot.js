@@ -33,14 +33,14 @@ function ensureStaffModuleLoaded(roleArg, onReadyArg) {
   var role = (typeof roleArg === 'string' && roleArg) ? roleArg.toLowerCase() : String(state.staffRole || 'admin').toLowerCase();
   var onReady = (typeof roleArg === 'function') ? roleArg : onReadyArg;
   var needed = [];
-  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=23-26');
+  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=23-27');
   if (role === 'rider') {
-    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=23-26');
+    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=23-27');
   } else if (role === 'employee') {
-    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=23-26');
+    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=23-27');
   } else {
-    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=23-26');
-    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=23-26');
+    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=23-27');
+    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=23-27');
   }
   if (!needed.length) {
     if (onReady) onReady();
@@ -453,7 +453,7 @@ function ensureChatbotModuleLoaded(onReady) {
     if (onReady) onReady();
     return;
   }
-  loadScriptsSequential(['./js/chatbot.js?v=23-26'], function () {
+  loadScriptsSequential(['./js/chatbot.js?v=23-27'], function () {
     if (onReady) { try { onReady(); } catch (err) {} }
   }, function () {
     showToast('Could not open support chat. Please check your connection.');
@@ -634,8 +634,12 @@ function performAppSmartBack() {
     if (ev.touches.length !== 1) return;
     var t = ev.touches[0];
     if (t.clientX > EDGE_ZONE_PX) return;
-    // Never interfere with swipe sliders, maps, or horizontal carousels!
-    if (ev.target && ev.target.closest && ev.target.closest('.bp-swipe-track, .sakura-map, .map-picker-box, .rider-fs-wrap, .staff-tabs, .filter-chips-bar')) return;
+    // Never interfere with Blinkit swipe sliders or horizontal tab bars; allow left-edge swipe over full-screen live rider map so user can always swipe back!
+    var isLiveRiderOpen = !!(document.getElementById('modal-live-rider') && document.getElementById('modal-live-rider').classList.contains('open'));
+    if (ev.target && ev.target.closest) {
+      if (ev.target.closest('.bp-swipe-track, .staff-tabs, .filter-chips-bar')) return;
+      if (!isLiveRiderOpen && ev.target.closest('.sakura-map, .map-picker-box, .rider-fs-wrap')) return;
+    }
     active = true;
     lockedHorizontal = false;
     canBack = canAppGoBack();
@@ -723,6 +727,11 @@ function performAppSmartBack() {
         performAppSmartBack();
         try { window.history.pushState({ sakuraNav: 'guard' }, ''); } catch (e) {}
       });
+      if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App && typeof window.Capacitor.Plugins.App.addListener === 'function') {
+        window.Capacitor.Plugins.App.addListener('backButton', function () {
+          performAppSmartBack();
+        });
+      }
     }
   } catch (e) {}
 })();

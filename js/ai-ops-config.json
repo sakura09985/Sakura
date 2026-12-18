@@ -1,0 +1,55 @@
+{
+  "version": "1.0.0",
+  "botName": "Sakura AI Ops Manager",
+  "authorityLevel": "SUB_ADMIN_ADVISOR",
+  "city": "Panipat, Haryana",
+  "shopName": "Sakura Dry Cleaners",
+  "shopCoords": {
+    "lat": 29.3854421,
+    "lng": 76.9487159
+  },
+  "thresholds": {
+    "pickupPendingAlertMins": 60,
+    "vendorReceiptAlertMins": 45,
+    "vendorExpressWarnHrs": 15,
+    "vendorExpressLateHrs": 18,
+    "customerExpressWarnHrs": 20,
+    "customerExpressLateHrs": 24,
+    "readyNotPickedMins": 90,
+    "unpaidBillAlertHrs": 6,
+    "lowRatingThreshold": 3
+  },
+  "telemetry": {
+    "bugLogPath": "orderPhotos/__sakura_bug_logs__",
+    "memoryPath": "orderPhotos/__sakura_ai_memory__",
+    "maxBugLogs": 40,
+    "bugDedupeMins": 15,
+    "maxMemoryLearnings": 35
+  },
+  "schedule": {
+    "cronIntervalMins": 30,
+    "dailySummaryHourIST": 21
+  },
+  "quickPrompts": [
+    {
+      "label": "\ud83d\udea8 Live Issues & Delays",
+      "query": "Aaj kya dikkat, late orders, ya issues hain?"
+    },
+    {
+      "label": "\ud83d\udc1b Phone Bugs & Crashes",
+      "query": "Kisi phone mein koi live bug ya crash aaya hai?"
+    },
+    {
+      "label": "\ud83d\udcca Aaj Ka Hisaab",
+      "query": "Aaj ka complete daily report aur Cash/UPI hisaab batao"
+    },
+    {
+      "label": "\u2b50 Complaints & Ratings",
+      "query": "Customer complaints aur ratings report dikhao"
+    },
+    {
+      "label": "\ud83d\udef5 Panipat Rider & Vendors",
+      "query": "Rider kahan hai aur vendors ki performance kaisi hai?"
+    }
+  ]
+}

@@ -300,8 +300,7 @@ function buildAdminHomeDetailHtml(categoryKey) {
   }
 
   return (
-    '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">' +
-      '<button type="button" class="btn btn-subtle btn-sm" data-admin-home-back="1">← Back to Overview</button>' +
+    '<div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-bottom:10px;">' +
       '<button type="button" class="btn btn-outline btn-sm" data-staff-pull-cloud="1">🔄 Sync</button>' +
     '</div>' +
     switcherBar +
@@ -677,9 +676,8 @@ function renderAdminPortal() {
       roster: '👥 Manage Vendors & Riders'
     };
     tabBarHtml =
-      '<div class="staff-sticky-back-bar">' +
-        '<button type="button" class="btn btn-subtle btn-sm" id="admin-power-back-to-account-btn">← Account Power</button>' +
-        '<strong style="font-size:13px;color:var(--black);">' + esc(powerTitles[state.adminTab] || 'Power Settings') + '</strong>' +
+      '<div class="staff-sticky-back-bar" style="justify-content:center;">' +
+        '<strong style="font-size:13.5px;color:var(--black);">' + esc(powerTitles[state.adminTab] || 'Power Settings') + '</strong>' +
       '</div>';
   } else {
     tabBarHtml = '<div class="staff-tabs">' + tabs.map(function (t) {
@@ -948,11 +946,11 @@ function buildAdminOrderFullPageHtml(ord) {
   return (
     '<div style="display:flex;flex-direction:column;gap:10px;">' +
       '<div class="admin-ord-detail-head">' +
-        '<button type="button" class="btn btn-subtle btn-sm" style="background:#1E293B;color:#FFFFFF;border-color:#334155;" data-admin-close-order-detail="1">← Back to Orders</button>' +
-        '<div style="text-align:right;min-width:0;">' +
-          '<div style="font-size:14.5px;font-weight:900;">' + esc(ord.orderId) + '</div>' +
-          '<div style="font-size:11px;color:#93C5FD;font-weight:700;">' + esc(ord.status) + '</div>' +
+        '<div style="min-width:0;">' +
+          '<div style="font-size:15px;font-weight:900;">' + esc(ord.orderId) + '</div>' +
+          '<div style="font-size:11px;color:#93C5FD;font-weight:700;">' + esc(ord.customerName || 'Customer') + '</div>' +
         '</div>' +
+        '<span class="royal-badge" style="background:rgba(59,130,246,0.22);color:#BFDBFE;border-color:#3B82F6;">' + esc(ord.status) + '</span>' +
       '</div>' +
 
       '<div class="card" style="padding:13px;">' +
