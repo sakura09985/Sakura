@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """
-Sakura Dry Cleaners — Android Native & Play Store Patcher (v21.2)
-- Sticky Foreground Service (SakuraNotifService) + Boot/Doze Watchdog Receiver (SakuraNotifReceiver)
-  so single-beep notifications keep arriving for Customer, Rider, Employee & Admin even when the app is closed!
-- Blinkit-style GPS Auto-ON + Mock-GPS spoof blocker + Native Excel Document Picker + Persistent Notification Gate
+Sakura Dry Cleaners — Android Native & Play Store Patcher (v23.30)
+- Direct Native Android OS Location & Notification dialogs (NO in-app popup nag)
+- Blocked Permission -> Direct Android App Settings / Notification Settings jump
+- Background Doze/Boot Watchdog Receiver (SakuraNotifReceiver) with:
+  * 30-day event-level dedupe (role|orderId|eventType) -> ZERO spam / repeat alerts
+  * US English Customer notification normalization (Order Confirmed / Rider Assigned / Delivered)
+  * Proper Rider event filtering (new_pickup / emp_done) & Customer feedback_request filtering
+- Blinkit-style GPS Auto-ON + Mock-GPS spoof blocker + Native Excel Picker + Crash-Safe Auto-OTA
 """
 import os
 import re
@@ -79,7 +83,7 @@ if "SakuraNotifService" not in m:
 
 with open(manifest_path, "w", encoding="utf-8") as f:
     f.write(m)
-print("OK: Patched AndroidManifest.xml with ForegroundService + Boot/Alarm Receiver")
+print("OK: Patched AndroidManifest.xml with Boot/Alarm Watchdog Receiver")
 
 # 2. Patch android/app/build.gradle
 gradle_path = "android/app/build.gradle"
@@ -185,6 +189,7 @@ public class SakuraNotificationHelper {
     public static final String EXTRA_NOTIF_ROLE = "sakura_notif_role";
     public static final String EXTRA_NOTIF_ORDER_ID = "sakura_notif_order_id";
     public static final String ACTION_POLL_NOTIFS = "com.sakura.drycleaners.ACTION_POLL_NOTIFS";
+    private static final long EVENT_DEDUPE_TTL_MS = 30L * 24L * 3600L * 1000L;
 
     public static void createChannels(Context ctx) {
         if (ctx == null || Build.VERSION.SDK_INT < 26) return;
@@ -255,6 +260,54 @@ public class SakuraNotificationHelper {
                 }
             }
             sp.edit().putStringSet("seen_ids", next).apply();
+        } catch (Exception ignored) {}
+    }
+
+    private static String normalizeEventType(String rawEvent, String title, String body) {
+        String ev = rawEvent == null ? "" : rawEvent.trim().toLowerCase(Locale.US);
+        if (!ev.isEmpty()) return ev;
+        String comb = ((title == null ? "" : title) + " " + (body == null ? "" : body)).toLowerCase(Locale.US);
+        if (comb.contains("order confirmed") || comb.contains("upholstery booking") || comb.contains("order placed")) return "order_placed";
+        if (comb.contains("rider assigned") || comb.contains("rider appointed") || comb.contains("on the way for pickup")) return "rider_appointed";
+        if (comb.contains("delivered")) return "delivered";
+        if (comb.contains("ready for delivery")) return "ready_delivery";
+        if (comb.contains("bill ready") || comb.contains("bill updated")) return "bill_updated";
+        if (comb.contains("cancel")) return "order_cancelled";
+        return "";
+    }
+
+    private static synchronized boolean isEventRecentlyFired(Context ctx, String role, String orderId, String eventType) {
+        if (ctx == null || eventType == null || eventType.isEmpty()) return false;
+        try {
+            String key = (role == null ? "" : role) + "|" + (orderId == null || orderId.isEmpty() ? "__global__" : orderId) + "|" + eventType;
+            SharedPreferences sp = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            JSONObject map = new JSONObject(sp.getString("seen_event_map", "{}"));
+            long ts = map.optLong(key, 0L);
+            return ts > 0L && (System.currentTimeMillis() - ts) < EVENT_DEDUPE_TTL_MS;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static synchronized void markEventFired(Context ctx, String role, String orderId, String eventType) {
+        if (ctx == null || eventType == null || eventType.isEmpty()) return;
+        try {
+            String key = (role == null ? "" : role) + "|" + (orderId == null || orderId.isEmpty() ? "__global__" : orderId) + "|" + eventType;
+            SharedPreferences sp = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            JSONObject map = new JSONObject(sp.getString("seen_event_map", "{}"));
+            long now = System.currentTimeMillis();
+            map.put(key, now);
+            if (map.length() > 300) {
+                JSONObject pruned = new JSONObject();
+                Iterator<String> it = map.keys();
+                while (it.hasNext()) {
+                    String k = it.next();
+                    long v = map.optLong(k, 0L);
+                    if (v > 0L && (now - v) < EVENT_DEDUPE_TTL_MS) pruned.put(k, v);
+                }
+                map = pruned;
+            }
+            sp.edit().putString("seen_event_map", map.toString()).apply();
         } catch (Exception ignored) {}
     }
 
@@ -341,8 +394,10 @@ public class SakuraNotificationHelper {
             String myDevId = sp.getString("device_id", "").trim();
 
             if (fbBase.isEmpty() || activeRole.isEmpty()) return;
-            if (fbBase.endsWith("/")) fbBase = fbBase.substring(0, fbBase.length() - 1);
-            String urlStr = fbBase + "/sakura/notifications.json";
+            while (fbBase.endsWith("/")) fbBase = fbBase.substring(0, fbBase.length() - 1);
+            String urlStr = fbBase.endsWith("/sakura")
+                ? (fbBase + "/notifications.json")
+                : (fbBase + "/sakura/notifications.json");
             if (!fbAuth.isEmpty()) {
                 urlStr += "?auth=" + URLEncoder.encode(fbAuth, "UTF-8");
             }
@@ -390,20 +445,48 @@ public class SakuraNotificationHelper {
                 String tRole = n.optString("targetRole", "").trim().toLowerCase(Locale.US);
                 if (!tRole.equals(activeRole) && !"all".equals(tRole)) continue;
 
+                String orderId = n.optString("orderId", "").trim();
+                String title = n.optString("title", "Sakura Dry Cleaners");
+                String body = n.optString("body", "");
+                String evType = normalizeEventType(n.optString("eventType", ""), title, body);
+
+                if ("rider".equals(activeRole)) {
+                    if (!evType.isEmpty() && !"new_pickup".equals(evType) && !"emp_done".equals(evType)) {
+                        markNotifIdSeen(ctx, id);
+                        continue;
+                    }
+                }
+
                 if ("customer".equals(activeRole)) {
                     String tPhone = normalizePhone10(n.optString("targetPhone", ""));
                     if (custPhone.isEmpty() || tPhone.isEmpty() || !custPhone.equals(tPhone)) continue;
+                    if ("feedback_request".equals(evType)) {
+                        markNotifIdSeen(ctx, id);
+                        continue;
+                    }
+                    // Normalize crisp US English customer alerts
+                    if ("rider_appointed".equals(evType)) {
+                        title = "Rider Assigned";
+                        body = "Your Sakura rider has been assigned and is on the way.";
+                    } else if ("order_placed".equals(evType) && !title.toLowerCase(Locale.US).contains("upholstery")) {
+                        title = "Order Confirmed";
+                        body = "Your pickup order" + (orderId.isEmpty() ? "" : (" (" + orderId + ")")) + " has been scheduled.";
+                    } else if ("delivered".equals(evType)) {
+                        title = "Order Delivered";
+                        body = "Your order" + (orderId.isEmpty() ? "" : (" (" + orderId + ")")) + " has been delivered. Tap to rate your experience.";
+                    } else if ("order_cancelled".equals(evType)) {
+                        title = "Order Canceled";
+                        body = "Your order" + (orderId.isEmpty() ? "" : (" (" + orderId + ")")) + " has been canceled.";
+                    }
                 }
 
                 markNotifIdSeen(ctx, id);
-                postSingleBeepNotification(
-                    ctx,
-                    n.optString("title", "Sakura Dry Cleaners"),
-                    n.optString("body", ""),
-                    id,
-                    tRole,
-                    n.optString("orderId", "")
-                );
+                if (isEventRecentlyFired(ctx, activeRole, orderId, evType)) {
+                    continue;
+                }
+                markEventFired(ctx, activeRole, orderId, evType);
+
+                postSingleBeepNotification(ctx, title, body, id, tRole, orderId);
             }
 
             if (!seeded) {
@@ -495,6 +578,14 @@ public class SakuraNotifService extends Service {
     }
 
     @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        if (SakuraNotificationHelper.isLoggedInForAlerts(getApplicationContext())) {
+            SakuraNotificationHelper.scheduleWatchdogAlarm(getApplicationContext(), 45000L);
+        }
+        super.onTaskRemoved(rootIntent);
+    }
+
+    @Override
     public IBinder onBind(Intent intent) {
         return null;
     }
@@ -506,6 +597,7 @@ receiver_java = r"""__PKG__
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+
 public class SakuraNotifReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(final Context context, Intent intent) {
@@ -634,7 +726,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
-        notifyJsNotifPermission(SakuraNotificationHelper.hasNotificationPermission(getApplicationContext()));
+        notifyJsNotifPermission(SakuraNotificationHelper.hasNotificationPermission(getApplicationContext()), false);
         SakuraNotificationHelper.syncServiceState(getApplicationContext());
     }
 
@@ -648,6 +740,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
+        SakuraNotificationHelper.syncServiceState(getApplicationContext());
         super.onDestroy();
     }
 
@@ -682,15 +775,25 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
-    private void notifyJsNotifPermission(final boolean granted) {
+    private void notifyJsNotifPermission(final boolean granted, final boolean permanentlyDenied) {
         runOnUiThread(() -> {
             try {
                 WebView wv = getBridge().getWebView();
                 if (wv == null) return;
-                String js = "if(window.__sakuraOnNotifPermChanged){window.__sakuraOnNotifPermChanged(" + (granted ? "true" : "false") + ");}";
+                String js = "if(window.__sakuraOnNotifPermChanged){window.__sakuraOnNotifPermChanged("
+                    + (granted ? "true" : "false") + "," + (permanentlyDenied ? "true" : "false") + ");}";
                 wv.evaluateJavascript(js, null);
             } catch (Exception ignored) {}
         });
+    }
+
+    private void openAppDetailsSettingsInternal() {
+        try {
+            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            intent.setData(Uri.fromParts("package", getPackageName(), null));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Exception ignored) {}
     }
 
     private void openAppNotificationSettingsInternal() {
@@ -705,12 +808,41 @@ public class MainActivity extends BridgeActivity {
             }
             startActivity(intent);
         } catch (Exception e) {
-            try {
-                Intent fallback = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                fallback.setData(Uri.fromParts("package", getPackageName(), null));
-                startActivity(fallback);
-            } catch (Exception ignored) {}
+            openAppDetailsSettingsInternal();
         }
+    }
+
+    private boolean isLocationPermanentlyBlocked() {
+        if (hasLocationPermission()) return false;
+        SharedPreferences sp = getSharedPreferences(SakuraNotificationHelper.PREFS_NAME, MODE_PRIVATE);
+        int askedCount = sp.getInt("loc_asked_count", 0);
+        boolean showRat = ActivityCompat.shouldShowRequestPermissionRationale(MainActivity.this, Manifest.permission.ACCESS_FINE_LOCATION);
+        return askedCount >= 1 && !showRat;
+    }
+
+    private void requestLocationOrOpenSettings() {
+        if (hasLocationPermission()) {
+            promptTurnOnDeviceGps();
+            return;
+        }
+        if (isLocationPermanentlyBlocked()) {
+            // User already blocked Location -> open App Settings directly!
+            openAppDetailsSettingsInternal();
+            notifyJsGps(false, null, null, "Location permission blocked. Please allow in App Settings.", null);
+            return;
+        }
+        SharedPreferences sp = getSharedPreferences(SakuraNotificationHelper.PREFS_NAME, MODE_PRIVATE);
+        int askedCount = sp.getInt("loc_asked_count", 0);
+        sp.edit().putInt("loc_asked_count", askedCount + 1).apply();
+        permRequestInFlight = true;
+        ActivityCompat.requestPermissions(
+            MainActivity.this,
+            new String[]{
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            },
+            REQ_LOC_PERM
+        );
     }
 
     private void launchExcelDocumentPicker() {
@@ -930,6 +1062,14 @@ public class MainActivity extends BridgeActivity {
         pendingNotifPermQueued = false;
         if (Build.VERSION.SDK_INT >= 33) {
             if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                SharedPreferences sp = getSharedPreferences(SakuraNotificationHelper.PREFS_NAME, MODE_PRIVATE);
+                int askedCount = sp.getInt("notif_asked_count", 0);
+                boolean showRat = ActivityCompat.shouldShowRequestPermissionRationale(MainActivity.this, Manifest.permission.POST_NOTIFICATIONS);
+                if (askedCount >= 1 && !showRat) {
+                    openAppNotificationSettingsInternal();
+                    return;
+                }
+                sp.edit().putInt("notif_asked_count", askedCount + 1).apply();
                 permRequestInFlight = true;
                 ActivityCompat.requestPermissions(
                     MainActivity.this,
@@ -955,7 +1095,9 @@ public class MainActivity extends BridgeActivity {
             maybeRequestQueuedNotificationPerm();
         } else if (requestCode == REQ_NOTIF_PERM) {
             boolean granted = SakuraNotificationHelper.hasNotificationPermission(getApplicationContext());
-            notifyJsNotifPermission(granted);
+            boolean permDenied = !granted && Build.VERSION.SDK_INT >= 33
+                && !ActivityCompat.shouldShowRequestPermissionRationale(MainActivity.this, Manifest.permission.POST_NOTIFICATIONS);
+            notifyJsNotifPermission(granted, permDenied);
             if (granted) {
                 SakuraNotificationHelper.syncServiceState(getApplicationContext());
             }
@@ -997,8 +1139,23 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public boolean hasLocationPermissionBridge() {
+            return hasLocationPermission();
+        }
+
+        @JavascriptInterface
         public boolean hasNotificationPermission() {
             return SakuraNotificationHelper.hasNotificationPermission(getApplicationContext());
+        }
+
+        @JavascriptInterface
+        public void openAppSettings() {
+            runOnUiThread(() -> openAppDetailsSettingsInternal());
+        }
+
+        @JavascriptInterface
+        public void openLocationSettings() {
+            runOnUiThread(() -> openAppDetailsSettingsInternal());
         }
 
         @JavascriptInterface
@@ -1007,15 +1164,28 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public void requestLocationPermissionNative() {
+            runOnUiThread(() -> {
+                if (hasLocationPermission()) return;
+                if (permRequestInFlight) return;
+                requestLocationOrOpenSettings();
+            });
+        }
+
+        @JavascriptInterface
         public void requestNotificationPermissionPrompt() {
             runOnUiThread(() -> {
                 SakuraNotificationHelper.createChannels(getApplicationContext());
                 if (SakuraNotificationHelper.hasNotificationPermission(getApplicationContext())) {
-                    notifyJsNotifPermission(true);
+                    notifyJsNotifPermission(true, false);
                     SakuraNotificationHelper.syncServiceState(getApplicationContext());
                     return;
                 }
                 if (Build.VERSION.SDK_INT >= 33) {
+                    if (permRequestInFlight) {
+                        pendingNotifPermQueued = true;
+                        return;
+                    }
                     SharedPreferences sp = getSharedPreferences(SakuraNotificationHelper.PREFS_NAME, MODE_PRIVATE);
                     int askedCount = sp.getInt("notif_asked_count", 0);
                     boolean showRat = ActivityCompat.shouldShowRequestPermissionRationale(MainActivity.this, Manifest.permission.POST_NOTIFICATIONS);
@@ -1038,23 +1208,7 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void ensureNotificationPermission() {
-            runOnUiThread(() -> {
-                SakuraNotificationHelper.createChannels(getApplicationContext());
-                if (Build.VERSION.SDK_INT >= 33) {
-                    if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                        if (permRequestInFlight) {
-                            pendingNotifPermQueued = true;
-                        } else {
-                            permRequestInFlight = true;
-                            ActivityCompat.requestPermissions(
-                                MainActivity.this,
-                                new String[]{ Manifest.permission.POST_NOTIFICATIONS },
-                                REQ_NOTIF_PERM
-                            );
-                        }
-                    }
-                }
-            });
+            requestNotificationPermissionPrompt();
         }
 
         @JavascriptInterface
@@ -1101,21 +1255,7 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void ensureGpsAndFetch() {
-            runOnUiThread(() -> {
-                if (!hasLocationPermission()) {
-                    permRequestInFlight = true;
-                    ActivityCompat.requestPermissions(
-                        MainActivity.this,
-                        new String[]{
-                            Manifest.permission.ACCESS_FINE_LOCATION,
-                            Manifest.permission.ACCESS_COARSE_LOCATION
-                        },
-                        REQ_LOC_PERM
-                    );
-                } else {
-                    promptTurnOnDeviceGps();
-                }
-            });
+            runOnUiThread(() -> requestLocationOrOpenSettings());
         }
 
         @JavascriptInterface
@@ -1147,7 +1287,6 @@ public class MainActivity extends BridgeActivity {
     }
 }
 """
-
 
 ota_updater_java = r"""__PKG__
 
