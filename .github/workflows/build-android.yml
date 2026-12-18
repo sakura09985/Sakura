@@ -94,6 +94,11 @@ jobs:
         run: |
           python3 patch-android.py
 
+      - name: Generate Sakura Launcher Icons (APK + AAB)
+        run: |
+          python3 -c "import PIL" 2>/dev/null || python3 -m pip install --quiet --break-system-packages Pillow || (sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil)
+          python3 fix-android-icons.py
+
       - name: Build Debug APK & Play Store Release AAB
         env:
           SAKURA_KEYSTORE_PASS: ${{ secrets.SAKURA_KEYSTORE_PASS }}
@@ -103,6 +108,12 @@ jobs:
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug bundleRelease --no-daemon
+
+      - name: Verify Sakura Icon Packed in APK & AAB
+        run: |
+          python3 fix-android-icons.py --verify android/app/build/outputs/apk/debug/app-debug.apk
+          AAB_FILE=$(find android/app/build/outputs/bundle/release -name "*.aab" | head -n 1)
+          python3 fix-android-icons.py --verify "$AAB_FILE"
 
       - name: Prepare Artifacts & Publish OTA Bundle + APK
         run: |
