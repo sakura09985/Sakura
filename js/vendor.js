@@ -109,9 +109,20 @@ function renderEmployeePortal() {
   syncEmployeeBottomNavUI();
   var empFilter = (state.empQueueFilter === 'done' || state.empQueueFilter === 'history') ? 'done' : 'pending';
 
+  var myVendorId = String(state.staffMemberId || '').trim().toUpperCase();
+  var firstVendorList = typeof getConfiguredVendorsList === 'function' ? getConfiguredVendorsList() : [];
+  var isPrimaryVendor = !myVendorId || (firstVendorList.length > 0 && String(firstVendorList[0].id || '').toUpperCase() === myVendorId);
+
   var vendorOrders = (state.orders || []).filter(function (o) {
     if (!o || o.status === 'Cancelled') return false;
-    return !!(o.handoverConfirmed || o.vendorReceived || o.status === 'In Processing' || o.status === 'Ready for Delivery' || o.status === 'Delivered');
+    var isVendorStage = !!(o.handoverConfirmed || o.vendorReceived || o.status === 'In Processing' || o.status === 'Ready for Delivery' || o.status === 'Delivered');
+    if (!isVendorStage) return false;
+    var ordVId = String(o.assignedEmployeeId || '').trim().toUpperCase();
+    if (myVendorId) {
+      if (ordVId) return ordVId === myVendorId;
+      return isPrimaryVendor;
+    }
+    return true;
   });
 
   var pendingOrders = vendorOrders.filter(function (o) { return !isOrderCompletedForVendor(o); });
@@ -121,7 +132,13 @@ function renderEmployeePortal() {
 
   var visibleList = empFilter === 'done' ? historyOrders : pendingOrders;
 
-  var headerBar =
+  var myVNameBanner = state.staffMemberName
+    ? '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 11px;border-radius:10px;background:var(--royal-soft);border:1px solid var(--royal-border);margin-bottom:9px;font-size:12px;font-weight:800;color:var(--royal-deep);">' +
+        '<span>🏭 ' + esc(state.staffMemberName) + '</span>' +
+        '<span style="font-size:10.5px;color:var(--green);">🔒 Private ID</span>' +
+      '</div>'
+    : '';
+  var headerBar = myVNameBanner +
     '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">' +
       '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
         '<button type="button" class="chip' + (empFilter === 'pending' ? ' active' : '') + '" data-emp-filter="pending">' + esc(tEmp('emp_pending')) + ' (' + pendingOrders.length + ')</button>' +

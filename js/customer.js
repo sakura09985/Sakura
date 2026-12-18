@@ -2450,6 +2450,7 @@ document.addEventListener('click', function (e) {
 var activeFeedbackOrderId = '';
 var activeFeedbackStars = 0;
 var activeFeedbackTags = [];
+window.__sakuraSessionFeedbackDismissed = window.__sakuraSessionFeedbackDismissed || {};
 
 function getFeedbackDismissedMap() {
   return readJSON(KEYS.FEEDBACK_DISMISSED, {});
@@ -2457,6 +2458,7 @@ function getFeedbackDismissedMap() {
 
 function markFeedbackDismissedLocally(orderId) {
   if (!orderId) return;
+  window.__sakuraSessionFeedbackDismissed[orderId] = true;
   var m = getFeedbackDismissedMap();
   m[orderId] = Date.now();
   writeJSON(KEYS.FEEDBACK_DISMISSED, m);
@@ -2464,6 +2466,7 @@ function markFeedbackDismissedLocally(orderId) {
 
 function isFeedbackDismissedLocally(orderId) {
   if (!orderId) return false;
+  if (window.__sakuraSessionFeedbackDismissed && window.__sakuraSessionFeedbackDismissed[orderId]) return true;
   var m = getFeedbackDismissedMap();
   return !!m[orderId];
 }
@@ -2515,7 +2518,7 @@ function openCustomerFeedbackModal(orderObj) {
   openModal('modal-customer-feedback');
 }
 
-function checkAndShowPendingFeedbackModal(preferredOrderId) {
+function checkAndShowPendingFeedbackModal(preferredOrderId, fromNotifTap) {
   var custScreen = document.getElementById('screen-customer');
   if (!custScreen || !custScreen.classList.contains('active')) return;
   if (state.staffRole) return;
@@ -2525,28 +2528,38 @@ function checkAndShowPendingFeedbackModal(preferredOrderId) {
   var modal = document.getElementById('modal-customer-feedback');
   if (!modal) return;
   if (modal.classList.contains('open')) return;
-  // Don't interrupt another open modal (e.g. GPS gate, Edit Profile, Confirm overlay)
   if (document.querySelector('.modal-backdrop.open')) return;
 
+  var myPh = normalizeIndianPhone10(cust.phone);
   var targetOrd = null;
+
   if (preferredOrderId) {
-    targetOrd = (state.orders || []).find(function (o) {
-      return o && o.orderId === preferredOrderId && o.customerPhone === cust.phone && o.status === 'Delivered' && !(o.customerFeedback && o.customerFeedback.rating);
+    var pref = (state.orders || []).find(function (o) {
+      return o && o.orderId === preferredOrderId && normalizeIndianPhone10(o.customerPhone) === myPh && o.status === 'Delivered';
     });
-  }
-  if (!targetOrd) {
-    var cutoffMs = Date.now() - (30 * 24 * 60 * 60 * 1000);
-    var eligible = (state.orders || []).filter(function (o) {
-      if (!o || o.customerPhone !== cust.phone || o.status !== 'Delivered') return false;
-      if (o.customerFeedback && o.customerFeedback.rating) return false;
-      if (o.feedbackDismissedByCustomer || isFeedbackDismissedLocally(o.orderId)) return false;
-      var ts = Date.parse(o.deliveredAt || o.updatedAt || o.createdAt) || Date.now();
+    if (pref && !(pref.customerFeedback && pref.customerFeedback.rating)) {
+      if (fromNotifTap || (!pref.feedbackDismissedByCustomer && !isFeedbackDismissedLocally(pref.orderId))) {
+        targetOrd = pref;
+      }
+    }
+  } else {
+    var cutoffMs = Date.now() - (7 * 24 * 60 * 60 * 1000);
+    var myDelivered = (state.orders || []).filter(function (o) {
+      if (!o || normalizeIndianPhone10(o.customerPhone) !== myPh || o.status !== 'Delivered') return false;
+      var ts = Date.parse(o.deliveredAt || o.updatedAt || o.createdAt) || 0;
       return ts >= cutoffMs;
-    });
-    eligible.sort(function (a, b) {
+    }).sort(function (a, b) {
       return String(b.deliveredAt || b.updatedAt || b.createdAt || '').localeCompare(String(a.deliveredAt || a.updatedAt || a.createdAt || ''));
     });
-    if (eligible.length > 0) targetOrd = eligible[0];
+
+    if (myDelivered.length > 0) {
+      var latest = myDelivered[0];
+      var alreadyRated = !!(latest.customerFeedback && latest.customerFeedback.rating);
+      var alreadyDismissed = !!(latest.feedbackDismissedByCustomer || isFeedbackDismissedLocally(latest.orderId));
+      if (!alreadyRated && !alreadyDismissed) {
+        targetOrd = latest;
+      }
+    }
   }
   if (targetOrd) openCustomerFeedbackModal(targetOrd);
 }
@@ -2582,6 +2595,7 @@ function checkAndShowPendingFeedbackModal(preferredOrderId) {
         var ord = state.orders.find(function (o) { return o && o.orderId === oid; });
         if (ord) {
           ord.feedbackDismissedByCustomer = true;
+          if (typeof markOrderUpdatedLocally === 'function') markOrderUpdatedLocally(oid);
           writeJSON(KEYS.ORDERS, state.orders);
           pushOrderToCloud(ord);
         }

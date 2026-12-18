@@ -33,14 +33,14 @@ function ensureStaffModuleLoaded(roleArg, onReadyArg) {
   var role = (typeof roleArg === 'string' && roleArg) ? roleArg.toLowerCase() : String(state.staffRole || 'admin').toLowerCase();
   var onReady = (typeof roleArg === 'function') ? roleArg : onReadyArg;
   var needed = [];
-  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=23-21');
+  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=23-22');
   if (role === 'rider') {
-    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=23-21');
+    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=23-22');
   } else if (role === 'employee') {
-    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=23-21');
+    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=23-22');
   } else {
-    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=23-21');
-    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=23-21');
+    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=23-22');
+    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=23-22');
   }
   if (!needed.length) {
     if (onReady) onReady();
@@ -272,16 +272,89 @@ document.getElementById('pin-keypad').addEventListener('click', function (e) {
   updatePinModalUI();
 
   if (state.pinBuffer.length === 6) {
-    var expected = state.pins[state.pinRole];
-    if (state.pinBuffer === expected) {
+    var enteredPin = state.pinBuffer;
+    var chosenRole = state.pinRole;
+    var matchedOk = false;
+    var matchedMember = null;
+    var lockBlockedMsg = '';
+
+    if (chosenRole === 'admin') {
+      matchedOk = (enteredPin === state.pins.admin);
+    } else if (chosenRole === 'employee') {
+      var vList = typeof getConfiguredVendorsList === 'function' ? getConfiguredVendorsList() : [];
+      for (var vi = 0; vi < vList.length; vi++) {
+        if (String(vList[vi].pin) === enteredPin) { matchedMember = vList[vi]; break; }
+      }
+      if (!matchedMember && enteredPin === state.pins.employee && vList.length > 0) {
+        matchedMember = vList[0];
+      }
+      if (matchedMember) {
+        var myDevV = typeof getDeviceNotifId === 'function' ? getDeviceNotifId() : '';
+        if (matchedMember.lockedDeviceId && myDevV && matchedMember.lockedDeviceId !== myDevV) {
+          lockBlockedMsg = '🔒 Vendor "' + matchedMember.name + '" is already locked to another phone. Ask Admin to unlock.';
+        } else {
+          matchedOk = true;
+          if (!matchedMember.lockedDeviceId && myDevV) {
+            matchedMember.lockedDeviceId = myDevV;
+            state.settings.vendors = vList.map(function (v) { return v.id === matchedMember.id ? matchedMember : v; });
+            if (typeof pushStaffRosterToCloud === 'function') pushStaffRosterToCloud();
+          }
+        }
+      }
+    } else if (chosenRole === 'rider') {
+      var rList = typeof getConfiguredRidersList === 'function' ? getConfiguredRidersList() : [];
+      for (var ri = 0; ri < rList.length; ri++) {
+        if (String(rList[ri].pin) === enteredPin) { matchedMember = rList[ri]; break; }
+      }
+      if (!matchedMember && enteredPin === state.pins.rider && rList.length > 0) {
+        matchedMember = rList[0];
+      }
+      if (matchedMember) {
+        var myDevR = typeof getDeviceNotifId === 'function' ? getDeviceNotifId() : '';
+        if (matchedMember.lockedDeviceId && myDevR && matchedMember.lockedDeviceId !== myDevR) {
+          lockBlockedMsg = '🔒 Rider "' + matchedMember.name + '" is already locked to another phone. Ask Admin to unlock.';
+        } else {
+          matchedOk = true;
+          if (!matchedMember.lockedDeviceId && myDevR) {
+            matchedMember.lockedDeviceId = myDevR;
+            state.settings.riders = rList.map(function (r) { return r.id === matchedMember.id ? matchedMember : r; });
+            if (typeof pushStaffRosterToCloud === 'function') pushStaffRosterToCloud();
+          }
+        }
+      }
+    }
+
+    if (lockBlockedMsg) {
+      state.pinBuffer = '';
+      document.getElementById('pin-error-msg').textContent = lockBlockedMsg;
+      setTimeout(updatePinModalUI, 250);
+      return;
+    }
+
+    if (matchedOk) {
       pinFailedAttempts = 0;
       pinLockUntilTs = 0;
       state.pinBuffer = '';
-      var chosenRole = state.pinRole;
-      if (chosenRole === 'rider') {
-        showRoleNotification('admin', '🔑 Rider Logged In', 'Rider has logged into the Rider Portal.', { orderId: '__RIDER_DUTY__', eventType: 'rider_login' });
+      if (matchedMember) {
+        state.staffMemberId = matchedMember.id;
+        state.staffMemberName = matchedMember.name;
+        try {
+          localStorage.setItem(KEYS.STAFF_MEMBER_ID, matchedMember.id);
+          localStorage.setItem(KEYS.STAFF_MEMBER_NAME, matchedMember.name);
+        } catch (e) {}
+      } else {
+        state.staffMemberId = '';
+        state.staffMemberName = '';
+        try {
+          localStorage.removeItem(KEYS.STAFF_MEMBER_ID);
+          localStorage.removeItem(KEYS.STAFF_MEMBER_NAME);
+        } catch (e) {}
       }
-      showToast('Opening ' + chosenRole.toUpperCase() + ' portal...');
+      if (chosenRole === 'rider') {
+        var rLbl = matchedMember ? (matchedMember.name + ' (' + matchedMember.id + ')') : 'Rider';
+        showRoleNotification('admin', '🔑 Rider Logged In', rLbl + ' logged into the Rider Portal.', { orderId: '__RIDER_DUTY__', eventType: 'rider_login' });
+      }
+      showToast('Opening ' + (matchedMember ? matchedMember.name : chosenRole.toUpperCase()) + '...');
       ensureStaffModuleLoaded(chosenRole, function () { enterStaffRole(chosenRole); });
     } else {
       pinFailedAttempts++;
@@ -380,7 +453,7 @@ function ensureChatbotModuleLoaded(onReady) {
     if (onReady) onReady();
     return;
   }
-  loadScriptsSequential(['./js/chatbot.js?v=23-21'], function () {
+  loadScriptsSequential(['./js/chatbot.js?v=23-22'], function () {
     if (onReady) { try { onReady(); } catch (err) {} }
   }, function () {
     showToast('Could not open support chat. Please check your connection.');

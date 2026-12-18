@@ -76,7 +76,7 @@ function toggleRiderDutySwitch() {
   if (isOn) {
     stopRiderLiveLocation();
     syncNativeNotificationConfig();
-    showRoleNotification('admin', '🔴 Rider Duty OFF', 'Rider (RDR-01) went off duty.', { orderId: '__RIDER_DUTY__', eventType: 'rider_duty_off' });
+    showRoleNotification('admin', '🔴 Rider Duty OFF', (state.staffMemberName || 'Rider') + ' (' + (state.staffMemberId || (state.staffMemberId || 'RDR-01')) + ') went off duty.', { orderId: '__RIDER_DUTY__', eventType: 'rider_duty_off' });
     renderRiderPortal();
     showToast(tRider('r_duty_off'));
     return;
@@ -85,9 +85,9 @@ function toggleRiderDutySwitch() {
   acquireDeviceGpsOnce(
     function (fix) {
       publishRiderLiveCoords(fix.lat, fix.lng, { accuracy: fix.accuracy, speed: fix.speed });
-      startContinuousRiderLiveLocation((state.riderLive && state.riderLive.orderId) || '', 'RDR-01');
+      startContinuousRiderLiveLocation((state.riderLive && state.riderLive.orderId) || '', (state.staffMemberId || 'RDR-01'));
       syncNativeNotificationConfig();
-      showRoleNotification('admin', '🟢 Rider Duty ON', 'Rider (RDR-01) is now on duty.', { orderId: '__RIDER_DUTY__', eventType: 'rider_duty_on' });
+      showRoleNotification('admin', '🟢 Rider Duty ON', (state.staffMemberName || 'Rider') + ' (' + (state.staffMemberId || (state.staffMemberId || 'RDR-01')) + ') is now on duty.', { orderId: '__RIDER_DUTY__', eventType: 'rider_duty_on' });
       triggerRiderDutyGreenFlash();
       renderRiderPortal();
     },
@@ -247,7 +247,7 @@ function recordRiderMultiTripLaunch() {
     }
   }
   writeJSON(KEYS.ORDERS, state.orders);
-  startContinuousRiderLiveLocation(chosen[0].orderId, 'RDR-01');
+  startContinuousRiderLiveLocation(chosen[0].orderId, (state.staffMemberId || 'RDR-01'));
   showRoleNotification('admin', '🛣️ Rider Started Trip (' + chosen.length + ' stops)', 'Rider opened Google Maps route for ' + chosen.length + ' pickup stop(s) from current location.', { orderId: chosen[0].orderId, eventType: 'rider_trip' });
   setTimeout(function () {
     renderRiderMapBottomOverlay();
@@ -719,9 +719,11 @@ function executeBlinkitSwipeAction(action, oid, extra) {
   if (action === 'appoint') {
     ord.riderAppointed = true;
     ord.riderAppointedAt = new Date().toISOString();
+    ord.assignedRiderId = state.staffMemberId || 'RDR-01';
+    ord.assignedRiderName = state.staffMemberName || 'Rider';
     writeJSON(KEYS.ORDERS, state.orders);
     pushOrderToCloud(ord);
-    startContinuousRiderLiveLocation(oid, 'RDR-01');
+    startContinuousRiderLiveLocation(oid, (state.staffMemberId || 'RDR-01'));
     showRoleNotification('admin', '🛵 Rider Started Pickup (' + oid + ')', 'Rider started pickup for ' + oid + '.', { orderId: oid, eventType: 'rider_appoint' });
     finishSwipeUi();
     return;
@@ -767,7 +769,7 @@ function executeBlinkitSwipeAction(action, oid, extra) {
     if (ord.status !== 'Delivered' && ord.status !== 'Cancelled') ord.status = 'Ready for Delivery';
     writeJSON(KEYS.ORDERS, state.orders);
     pushOrderToCloud(ord);
-    startContinuousRiderLiveLocation(oid, 'RDR-01');
+    startContinuousRiderLiveLocation(oid, (state.staffMemberId || 'RDR-01'));
     showRoleNotification('customer', '🛵 Out for Delivery (' + oid + ')', 'Your Sakura rider is on the way to deliver your cleaned garments! Track live in the app.', { orderId: oid, targetPhone: ord.customerPhone, eventType: 'out_for_delivery' });
     showRoleNotification('admin', '🛵 Rider Out for Delivery (' + oid + ')', 'Rider started final doorstep delivery for ' + oid + '.', { orderId: oid, eventType: 'out_for_delivery' });
     finishSwipeUi();
@@ -810,8 +812,7 @@ function executeBlinkitSwipeAction(action, oid, extra) {
       fbRequest('PUT', 'riderLive', state.riderLive);
     }
     if (typeof updateFloatingRiderTrackerBar === 'function') updateFloatingRiderTrackerBar();
-    showRoleNotification('customer', '✅ Order Delivered (' + oid + ')', 'Your order ' + oid + ' has been delivered. Thank you for choosing Sakura!', { orderId: oid, targetPhone: ord.customerPhone, eventType: 'status_changed' });
-    showRoleNotification('customer', '⭐ Rate Your Sakura Order (' + oid + ')', 'How was your cleaning & delivery experience for ' + oid + '? Tap to share quick feedback!', { orderId: oid, targetPhone: ord.customerPhone, eventType: 'feedback_request' });
+    showRoleNotification('customer', '✅ Order Delivered (' + oid + ')', 'Your order ' + oid + ' has been delivered! Tap to rate your Sakura experience.', { orderId: oid, targetPhone: ord.customerPhone, eventType: 'order_delivered' });
     showRoleNotification('admin', '✅ Order Delivered (' + oid + ')', 'Rider delivered order ' + oid + ' (GPS verified).', { orderId: oid });
     stopRiderFlowGpsWatch();
     finishSwipeUi();
@@ -1411,7 +1412,7 @@ if (riderFlowBodyEl) {
         writeJSON(KEYS.ORDERS, state.orders);
         pushOrderToCloud(ord);
       }
-      startContinuousRiderLiveLocation(oid, 'RDR-01');
+      startContinuousRiderLiveLocation(oid, (state.staffMemberId || 'RDR-01'));
       showRoleNotification('admin', '🛵 Rider Started Pickup (' + oid + ')', 'Rider started pickup for ' + oid + '.', { orderId: oid, eventType: 'rider_appoint' });
       renderRiderFlowModalContent();
       renderRiderPortal();

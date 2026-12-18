@@ -30,6 +30,10 @@ var KEYS = {
   SETTINGS: 'sakura_settings_v1',
   PINS: 'sakura_pins_v1',
   STAFF_ROLE: 'sakura_staff_role_v1',
+  STAFF_MEMBER_ID: 'sakura_staff_member_id_v1',
+  STAFF_MEMBER_NAME: 'sakura_staff_member_name_v1',
+  NOTIF_EVENT_DEDUPE: 'sakura_notif_event_dedupe_v1',
+  NOTIF_GATE_DISMISSED: 'sakura_notif_gate_dismissed_v1',
   LOGO: 'sakura_custom_logo',
   PENDING_REF: 'sakura_pending_ref_v1',
   FIREBASE_URL: 'sakura_firebase_db_url_v1',
@@ -113,26 +117,97 @@ var DEFAULT_SETTINGS = {
   promoBannerText: '',
   blockedPhones: [],
   vendors: [
-    { id: 'VENDOR-01', name: 'Chauhan' },
-    { id: 'VENDOR-02', name: 'Vendor 2' }
+    { id: 'VENDOR-01', name: 'Chauhan', pin: '111111', lockedDeviceId: '' },
+    { id: 'VENDOR-02', name: 'Vendor 2', pin: '112233', lockedDeviceId: '' }
   ],
   riders: [
-    { id: 'RDR-01', name: 'Rider 1' }
+    { id: 'RDR-01', name: 'Rider 1', pin: '222222', lockedDeviceId: '' }
   ]
 };
 
 function getConfiguredVendorsList() {
-  var list = (state.settings && Array.isArray(state.settings.vendors) && state.settings.vendors.length)
+  var raw = (typeof state !== 'undefined' && state.settings && Array.isArray(state.settings.vendors) && state.settings.vendors.length)
     ? state.settings.vendors
     : DEFAULT_SETTINGS.vendors;
-  return list.filter(function (v) { return v && v.id && v.name; });
+  var fallbackPin = (typeof state !== 'undefined' && state.pins && state.pins.employee) ? String(state.pins.employee) : '111111';
+  var out = [];
+  for (var i = 0; i < raw.length; i++) {
+    var v = raw[i];
+    if (!v || !v.id || !v.name) continue;
+    var p = String(v.pin || '').replace(/\D/g, '');
+    if (p.length !== 6) p = (i === 0 ? fallbackPin : String(110000 + ((i + 1) * 1111)).slice(0, 6));
+    out.push({
+      id: String(v.id),
+      name: String(v.name),
+      pin: p,
+      lockedDeviceId: String(v.lockedDeviceId || '')
+    });
+  }
+  return out;
 }
 
 function getConfiguredRidersList() {
-  var list = (state.settings && Array.isArray(state.settings.riders) && state.settings.riders.length)
+  var raw = (typeof state !== 'undefined' && state.settings && Array.isArray(state.settings.riders) && state.settings.riders.length)
     ? state.settings.riders
     : DEFAULT_SETTINGS.riders;
-  return list.filter(function (r) { return r && r.id && r.name; });
+  var fallbackPin = (typeof state !== 'undefined' && state.pins && state.pins.rider) ? String(state.pins.rider) : '222222';
+  var out = [];
+  for (var i = 0; i < raw.length; i++) {
+    var r = raw[i];
+    if (!r || !r.id || !r.name) continue;
+    var p = String(r.pin || '').replace(/\D/g, '');
+    if (p.length !== 6) p = (i === 0 ? fallbackPin : String(220000 + ((i + 1) * 1111)).slice(0, 6));
+    out.push({
+      id: String(r.id),
+      name: String(r.name),
+      pin: p,
+      lockedDeviceId: String(r.lockedDeviceId || '')
+    });
+  }
+  return out;
+}
+
+function enforceStaffDeviceLockSession() {
+  if (typeof state === 'undefined') return;
+  if (state.staffRole !== 'employee' && state.staffRole !== 'rider') return;
+  var myMemberId = String(state.staffMemberId || '').trim();
+  if (!myMemberId) return;
+  var myDev = typeof getDeviceNotifId === 'function' ? getDeviceNotifId() : '';
+  var roster = state.staffRole === 'employee' ? getConfiguredVendorsList() : getConfiguredRidersList();
+  var found = null;
+  for (var i = 0; i < roster.length; i++) {
+    if (roster[i].id === myMemberId) { found = roster[i]; break; }
+  }
+  if (!found || (found.lockedDeviceId && myDev && found.lockedDeviceId !== myDev)) {
+    if (typeof destroyRiderFullMap === 'function') destroyRiderFullMap();
+    if (typeof stopRiderFlowGpsWatch === 'function') stopRiderFlowGpsWatch();
+    if (typeof closeStaffAccountView === 'function') closeStaffAccountView();
+    state.staffRole = '';
+    state.staffMemberId = '';
+    state.staffMemberName = '';
+    try {
+      localStorage.removeItem(KEYS.STAFF_ROLE);
+      localStorage.removeItem(KEYS.STAFF_MEMBER_ID);
+      localStorage.removeItem(KEYS.STAFF_MEMBER_NAME);
+    } catch (e) {}
+    if (typeof syncNativeNotificationConfig === 'function') syncNativeNotificationConfig();
+    var rNav = document.getElementById('rider-bottom-nav');
+    if (rNav) rNav.style.display = 'none';
+    var eNav = document.getElementById('employee-bottom-nav');
+    if (eNav) eNav.style.display = 'none';
+    if (typeof getCurrentCustomer === 'function' && getCurrentCustomer()) {
+      if (typeof enterCustomerApp === 'function') enterCustomerApp();
+    } else if (typeof renderLoginScreen === 'function') {
+      renderLoginScreen();
+      showScreen('screen-login');
+    }
+    showToast('🔒 Access reset by Admin. Please contact Admin.');
+    return;
+  }
+  if (found.name && found.name !== state.staffMemberName) {
+    state.staffMemberName = found.name;
+    try { localStorage.setItem(KEYS.STAFF_MEMBER_NAME, found.name); } catch (e) {}
+  }
 }
 
 function getVendorDisplayName(vendorId, fallbackName) {
@@ -436,6 +511,8 @@ var state = {
   cart: readJSON(KEYS.CART, {}),
   orders: readJSON(KEYS.ORDERS, []),
   staffRole: localStorage.getItem(KEYS.STAFF_ROLE) || '',
+  staffMemberId: localStorage.getItem(KEYS.STAFF_MEMBER_ID) || '',
+  staffMemberName: localStorage.getItem(KEYS.STAFF_MEMBER_NAME) || '',
   deliveryType: 'Standard',
   selectedCategoryId: 'ALL',
   selectedService: 'All',
@@ -1303,6 +1380,7 @@ function pullAllFromCloud(showFeedback, onComplete) {
           }
           if (rosterChanged) {
             writeJSON(KEYS.SETTINGS, state.settings);
+            enforceStaffDeviceLockSession();
             rerenderActiveViews();
           }
         }
@@ -1433,11 +1511,9 @@ window.addEventListener('offline', function () {
 
 document.addEventListener('visibilitychange', function () {
   if (document.visibilityState === 'visible') {
-    window.__sakuraNotifDismissedThisSession = false;
     flushSyncQueue();
     pullAllFromCloud(false);
     if (!liveEventSource) startFirebaseLiveStream();
-    setTimeout(function () { checkAndPromptNotificationPermission(false); }, 650);
   }
 });
 
@@ -2157,7 +2233,7 @@ function syncNativeNotificationConfig() {
     if (!br) return;
     if (typeof br.configureNotificationSync === 'function') {
       var fbUrl = getFirebaseBaseUrl() || '';
-      var fbAuth = (state.firebase && state.firebase.authToken) ? String(state.firebase.authToken).trim() : '';
+      var fbAuth = typeof getFirebaseAuthToken === 'function' ? getFirebaseAuthToken() : '';
       var activeRole = getCurrentActiveRoleForNotif();
       if (activeRole === 'rider' && !(state.riderLive && state.riderLive.active)) {
         activeRole = '';
@@ -2225,7 +2301,9 @@ function checkAndPromptNotificationPermission(forceShow) {
     modal.classList.remove('open');
     return;
   }
-  if (!forceShow && window.__sakuraNotifDismissedThisSession) return;
+  var persistedDismiss = false;
+  try { persistedDismiss = localStorage.getItem(KEYS.NOTIF_GATE_DISMISSED) === '1'; } catch (e) {}
+  if (!forceShow && (window.__sakuraNotifDismissedThisSession || persistedDismiss)) return;
   var termsScr = document.getElementById('screen-terms');
   if (termsScr && termsScr.classList.contains('active')) return;
   var locModal = document.getElementById('modal-mandatory-location');
@@ -2295,8 +2373,9 @@ window.__sakuraOnNotifPermChanged = function (granted) {
       if (modal) modal.classList.remove('open');
       showToast(getNotifGateCopyForCurrentRole().grantedToast);
     } else {
-      window.__sakuraNotifDismissedThisSession = false;
-      setTimeout(function () { checkAndPromptNotificationPermission(false); }, 350);
+      window.__sakuraNotifDismissedThisSession = true;
+      try { localStorage.setItem(KEYS.NOTIF_GATE_DISMISSED, '1'); } catch (e) {}
+      if (modal) modal.classList.remove('open');
     }
   } catch (e) {}
 };
@@ -2306,19 +2385,60 @@ function requestNotificationPermissionSilent() {
   checkAndPromptNotificationPermission(false);
 }
 
+function buildNotifEventDedupeKey(nObj) {
+  if (!nObj) return '';
+  var role = String(nObj.targetRole || '').toLowerCase();
+  var oid = String(nObj.orderId || '');
+  var ev = String(nObj.eventType || '');
+  if (!oid || !ev) return '';
+  return role + '|' + oid + '|' + ev;
+}
+
+function isNotifEventRecentlyFired(nObj) {
+  var key = buildNotifEventDedupeKey(nObj);
+  if (!key) return false;
+  var map = readJSON(KEYS.NOTIF_EVENT_DEDUPE, {});
+  var ts = Number(map[key] || 0);
+  return ts > 0 && (Date.now() - ts) < 600000;
+}
+
+function markNotifEventFired(nObj) {
+  var key = buildNotifEventDedupeKey(nObj);
+  if (!key) return;
+  var map = readJSON(KEYS.NOTIF_EVENT_DEDUPE, {});
+  var now = Date.now();
+  map[key] = now;
+  var ks = Object.keys(map);
+  if (ks.length > 150) {
+    for (var i = 0; i < ks.length; i++) {
+      if ((now - Number(map[ks[i]] || 0)) > 900000) delete map[ks[i]];
+    }
+  }
+  writeJSON(KEYS.NOTIF_EVENT_DEDUPE, map);
+}
+
 function shouldCurrentDeviceReceiveNotif(nObj) {
   if (!nObj || !nObj.targetRole) return false;
   var activeRole = getCurrentActiveRoleForNotif();
   if (!activeRole) return false;
   var tRole = String(nObj.targetRole || '').toLowerCase();
   if (tRole !== activeRole && tRole !== 'all') return false;
-  if (activeRole === 'rider' && !(state.riderLive && state.riderLive.active)) {
-    return false;
+  var evType = String(nObj.eventType || '');
+
+  if (activeRole === 'rider') {
+    if (!(state.riderLive && state.riderLive.active)) return false;
+    if (evType && evType !== 'new_pickup' && evType !== 'emp_done') return false;
+  }
+  if (activeRole === 'employee') {
+    var myVId = String(state.staffMemberId || '').trim();
+    var targetVId = String(nObj.employeeId || '').trim();
+    if (myVId && targetVId && targetVId.toUpperCase() !== myVId.toUpperCase()) return false;
   }
   if (activeRole === 'customer') {
     var myPhone = normalizeIndianPhone10(state.activePhone || '');
     var targetPh = normalizeIndianPhone10(nObj.targetPhone || '');
     if (!myPhone || !targetPh || myPhone !== targetPh) return false;
+    if (evType === 'feedback_request') return false;
   }
   return true;
 }
@@ -2327,6 +2447,15 @@ function fireSingleBeepDeviceNotification(nObj) {
   if (!nObj || !nObj.id) return;
   if (isNotifAlreadySeen(nObj.id)) return;
   markNotifSeenEverywhere(nObj.id);
+  if (isNotifEventRecentlyFired(nObj)) return;
+  markNotifEventFired(nObj);
+
+  // Foreground Suppression: when app is ALREADY open on screen, never spam noisy system pop-up alerts!
+  var isAppVisibleOnScreen = false;
+  try { isAppVisibleOnScreen = (document.visibilityState === 'visible'); } catch (e) {}
+  if (isAppVisibleOnScreen && !nObj.forceWhenVisible) {
+    return;
+  }
 
   // 1. Native Android APK Notification (Single Beep + Heads-up + Tap-to-Open)
   try {
@@ -2385,7 +2514,7 @@ function handleSakuraNotificationTap(targetRole, orderId) {
     switchCustomerTab('orders');
     renderCustomerOrders();
     if (typeof checkAndShowPendingFeedbackModal === 'function') {
-      setTimeout(function () { checkAndShowPendingFeedbackModal(oid); }, 250);
+      setTimeout(function () { checkAndShowPendingFeedbackModal(oid, true); }, 280);
     }
     return;
   }
@@ -2814,6 +2943,7 @@ document.getElementById('enable-notif-settings-btn').addEventListener('click', f
 });
 document.getElementById('enable-notif-later-btn').addEventListener('click', function () {
   window.__sakuraNotifDismissedThisSession = true;
+  try { localStorage.setItem(KEYS.NOTIF_GATE_DISMISSED, '1'); } catch (e) {}
   var m = document.getElementById('modal-enable-notifications');
   if (m) m.classList.remove('open');
 });

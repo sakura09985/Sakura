@@ -7,10 +7,11 @@ function enterStaffRole(role) {
   showScreen('screen-staff');
   applyThemeMode(state.theme);
 
+  var memberTag = state.staffMemberName ? (' • ' + state.staffMemberName) : '';
   var badgeMap = {
     admin: 'ADMIN',
-    employee: tEmp('emp_badge'),
-    rider: tRider('r_badge')
+    employee: tEmp('emp_badge') + memberTag,
+    rider: tRider('r_badge') + memberTag
   };
   var roleBadgeEl = document.getElementById('staff-role-badge');
   if (roleBadgeEl) roleBadgeEl.textContent = badgeMap[role] || 'STAFF PORTAL';
@@ -920,7 +921,11 @@ document.getElementById('screen-staff').addEventListener('click', function (e) {
     if (typeof stopRiderFlowGpsWatch === 'function') stopRiderFlowGpsWatch();
     closeStaffAccountView();
     state.staffRole = '';
+    state.staffMemberId = '';
+    state.staffMemberName = '';
     localStorage.removeItem(KEYS.STAFF_ROLE);
+    localStorage.removeItem(KEYS.STAFF_MEMBER_ID);
+    localStorage.removeItem(KEYS.STAFF_MEMBER_NAME);
     syncNativeNotificationConfig();
     var adminNav = document.getElementById('admin-bottom-nav');
     if (adminNav) adminNav.style.display = 'none';

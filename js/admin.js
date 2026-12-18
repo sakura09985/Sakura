@@ -1503,6 +1503,27 @@ function buildAdminCloudHtml() {
       '<div id="fb-cache-scan-box" style="display:none;margin-top:9px;padding:9px 10px;border-radius:9px;background:var(--pearl);border:1px solid var(--royal-border);font-size:12px;line-height:1.5;"></div>' +
     '</div>' +
 
+    '<div class="card" style="margin-bottom:14px;border:1.5px solid var(--danger-border);background:var(--white);">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;">' +
+        '<div style="font-size:15px;font-weight:900;color:var(--red);">🚀 Pre-Launch Brand New Reset</div>' +
+        '<span class="royal-badge" style="color:var(--red);border-color:var(--danger-border);background:var(--danger-soft);">PIN Protected</span>' +
+      '</div>' +
+      '<div style="font-size:12px;color:var(--muted);margin-bottom:8px;line-height:1.45;">Wipes <strong>ONLY testing data</strong> (all Test Orders, Test Customers, Test Ratings, Referrals, Notifications, Test Photos &amp; Rider GPS) so your app starts 100% brand new before Play Store launch.</div>' +
+      '<div style="font-size:11.5px;color:var(--green);font-weight:800;margin-bottom:10px;">✅ Kept 100% SAFE: Excel Rate List &amp; Discounts, Category Order, Shop Pin, Logo, Settings, PINs &amp; Vendors/Riders.</div>' +
+      '<details style="border:1px dashed var(--danger-border);border-radius:10px;padding:9px 10px;background:var(--pearl);">' +
+        '<summary style="font-size:12px;font-weight:900;color:var(--red);cursor:pointer;">⚠️ Open Brand New Reset Controls (Tap to Expand)</summary>' +
+        '<div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">' +
+          '<input id="admin-prelaunch-pin-input" type="password" inputmode="numeric" maxlength="6" class="form-input" style="padding:8px 10px;font-size:13px;" placeholder="Enter 6-digit Admin PIN to confirm" />' +
+          '<label style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:800;color:var(--text-secondary);cursor:pointer;">' +
+            '<input id="admin-prelaunch-confirm-cb" type="checkbox" style="width:18px;height:18px;accent-color:var(--red);" />' +
+            '<span>Yes, wipe ALL test orders, customers &amp; logs to make app Brand New (keep Rates &amp; Settings).</span>' +
+          '</label>' +
+          '<button type="button" id="admin-prelaunch-reset-btn" class="btn btn-danger btn-block btn-sm" style="padding:10px;">🚀 Wipe Test Data &amp; Make App Brand New</button>' +
+          '<div id="admin-prelaunch-status-box" style="display:none;padding:8px 10px;border-radius:8px;background:var(--white);border:1px solid var(--border);font-size:12px;font-weight:800;"></div>' +
+        '</div>' +
+      '</details>' +
+    '</div>' +
+
     '<div class="card" style="margin-bottom:14px;">' +
       '<div style="font-size:15px;font-weight:800;margin-bottom:4px;">💾 Full Business Backup &amp; Restore</div>' +
       '<div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Download all Orders, Customers, Rate List &amp; Settings as a JSON backup or restore anytime.</div>' +
@@ -3318,27 +3339,47 @@ function buildAdminRosterHtml() {
   var riders = getConfiguredRidersList();
 
   var vendorRowsHtml = vendors.map(function (v, idx) {
+    var isLocked = !!v.lockedDeviceId;
     return (
-      '<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;border-radius:10px;background:var(--pearl);border:1px solid var(--border);margin-bottom:7px;">' +
-        '<span class="royal-badge" style="font-size:10px;flex-shrink:0;">#' + (idx + 1) + '</span>' +
-        '<input type="text" class="form-input" style="padding:6px 9px;font-size:13px;font-weight:700;flex:1;" value="' + esc(v.name) + '" data-roster-vendor-name="' + esc(v.id) + '" />' +
-        '<button type="button" class="btn btn-primary btn-sm" style="padding:6px 10px;font-size:11.5px;" data-roster-save-vendor="' + esc(v.id) + '">Save</button>' +
-        (vendors.length > 1
-          ? '<button type="button" class="btn btn-subtle btn-sm" style="padding:6px 8px;color:var(--red);border-color:var(--danger-border);" data-roster-del-vendor="' + esc(v.id) + '" title="Remove Vendor">🗑️</button>'
-          : '') +
+      '<div style="padding:10px;border-radius:11px;background:var(--pearl);border:1.5px solid ' + (isLocked ? 'rgba(22,163,74,0.45)' : 'var(--border)') + ';margin-bottom:8px;display:flex;flex-direction:column;gap:7px;">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+          '<span class="royal-badge" style="font-size:10.5px;">#' + (idx + 1) + ' • ' + esc(v.id) + '</span>' +
+          (isLocked
+            ? '<span style="font-size:10.5px;font-weight:900;color:var(--green);">🔒 Locked to 1 Phone</span>'
+            : '<span style="font-size:10.5px;font-weight:800;color:#B45309;">🔓 Ready for 1st Login</span>') +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:1.4fr 1fr;gap:6px;">' +
+          '<input type="text" class="form-input" style="padding:7px 9px;font-size:13px;font-weight:700;" value="' + esc(v.name) + '" placeholder="Vendor Name" data-roster-vendor-name="' + esc(v.id) + '" />' +
+          '<input type="text" inputmode="numeric" maxlength="6" class="form-input" style="padding:7px 9px;font-size:13px;font-weight:800;letter-spacing:1px;" value="' + esc(v.pin) + '" placeholder="6-digit PIN" data-roster-vendor-pin="' + esc(v.id) + '" />' +
+        '</div>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+          '<button type="button" class="btn btn-primary btn-sm" style="flex:1;padding:6px 10px;font-size:11.5px;" data-roster-save-vendor="' + esc(v.id) + '">✓ Save Name &amp; PIN</button>' +
+          (isLocked ? '<button type="button" class="btn btn-outline btn-sm" style="padding:6px 10px;font-size:11.5px;border-color:#F59E0B;color:#B45309;" data-roster-unlock-vendor="' + esc(v.id) + '">🔓 Unlock Phone</button>' : '') +
+          (vendors.length > 1 ? '<button type="button" class="btn btn-subtle btn-sm" style="padding:6px 9px;color:var(--red);border-color:var(--danger-border);" data-roster-del-vendor="' + esc(v.id) + '" title="Remove Vendor">🗑️</button>' : '') +
+        '</div>' +
       '</div>'
     );
   }).join('');
 
   var riderRowsHtml = riders.map(function (r, idx) {
+    var isLocked = !!r.lockedDeviceId;
     return (
-      '<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;border-radius:10px;background:var(--pearl);border:1px solid var(--border);margin-bottom:7px;">' +
-        '<span class="royal-badge" style="font-size:10px;flex-shrink:0;">#' + (idx + 1) + '</span>' +
-        '<input type="text" class="form-input" style="padding:6px 9px;font-size:13px;font-weight:700;flex:1;" value="' + esc(r.name) + '" data-roster-rider-name="' + esc(r.id) + '" />' +
-        '<button type="button" class="btn btn-primary btn-sm" style="padding:6px 10px;font-size:11.5px;" data-roster-save-rider="' + esc(r.id) + '">Save</button>' +
-        (riders.length > 1
-          ? '<button type="button" class="btn btn-subtle btn-sm" style="padding:6px 8px;color:var(--red);border-color:var(--danger-border);" data-roster-del-rider="' + esc(r.id) + '" title="Remove Rider">🗑️</button>'
-          : '') +
+      '<div style="padding:10px;border-radius:11px;background:var(--pearl);border:1.5px solid ' + (isLocked ? 'rgba(22,163,74,0.45)' : 'var(--border)') + ';margin-bottom:8px;display:flex;flex-direction:column;gap:7px;">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+          '<span class="royal-badge" style="font-size:10.5px;">#' + (idx + 1) + ' • ' + esc(r.id) + '</span>' +
+          (isLocked
+            ? '<span style="font-size:10.5px;font-weight:900;color:var(--green);">🔒 Locked to 1 Phone</span>'
+            : '<span style="font-size:10.5px;font-weight:800;color:#B45309;">🔓 Ready for 1st Login</span>') +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:1.4fr 1fr;gap:6px;">' +
+          '<input type="text" class="form-input" style="padding:7px 9px;font-size:13px;font-weight:700;" value="' + esc(r.name) + '" placeholder="Rider Name" data-roster-rider-name="' + esc(r.id) + '" />' +
+          '<input type="text" inputmode="numeric" maxlength="6" class="form-input" style="padding:7px 9px;font-size:13px;font-weight:800;letter-spacing:1px;" value="' + esc(r.pin) + '" placeholder="6-digit PIN" data-roster-rider-pin="' + esc(r.id) + '" />' +
+        '</div>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+          '<button type="button" class="btn btn-primary btn-sm" style="flex:1;padding:6px 10px;font-size:11.5px;" data-roster-save-rider="' + esc(r.id) + '">✓ Save Name &amp; PIN</button>' +
+          (isLocked ? '<button type="button" class="btn btn-outline btn-sm" style="padding:6px 10px;font-size:11.5px;border-color:#F59E0B;color:#B45309;" data-roster-unlock-rider="' + esc(r.id) + '">🔓 Unlock Phone</button>' : '') +
+          (riders.length > 1 ? '<button type="button" class="btn btn-subtle btn-sm" style="padding:6px 9px;color:var(--red);border-color:var(--danger-border);" data-roster-del-rider="' + esc(r.id) + '" title="Remove Rider">🗑️</button>' : '') +
+        '</div>' +
       '</div>'
     );
   }).join('');
@@ -3346,42 +3387,161 @@ function buildAdminRosterHtml() {
   return (
     '<div class="card card-royal" style="margin-bottom:14px;">' +
       '<div style="font-size:15px;font-weight:900;margin-bottom:3px;">🏭 Dry-Cleaning Vendors (' + vendors.length + ')</div>' +
-      '<div style="font-size:11.5px;color:var(--muted);margin-bottom:10px;">Rider chooses from these vendors during Step 5 Handover. Edit any name (e.g. Chauhan → Ravinder) or add new vendors anytime.</div>' +
+      '<div style="font-size:11.5px;color:var(--muted);margin-bottom:10px;line-height:1.4;">Each vendor gets their own <strong>6-digit PIN</strong>, sees <strong>ONLY their own orders</strong>, and auto-locks to their phone on 1st login. Only Admin can unlock or change PIN.</div>' +
       vendorRowsHtml +
-      '<div style="display:flex;gap:6px;margin-top:8px;">' +
-        '<input id="roster-new-vendor-name" type="text" class="form-input" style="padding:8px 10px;font-size:13px;" placeholder="New Vendor Name (e.g. Ravinder)" />' +
-        '<button type="button" id="roster-add-vendor-btn" class="btn btn-royal btn-sm" style="white-space:nowrap;">+ Add Vendor</button>' +
+      '<div style="display:grid;grid-template-columns:1.3fr 1fr auto;gap:6px;margin-top:8px;">' +
+        '<input id="roster-new-vendor-name" type="text" class="form-input" style="padding:8px 9px;font-size:12.5px;" placeholder="New Vendor Name" />' +
+        '<input id="roster-new-vendor-pin" type="text" inputmode="numeric" maxlength="6" class="form-input" style="padding:8px 9px;font-size:12.5px;" placeholder="6-digit PIN" />' +
+        '<button type="button" id="roster-add-vendor-btn" class="btn btn-royal btn-sm" style="white-space:nowrap;">+ Add</button>' +
       '</div>' +
     '</div>' +
 
     '<div class="card card-royal">' +
       '<div style="font-size:15px;font-weight:900;margin-bottom:3px;">🛵 Delivery Riders (' + riders.length + ')</div>' +
-      '<div style="font-size:11.5px;color:var(--muted);margin-bottom:10px;">Add or rename your Sakura delivery riders. Changes sync across all phones automatically.</div>' +
+      '<div style="font-size:11.5px;color:var(--muted);margin-bottom:10px;line-height:1.4;">Each rider gets a personal <strong>6-digit PIN</strong> &amp; auto-locks to 1 phone on 1st login. Tap <strong>Unlock Phone</strong> anytime to switch devices.</div>' +
       riderRowsHtml +
-      '<div style="display:flex;gap:6px;margin-top:8px;">' +
-        '<input id="roster-new-rider-name" type="text" class="form-input" style="padding:8px 10px;font-size:13px;" placeholder="New Rider Name" />' +
-        '<button type="button" id="roster-add-rider-btn" class="btn btn-royal btn-sm" style="white-space:nowrap;">+ Add Rider</button>' +
+      '<div style="display:grid;grid-template-columns:1.3fr 1fr auto;gap:6px;margin-top:8px;">' +
+        '<input id="roster-new-rider-name" type="text" class="form-input" style="padding:8px 9px;font-size:12.5px;" placeholder="New Rider Name" />' +
+        '<input id="roster-new-rider-pin" type="text" inputmode="numeric" maxlength="6" class="form-input" style="padding:8px 9px;font-size:12.5px;" placeholder="6-digit PIN" />' +
+        '<button type="button" id="roster-add-rider-btn" class="btn btn-royal btn-sm" style="white-space:nowrap;">+ Add</button>' +
       '</div>' +
     '</div>'
   );
 }
 
+function executePreLaunchBrandNewReset() {
+  var pinEl = document.getElementById('admin-prelaunch-pin-input');
+  var cbEl = document.getElementById('admin-prelaunch-confirm-cb');
+  var stEl = document.getElementById('admin-prelaunch-status-box');
+  var enteredPin = pinEl ? pinEl.value.trim() : '';
+
+  if (enteredPin !== String(state.pins.admin || '')) {
+    showToast('❌ Wrong Admin PIN! Reset blocked.');
+    return;
+  }
+  if (!cbEl || !cbEl.checked) {
+    showToast('Tick the confirmation checkbox first.');
+    return;
+  }
+  if (stEl) {
+    stEl.style.display = 'block';
+    stEl.style.color = 'var(--royal-deep)';
+    stEl.textContent = '⏳ Wiping all test orders, customers, ratings & logs (keeping Rates & Settings 100% safe)...';
+  }
+
+  sendDirectFirebase('GET', 'orderPhotos', null, function (photoMap, okP) {
+    var photoDelKeys = [];
+    if (okP && photoMap && typeof photoMap === 'object') {
+      var pks = Object.keys(photoMap);
+      for (var i = 0; i < pks.length; i++) {
+        if (pks[i] && pks[i].indexOf('__sakura_') !== 0) {
+          photoDelKeys.push(pks[i]);
+        }
+      }
+    }
+
+    var delTasks = [
+      'orders',
+      'customers',
+      'referrals',
+      'notifications',
+      'riderLive'
+    ];
+    for (var j = 0; j < photoDelKeys.length; j++) {
+      delTasks.push('orderPhotos/' + encodeURIComponent(photoDelKeys[j]));
+    }
+
+    var idx = 0;
+    function runNextDel() {
+      if (idx >= delTasks.length) {
+        state.orders = [];
+        state.customers = {};
+        state.referrals = {};
+        state.notifications = [];
+        state.cart = {};
+        state.riderLive = { active: false, lat: null, lng: null, orderId: '', riderId: '', updatedAt: '' };
+        deletedOrdersMap = {};
+        writeJSON(KEYS.ORDERS, []);
+        writeJSON(KEYS.CUSTOMERS, {});
+        writeJSON(KEYS.REFERRALS, {});
+        writeJSON(NOTIF_LOG_KEY, []);
+        writeJSON(KEYS.CART, {});
+        writeJSON(KEYS.DELETED_ORDERS, {});
+        writeJSON(RIDER_LIVE_KEY, state.riderLive);
+        try {
+          localStorage.removeItem(KEYS.FEEDBACK_DISMISSED);
+          localStorage.removeItem(KEYS.NOTIF_EVENT_DEDUPE);
+          localStorage.removeItem(ADMIN_PENDING_ACTIONS_KEY);
+          localStorage.removeItem(ADMIN_EXPRESS_REMIND_KEY);
+        } catch (e) {}
+
+        var bustIso = new Date().toISOString();
+        setLocalCacheBustVer(bustIso);
+        sendDirectFirebase('PUT', CACHE_BUST_PATH, { updatedAt: bustIso, reason: 'prelaunch_brand_new_reset' }, function () {
+          pushCatalogToCloud();
+          pushStaffRosterToCloud();
+          if (pinEl) pinEl.value = '';
+          if (cbEl) cbEl.checked = false;
+          if (stEl) {
+            stEl.style.display = 'block';
+            stEl.style.color = 'var(--green)';
+            stEl.textContent = '✅ Brand New Reset Complete! 0 Test Orders, 0 Test Customers. Your Rates, Discounts, Logo, Shop Pin & Staff Roster are 100% safe!';
+          }
+          showToast('🚀 App is now Brand New & ready for Play Store launch!');
+          if (typeof syncAdminBottomNavUI === 'function') syncAdminBottomNavUI();
+        });
+        return;
+      }
+      var path = delTasks[idx++];
+      sendDirectFirebase('DELETE', path, null, function () {
+        runNextDel();
+      });
+    }
+    runNextDel();
+  });
+}
+
 document.addEventListener('click', function (e) {
   if (state.staffRole !== 'admin') return;
+
+  if (e.target.id === 'admin-prelaunch-reset-btn') {
+    executePreLaunchBrandNewReset();
+    return;
+  }
 
   var svV = e.target.closest('[data-roster-save-vendor]');
   if (svV) {
     var vid = svV.getAttribute('data-roster-save-vendor');
     var inp = document.querySelector('[data-roster-vendor-name="' + vid + '"]');
+    var pinInp = document.querySelector('[data-roster-vendor-pin="' + vid + '"]');
     var newName = inp ? inp.value.trim() : '';
+    var newPin = pinInp ? pinInp.value.replace(/\D/g, '') : '';
     if (!newName) { showToast('Enter a valid vendor name.'); return; }
+    if (newPin.length !== 6) { showToast('Vendor PIN must be exact 6 digits.'); return; }
     var list = getConfiguredVendorsList().map(function (v) {
-      return v.id === vid ? { id: v.id, name: newName } : v;
+      return v.id === vid ? { id: v.id, name: newName, pin: newPin, lockedDeviceId: v.lockedDeviceId || '' } : v;
     });
     state.settings.vendors = list;
+    if (list.length && list[0].id === vid) {
+      state.pins.employee = newPin;
+      writeJSON(KEYS.PINS, state.pins);
+    }
     pushStaffRosterToCloud(function (ok) {
       renderAdminPortal();
-      showToast(ok ? ('✅ Vendor renamed to "' + newName + '" & synced!') : 'Saved locally — check connection.');
+      showToast(ok ? ('✅ Vendor "' + newName + '" & PIN synced!') : 'Saved locally — check connection.');
+    });
+    return;
+  }
+
+  var ulV = e.target.closest('[data-roster-unlock-vendor]');
+  if (ulV) {
+    var uvid = ulV.getAttribute('data-roster-unlock-vendor');
+    state.settings.vendors = getConfiguredVendorsList().map(function (v) {
+      return v.id === uvid ? { id: v.id, name: v.name, pin: v.pin, lockedDeviceId: '' } : v;
+    });
+    pushStaffRosterToCloud(function () {
+      renderAdminPortal();
+      showToast('🔓 Vendor device unlocked! Ready for login on a new phone.');
     });
     return;
   }
@@ -3401,14 +3561,18 @@ document.addEventListener('click', function (e) {
 
   if (e.target.id === 'roster-add-vendor-btn') {
     var nvInp = document.getElementById('roster-new-vendor-name');
+    var nvPinInp = document.getElementById('roster-new-vendor-pin');
     var nvName = nvInp ? nvInp.value.trim() : '';
+    var nvPin = nvPinInp ? nvPinInp.value.replace(/\D/g, '') : '';
     if (!nvName) { showToast('Enter a vendor name first.'); return; }
+    if (!nvPin) nvPin = String(Math.floor(100000 + Math.random() * 899999));
+    if (nvPin.length !== 6) { showToast('PIN must be exact 6 digits.'); return; }
     var curV = getConfiguredVendorsList().slice();
-    curV.push({ id: 'VENDOR-' + String(Date.now()).slice(-4), name: nvName });
+    curV.push({ id: 'VENDOR-' + String(Date.now()).slice(-4), name: nvName, pin: nvPin, lockedDeviceId: '' });
     state.settings.vendors = curV;
     pushStaffRosterToCloud(function (ok) {
       renderAdminPortal();
-      showToast(ok ? ('✅ Added vendor "' + nvName + '" & synced!') : 'Added locally.');
+      showToast(ok ? ('✅ Added "' + nvName + '" (PIN: ' + nvPin + ') & synced!') : 'Added locally.');
     });
     return;
   }
@@ -3417,16 +3581,36 @@ document.addEventListener('click', function (e) {
   if (svR) {
     var rid = svR.getAttribute('data-roster-save-rider');
     var rInp = document.querySelector('[data-roster-rider-name="' + rid + '"]');
+    var rPinInp = document.querySelector('[data-roster-rider-pin="' + rid + '"]');
     var rNewName = rInp ? rInp.value.trim() : '';
+    var rNewPin = rPinInp ? rPinInp.value.replace(/\D/g, '') : '';
     if (!rNewName) { showToast('Enter a valid rider name.'); return; }
+    if (rNewPin.length !== 6) { showToast('Rider PIN must be exact 6 digits.'); return; }
     var rList = getConfiguredRidersList().map(function (r) {
-      return r.id === rid ? { id: r.id, name: rNewName } : r;
+      return r.id === rid ? { id: r.id, name: rNewName, pin: rNewPin, lockedDeviceId: r.lockedDeviceId || '' } : r;
     });
     state.settings.riders = rList;
-    if (rList.length && rList[0].id === rid) state.settings.riderName = rNewName;
+    if (rList.length && rList[0].id === rid) {
+      state.settings.riderName = rNewName;
+      state.pins.rider = rNewPin;
+      writeJSON(KEYS.PINS, state.pins);
+    }
     pushStaffRosterToCloud(function (ok) {
       renderAdminPortal();
-      showToast(ok ? ('✅ Rider renamed to "' + rNewName + '" & synced!') : 'Saved locally.');
+      showToast(ok ? ('✅ Rider "' + rNewName + '" & PIN synced!') : 'Saved locally.');
+    });
+    return;
+  }
+
+  var ulR = e.target.closest('[data-roster-unlock-rider]');
+  if (ulR) {
+    var urid = ulR.getAttribute('data-roster-unlock-rider');
+    state.settings.riders = getConfiguredRidersList().map(function (r) {
+      return r.id === urid ? { id: r.id, name: r.name, pin: r.pin, lockedDeviceId: '' } : r;
+    });
+    pushStaffRosterToCloud(function () {
+      renderAdminPortal();
+      showToast('🔓 Rider device unlocked! Ready for login on a new phone.');
     });
     return;
   }
@@ -3446,14 +3630,18 @@ document.addEventListener('click', function (e) {
 
   if (e.target.id === 'roster-add-rider-btn') {
     var nrInp = document.getElementById('roster-new-rider-name');
+    var nrPinInp = document.getElementById('roster-new-rider-pin');
     var nrName = nrInp ? nrInp.value.trim() : '';
+    var nrPin = nrPinInp ? nrPinInp.value.replace(/\D/g, '') : '';
     if (!nrName) { showToast('Enter a rider name first.'); return; }
+    if (!nrPin) nrPin = String(Math.floor(100000 + Math.random() * 899999));
+    if (nrPin.length !== 6) { showToast('PIN must be exact 6 digits.'); return; }
     var rArr = getConfiguredRidersList().slice();
-    rArr.push({ id: 'RDR-' + String(Date.now()).slice(-4), name: nrName });
+    rArr.push({ id: 'RDR-' + String(Date.now()).slice(-4), name: nrName, pin: nrPin, lockedDeviceId: '' });
     state.settings.riders = rArr;
     pushStaffRosterToCloud(function (ok) {
       renderAdminPortal();
-      showToast(ok ? ('✅ Added rider "' + nrName + '" & synced!') : 'Added locally.');
+      showToast(ok ? ('✅ Added "' + nrName + '" (PIN: ' + nrPin + ') & synced!') : 'Added locally.');
     });
     return;
   }
