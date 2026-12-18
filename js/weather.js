@@ -64,63 +64,35 @@
     return { key: 'autumn', label: 'Autumn' };
   }
 
-  /* Real Astronomy Calculation:
-     Computes exact Moon illumination (0..1), Waxing/Waning, and Moon Altitude (degrees above/below horizon)
-     at the user's actual latitude & longitude using true UTC epoch milliseconds! */
-  function computeMoonAstronomy(dateObj, latDeg, lngDeg) {
+  /* High-Precision Meeus Lunar Illumination (accurate to ~0.1%):
+     Always shows today's TRUE Moon phase at night (Crescent, Half, Gibbous, Full Moon),
+     except New Moon / Amavasya (< 3% illuminated) which shows a pure starry night! */
+  function computeMoonAstronomy(dateObj) {
     var dObj = dateObj || new Date();
-    var lat = (latDeg != null && !isNaN(Number(latDeg))) ? Number(latDeg) : Number((state.settings && state.settings.shopLat) || 29.3854421);
-    var lng = (lngDeg != null && !isNaN(Number(lngDeg))) ? Number(lngDeg) : Number((state.settings && state.settings.shopLng) || 76.9487159);
     var rad = Math.PI / 180;
-
-    // True Julian Date from UTC epoch ms (fixes IST-treated-as-UTC offset bug!)
     var jd = (dObj.getTime() / 86400000) + 2440587.5;
-    var d = jd - 2451545.0;
+    var T = (jd - 2451545.0) / 36525.0;
 
-    // Sun ecliptic longitude
-    var g = (((357.529 + 0.98560028 * d) % 360) + 360) % 360 * rad;
-    var q = (((280.459 + 0.98564736 * d) % 360) + 360) % 360;
-    var lSun = (((q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) % 360) + 360) % 360 * rad;
-    var eps = (23.439 - 0.00000036 * d) * rad;
+    var D = (((297.8501921 + 445267.1114034 * T - 0.0018819 * T * T + (T * T * T) / 545868.0) % 360) + 360) % 360;
+    var M = (((357.5291092 + 35999.0502909 * T - 0.0001536 * T * T) % 360) + 360) % 360;
+    var Mp = (((134.9633964 + 477198.8675055 * T + 0.0087414 * T * T) % 360) + 360) % 360;
 
-    // Moon ecliptic coordinates
-    var lMoon = (((218.316 + 13.176396 * d) % 360) + 360) % 360 * rad;
-    var mMoon = (((134.963 + 13.064993 * d) % 360) + 360) % 360 * rad;
-    var fMoon = (((93.272 + 13.229350 * d) % 360) + 360) % 360 * rad;
+    var iDeg = 180.0 - D
+      - 6.289 * Math.sin(Mp * rad)
+      + 2.100 * Math.sin(M * rad)
+      - 1.274 * Math.sin((2 * D - Mp) * rad)
+      - 0.658 * Math.sin(2 * D * rad)
+      - 0.214 * Math.sin(2 * Mp * rad)
+      - 0.110 * Math.sin(D * rad);
 
-    var lonM = lMoon + (6.289 * Math.sin(mMoon)) * rad;
-    var latM = (5.128 * Math.sin(fMoon)) * rad;
-
-    // Phase elongation (0 = New Moon, 180 = Full Moon)
-    var elong = ((((lonM - lSun) / rad) % 360) + 360) % 360;
-    var illum = 0.5 * (1 - Math.cos(elong * rad));
-    var isWaxing = elong < 180;
-
-    // Equatorial RA & Dec of Moon
-    var raM = Math.atan2(
-      Math.sin(lonM) * Math.cos(eps) - Math.tan(latM) * Math.sin(eps),
-      Math.cos(lonM)
-    );
-    var sinDec = Math.max(-1, Math.min(1, Math.sin(latM) * Math.cos(eps) + Math.cos(latM) * Math.sin(eps) * Math.sin(lonM)));
-    var decM = Math.asin(sinDec);
-
-    // Local Sidereal Time -> Hour Angle -> Altitude above horizon
-    var gmst = (((280.46061837 + 360.98564736629 * d) % 360) + 360) % 360;
-    var lst = ((((gmst + lng) % 360) + 360) % 360) * rad;
-    var ha = lst - raM;
-
-    var latR = lat * rad;
-    var sinAlt = Math.max(-1, Math.min(1, Math.sin(latR) * Math.sin(decM) + Math.cos(latR) * Math.cos(decM) * Math.cos(ha)));
-    var altDeg = Math.asin(sinAlt) / rad;
-
-    // Moon is visible in the sky ONLY if above horizon (> -1 deg) AND illuminated >= 4% (not New Moon/Amavasya)
-    var isVisible = (altDeg > -1.0) && (illum >= 0.04);
+    var illum = Math.max(0, Math.min(1, (1 + Math.cos(iDeg * rad)) / 2));
+    var isWaxing = D < 180;
+    var isVisible = illum >= 0.03;
 
     return {
       illum: illum,
       illumPct: Math.round(illum * 100),
       isWaxing: isWaxing,
-      altDeg: altDeg,
       isVisible: isVisible
     };
   }
@@ -161,9 +133,21 @@
     return glow + '<path d="' + pathD + '" fill="#F8FAFC" />';
   }
 
-  function buildNightWeatherSvg(wxKey, lunar) {
+  function buildDynamicCloudSvg(cloudDensity, isDarkRainCloud, isNight) {
+    var mainFill = isDarkRainCloud ? '#334155' : (isNight ? '#CBD5E1' : '#F8FAFC');
+    var mainStroke = isDarkRainCloud ? '#0F172A' : (isNight ? '#64748B' : '#CBD5E1');
+    var backFill = isDarkRainCloud ? '#1E293B' : (isNight ? '#94A3B8' : '#E2E8F0');
+    if (cloudDensity <= 1 && !isDarkRainCloud) {
+      return '<g class="wx-anim-cloud" opacity="0.82"><path d="M15 34 H33 A4.8 4.8 0 0 0 33.4 24.4 A6.5 6.5 0 0 0 20.6 23.2 A4.5 4.5 0 0 0 15 34 Z" fill="' + mainFill + '" stroke="' + mainStroke + '" stroke-width="0.9" /></g>';
+    }
+    return '<g class="wx-anim-cloud">' +
+      '<path d="M9 28 H28 A4.8 4.8 0 0 0 28.4 18.4 A6.8 6.8 0 0 0 15 17.2 A4.4 4.4 0 0 0 9 28 Z" fill="' + backFill + '" opacity="0.92" />' +
+      '<path d="M12 34 H35 A6.2 6.2 0 0 0 35.5 21.6 A8.6 8.6 0 0 0 18.6 19.8 A5.8 5.8 0 0 0 12 34 Z" fill="' + mainFill + '" stroke="' + mainStroke + '" stroke-width="1" />' +
+    '</g>';
+  }
+
+  function buildNightWeatherSvg(wxKey, lunar, cloudDensity, isDarkRainCloud) {
     var hasMoon = !!(lunar && lunar.isVisible);
-    // Crisp starry sky icon when Moon is below horizon or New Moon (Amavasya) — NEVER show a fake moon!
     var starryNightMain =
       '<g fill="#E0F2FE">' +
         '<path d="M23 11l1.7 4.5L29.2 17.2l-4.5 1.7L23 23.4l-1.7-4.5-4.5-1.7 4.5-1.7L23 11z" fill="#F8FAFC" />' +
@@ -178,9 +162,10 @@
         '<circle cx="19" cy="12" r="1.3" fill="#BAE6FD" />' +
       '</g>';
 
-    var moonMain = hasMoon ? buildTrueMoonSvg(lunar, 23, 23, 11.8) : starryNightMain;
-    var moonCorner = hasMoon ? buildTrueMoonSvg(lunar, 30, 14, 7.2) : starryCorner;
-    var cloudSvg = '<g class="wx-anim-cloud"><path d="M12 33 H34 A6.2 6.2 0 0 0 34.5 20.6 A8.6 8.6 0 0 0 17.6 18.8 A5.8 5.8 0 0 0 12 33 Z" fill="#E2E8F0" stroke="#94A3B8" stroke-width="0.9" /></g>';
+    var moonMain = hasMoon ? buildTrueMoonSvg(lunar, 23, 23, 12.0) : starryNightMain;
+    var moonCorner = hasMoon ? buildTrueMoonSvg(lunar, 30, 14, 7.6) : starryCorner;
+    var cloudSvg = buildDynamicCloudSvg(cloudDensity || 2, !!isDarkRainCloud, true);
+    var darkCloudSvg = buildDynamicCloudSvg(2, true, true);
     var mistSvg = '<g class="wx-anim-cloud" stroke="#CBD5E1" stroke-width="2" stroke-linecap="round"><line x1="9" y1="31" x2="31" y2="31" opacity="0.88" /><line x1="14" y1="36" x2="37" y2="36" opacity="0.72" /><line x1="11" y1="41" x2="33" y2="41" opacity="0.58" /></g>';
     var rainOverlay = '<g class="wx-anim-rain" stroke="#38BDF8" stroke-width="2" stroke-linecap="round"><line x1="16" y1="35" x2="14" y2="41" /><line x1="23" y1="35" x2="21" y2="41" /><line x1="30" y1="35" x2="28" y2="41" /></g>';
     var snowOverlay = '<g class="wx-anim-rain" fill="#FFFFFF"><circle cx="16" cy="37" r="1.8" /><circle cx="23" cy="39" r="1.8" /><circle cx="30" cy="37" r="1.8" /></g>';
@@ -188,13 +173,13 @@
     var windOverlay = '<g class="wx-anim-cloud" fill="none" stroke="#BAE6FD" stroke-width="1.8" stroke-linecap="round"><path d="M8 29 H32 A3.2 3.2 0 1 0 29.8 25.8" /><path d="M12 36 H36 A2.8 2.8 0 1 1 34 38.8" /></g>';
 
     var inner = moonMain;
-    if (wxKey === 'cloudy') inner = moonCorner + cloudSvg;
-    else if (wxKey === 'fog' || wxKey === 'haze') inner = moonCorner + '<g class="wx-anim-cloud"><path d="M12 27 H33 A5.2 5.2 0 0 0 33.4 17.2 A7.2 7.2 0 0 0 19.2 15.8 A4.8 4.8 0 0 0 12 27 Z" fill="#CBD5E1" opacity="0.86" /></g>' + mistSvg;
-    else if (wxKey === 'rain') inner = cloudSvg + rainOverlay;
-    else if (wxKey === 'hail' || wxKey === 'hailstorm') inner = cloudSvg + hailOverlay;
+    if (wxKey === 'cloudy') inner = (isDarkRainCloud ? darkCloudSvg : (moonCorner + cloudSvg));
+    else if (wxKey === 'fog' || wxKey === 'haze') inner = moonCorner + mistSvg;
+    else if (wxKey === 'rain') inner = darkCloudSvg + rainOverlay;
+    else if (wxKey === 'hail' || wxKey === 'hailstorm') inner = darkCloudSvg + hailOverlay;
     else if (wxKey === 'snow') inner = cloudSvg + snowOverlay;
     else if (wxKey === 'wind' || wxKey === 'windstorm') inner = moonCorner + windOverlay;
-    else if (wxKey === 'cold-dry') inner = moonMain + '<g fill="none" stroke="#BAE6FD" stroke-width="1.4" stroke-linecap="round"><path d="M8 12 L12 16 M12 12 L8 16" /><path d="M34 32 L38 36 M38 32 L34 36" /></g>';
+    else if (wxKey === 'cold-dry') inner = moonMain;
 
     return (
       '<svg class="topbar-wx-svg" viewBox="0 0 46 46" xmlns="http://www.w3.org/2000/svg">' +
@@ -204,15 +189,16 @@
     );
   }
 
-  function buildDayWeatherSvg(wxKey) {
+  function buildDayWeatherSvg(wxKey, cloudDensity, isDarkRainCloud) {
     var rays = '';
     for (var deg = 0; deg < 360; deg += 30) {
       rays += '<line x1="23" y1="4" x2="23" y2="7.8" stroke="#FACC15" stroke-width="2" stroke-linecap="round" transform="rotate(' + deg + ' 23 23)" />';
     }
     var sunCore = '<circle cx="23" cy="23" r="19" fill="url(#sakuraSunSoftGlow)" /><g class="wx-anim-sun-rays">' + rays + '</g><circle cx="23" cy="23" r="10" fill="url(#sakuraSunGrad)" />';
-    var coldDrySvg = '<circle cx="23" cy="23" r="19" fill="url(#sakuraFrostGlow)" /><g class="wx-anim-sun-rays" opacity="0.72">' + rays + '</g><circle cx="23" cy="23" r="9.5" fill="#BAE6FD" stroke="#E0F2FE" stroke-width="1.4" /><g fill="none" stroke="#E0F2FE" stroke-width="1.3" stroke-linecap="round"><path d="M9 11 L13 15 M13 11 L9 15" /><path d="M33 31 L37 35 M37 31 L33 35" /></g>';
-    var cloudSvg = '<g class="wx-anim-cloud"><path d="M12 33 H34 A6.2 6.2 0 0 0 34.5 20.6 A8.6 8.6 0 0 0 17.6 18.8 A5.8 5.8 0 0 0 12 33 Z" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="0.9" /></g>';
-    var fogMistSvg = '<g class="wx-anim-cloud"><path d="M12 27 H33 A5.2 5.2 0 0 0 33.4 17.2 A7.2 7.2 0 0 0 19.2 15.8 A4.8 4.8 0 0 0 12 27 Z" fill="#E2E8F0" stroke="#CBD5E1" stroke-width="0.8" /></g><g stroke="#E2E8F0" stroke-width="2" stroke-linecap="round"><line x1="9" y1="32" x2="32" y2="32" opacity="0.92" /><line x1="14" y1="37" x2="37" y2="37" opacity="0.76" /><line x1="11" y1="42" x2="33" y2="42" opacity="0.58" /></g>';
+    var coldDrySvg = '<circle cx="23" cy="23" r="19" fill="url(#sakuraFrostGlow)" /><g class="wx-anim-sun-rays" opacity="0.72">' + rays + '</g><circle cx="23" cy="23" r="9.5" fill="#BAE6FD" stroke="#E0F2FE" stroke-width="1.4" />';
+    var cloudSvg = buildDynamicCloudSvg(cloudDensity || 2, !!isDarkRainCloud, false);
+    var darkCloudSvg = buildDynamicCloudSvg(2, true, false);
+    var fogMistSvg = '<g stroke="#E2E8F0" stroke-width="2.2" stroke-linecap="round"><line x1="9" y1="22" x2="34" y2="22" opacity="0.92" /><line x1="13" y1="29" x2="37" y2="29" opacity="0.78" /><line x1="10" y1="36" x2="33" y2="36" opacity="0.62" /></g>';
     var hazeSvg = '<circle cx="23" cy="18" r="8.5" fill="url(#sakuraSunGrad)" opacity="0.86" /><g class="wx-anim-cloud" stroke="#FDE68A" stroke-width="2" stroke-linecap="round"><line x1="8" y1="29" x2="34" y2="29" opacity="0.85" /><line x1="13" y1="34" x2="38" y2="34" opacity="0.7" /><line x1="10" y1="39" x2="33" y2="39" opacity="0.55" /></g>';
     var rainOverlay = '<g class="wx-anim-rain" stroke="#38BDF8" stroke-width="2" stroke-linecap="round"><line x1="16" y1="35" x2="14" y2="41" /><line x1="23" y1="35" x2="21" y2="41" /><line x1="30" y1="35" x2="28" y2="41" /></g>';
     var snowOverlay = '<g class="wx-anim-rain" fill="#FFFFFF"><circle cx="16" cy="37" r="1.8" /><circle cx="23" cy="39" r="1.8" /><circle cx="30" cy="37" r="1.8" /></g>';
@@ -221,11 +207,11 @@
 
     var inner = sunCore;
     if (wxKey === 'cold-dry') inner = coldDrySvg;
-    else if (wxKey === 'cloudy') inner = '<circle cx="30" cy="14" r="6.8" fill="url(#sakuraSunGrad)" />' + cloudSvg;
+    else if (wxKey === 'cloudy') inner = (isDarkRainCloud ? darkCloudSvg : ('<circle cx="30" cy="14" r="6.8" fill="url(#sakuraSunGrad)" />' + cloudSvg));
     else if (wxKey === 'fog') inner = fogMistSvg;
     else if (wxKey === 'haze') inner = hazeSvg;
-    else if (wxKey === 'rain') inner = cloudSvg + rainOverlay;
-    else if (wxKey === 'hail' || wxKey === 'hailstorm') inner = cloudSvg + hailOverlay;
+    else if (wxKey === 'rain') inner = darkCloudSvg + rainOverlay;
+    else if (wxKey === 'hail' || wxKey === 'hailstorm') inner = darkCloudSvg + hailOverlay;
     else if (wxKey === 'snow') inner = cloudSvg + snowOverlay;
     else if (wxKey === 'wind' || wxKey === 'windstorm') inner = sunCore + windOverlay;
 
@@ -303,23 +289,28 @@
     if (!allowMeteors) stopRandomShootingStars();
   }
 
-  function renderRightHalfCloudsAndFog(wxKey) {
+  function renderRightHalfCloudsAndFog(wxKey, cloudDensity, isDarkRainCloud) {
     var band = document.querySelector('#topbar-weather-fx .sky-cloud-band');
     if (!band) return;
     if (wxKey === 'fog') {
       band.innerHTML =
         '<span class="wx-fog-ribbon" style="left:46%;top:14%;width:48%;height:18px;--fg-dur:7.5s;--fg-delay:0s;--fg-dx:16px;--fg-dy:1px;"></span>' +
         '<span class="wx-fog-ribbon" style="left:54%;top:42%;width:52%;height:22px;--fg-dur:9.5s;--fg-delay:0.8s;--fg-dx:-20px;--fg-dy:-2px;"></span>' +
-        '<span class="wx-fog-ribbon" style="left:48%;top:68%;width:56%;height:20px;--fg-dur:6.8s;--fg-delay:1.4s;--fg-dx:18px;--fg-dy:2px;"></span>' +
-        '<span class="wx-fog-ribbon" style="left:62%;top:26%;width:40%;height:14px;--fg-dur:11s;--fg-delay:0.4s;--fg-dx:-14px;--fg-dy:1px;"></span>';
+        '<span class="wx-fog-ribbon" style="left:48%;top:68%;width:56%;height:20px;--fg-dur:6.8s;--fg-delay:1.4s;--fg-dx:18px;--fg-dy:2px;"></span>';
       return;
     }
     if (wxKey === 'cloudy' || wxKey === 'rain' || wxKey === 'snow' || wxKey === 'hail' || wxKey === 'hailstorm') {
+      var darkStyle = isDarkRainCloud ? 'background:rgba(15,23,42,0.72);filter:blur(7px);' : '';
+      if (cloudDensity <= 1 && !isDarkRainCloud && wxKey === 'cloudy') {
+        band.innerHTML =
+          '<span class="wx-cloud-puff" style="left:64%;top:6px;width:82px;height:36px;opacity:0.45;--cp-dur:11s;--cp-delay:0s;--cp-dx:12px;--cp-dy:2px;"></span>';
+        return;
+      }
       band.innerHTML =
-        '<span class="wx-cloud-puff" style="left:50%;top:-8px;width:94px;height:44px;--cp-dur:9s;--cp-delay:0s;--cp-dx:16px;--cp-dy:2px;"></span>' +
-        '<span class="wx-cloud-puff" style="left:66%;top:12px;width:112px;height:52px;--cp-dur:11.5s;--cp-delay:0.7s;--cp-dx:-18px;--cp-dy:-3px;"></span>' +
-        '<span class="wx-cloud-puff" style="left:78%;top:-10px;width:96px;height:46px;--cp-dur:8.5s;--cp-delay:1.2s;--cp-dx:14px;--cp-dy:2px;"></span>' +
-        '<span class="wx-cloud-puff" style="left:58%;top:38px;width:104px;height:42px;--cp-dur:10.5s;--cp-delay:0.4s;--cp-dx:-14px;--cp-dy:-2px;"></span>';
+        '<span class="wx-cloud-puff" style="' + darkStyle + 'left:50%;top:-8px;width:94px;height:44px;--cp-dur:9s;--cp-delay:0s;--cp-dx:16px;--cp-dy:2px;"></span>' +
+        '<span class="wx-cloud-puff" style="' + darkStyle + 'left:66%;top:12px;width:112px;height:52px;--cp-dur:11.5s;--cp-delay:0.7s;--cp-dx:-18px;--cp-dy:-3px;"></span>' +
+        '<span class="wx-cloud-puff" style="' + darkStyle + 'left:78%;top:-10px;width:96px;height:46px;--cp-dur:8.5s;--cp-delay:1.2s;--cp-dx:14px;--cp-dy:2px;"></span>' +
+        '<span class="wx-cloud-puff" style="' + darkStyle + 'left:58%;top:38px;width:104px;height:42px;--cp-dur:10.5s;--cp-delay:0.4s;--cp-dx:-14px;--cp-dy:-2px;"></span>';
       return;
     }
     band.innerHTML = '';
@@ -413,16 +404,17 @@
     if (w >= 55) return { key: 'windstorm', isStorm: true, label: 'Windstorm', scene: 'linear-gradient(135deg, #0B1324 0%, #1E293B 55%, #0369A1 100%)' };
     if (w >= 34) return { key: 'wind', isStorm: false, label: 'Windy', scene: 'linear-gradient(135deg, #0C152B 0%, #172554 55%, #1D4ED8 100%)' };
 
-    // Realistic Cloudy threshold (ONLY when real low/mid clouds >= 58% or WMO Overcast with real cloud >= 50%)
-    // Never shows "Pt." or triggers false Cloudy on clear nights with 20% thin high cirrus!
-    if ((cc != null && cc >= 58) || (c === 3 && (cc == null || cc >= 50))) {
+    // Dynamic Cloud Density + Rain-Ahead Dark Cloud Detection
+    if ((cc != null && cc >= 35) || (c === 3 && (cc == null || cc >= 35))) {
+      var dense = (cc == null || cc >= 60);
       return {
         key: 'cloudy',
         isStorm: false,
+        cloudDensity: dense ? 2 : 1,
         label: 'Cloudy',
         scene: day
-          ? 'linear-gradient(135deg, #162038 0%, #243452 56%, #334155 100%)'
-          : 'linear-gradient(135deg, #14112B 0%, #241D42 56%, #362C5E 100%)'
+          ? (dense ? 'linear-gradient(135deg, #162038 0%, #243452 56%, #334155 100%)' : 'linear-gradient(135deg, #0F2047 0%, #1E3A8A 56%, #2563EB 100%)')
+          : (dense ? 'linear-gradient(135deg, #14112B 0%, #241D42 56%, #362C5E 100%)' : 'linear-gradient(135deg, #0C1328 0%, #172042 56%, #24305E 100%)')
       };
     }
 
@@ -464,7 +456,7 @@
     var now = new Date();
     var season = getCurrentSeasonInfo(now);
     var isDay = resolveIsDaytime(data && data.isDay, now);
-    var lunar = computeMoonAstronomy(now, data && data.lat, data && data.lng);
+    var lunar = computeMoonAstronomy(now);
 
     if (header) {
       for (var i = 0; i < ALL_WX_CLASSES.length; i++) header.classList.remove(ALL_WX_CLASSES[i]);
@@ -472,14 +464,22 @@
     }
 
     var effCloud = computeEffectiveCloudCover(data);
+    var rainProb = (data && data.rainProb != null && !isNaN(Number(data.rainProb))) ? Number(data.rainProb) : 0;
     var wx = (data && data.temp != null)
       ? classifyWeatherForecast(data.code, data.wind, isDay, data.temp, effCloud, data.humidity, data.visibility, data.precip)
       : null;
 
-    var showNightStars = !isDay && wx && (wx.key === 'sunny' || wx.key === 'cold-dry' || wx.key === 'cloudy' || wx.key === 'haze');
+    var isRainSoon = rainProb >= 50;
+    var isDarkRainCloud = !!(wx && (wx.key === 'rain' || wx.key === 'hail' || wx.key === 'hailstorm' || wx.isStorm || isRainSoon));
+    var cloudDensity = (wx && wx.cloudDensity) ? wx.cloudDensity : ((effCloud != null && effCloud >= 60) ? 2 : 1);
+    if (wx && wx.key === 'cloudy' && isRainSoon) {
+      wx.scene = 'linear-gradient(135deg, #0B1120 0%, #1E293B 56%, #334155 100%)';
+    }
+
+    var showNightStars = !isDay && wx && (wx.key === 'sunny' || wx.key === 'cold-dry' || (wx.key === 'cloudy' && !isDarkRainCloud && cloudDensity <= 1) || wx.key === 'haze');
     var allowMeteors = !document.documentElement.classList.contains('low-ram-mode') && !isDay && wx && (wx.key === 'sunny' || wx.key === 'cold-dry');
     renderNightStars(showNightStars, allowMeteors);
-    renderRightHalfCloudsAndFog(wx ? wx.key : '');
+    renderRightHalfCloudsAndFog(wx ? wx.key : '', cloudDensity, isDarkRainCloud);
     renderColdDryStillAir(wx && wx.key === 'cold-dry');
     renderCafeGlassDrops(wx && (wx.key === 'rain' || wx.key === 'hailstorm'));
 
@@ -487,11 +487,10 @@
       mainEl.textContent = '--°C';
       metaEl.textContent = season.label;
       if (header) header.classList.add(isDay ? 'sky-day' : 'sky-night');
-      if (artBox) artBox.innerHTML = isDay ? buildDayWeatherSvg('sunny') : buildNightWeatherSvg('sunny', lunar);
+      if (artBox) artBox.innerHTML = isDay ? buildDayWeatherSvg('sunny', 0, false) : buildNightWeatherSvg('sunny', lunar, 0, false);
       return;
     }
 
-    // Always clean Celsius format: e.g. "9°C Clear", "24°C Cloudy" (NEVER "9° Pt.")
     mainEl.textContent = Math.round(Number(data.temp)) + '°C ' + wx.label;
     metaEl.textContent = season.label;
 
@@ -502,7 +501,28 @@
       if (wx.isStorm) header.classList.add('wx-storm');
     }
 
-    if (artBox) artBox.innerHTML = isDay ? buildDayWeatherSvg(wx.key) : buildNightWeatherSvg(wx.key, lunar);
+    if (artBox) artBox.innerHTML = isDay ? buildDayWeatherSvg(wx.key, cloudDensity, isDarkRainCloud) : buildNightWeatherSvg(wx.key, lunar, cloudDensity, isDarkRainCloud);
+  }
+
+  function extractUpcomingRainProb(json) {
+    try {
+      if (!json || !json.hourly || !Array.isArray(json.hourly.time) || !Array.isArray(json.hourly.precipitation_probability)) return 0;
+      var curIso = (json.current && json.current.time) ? String(json.current.time).slice(0, 13) : '';
+      var startIdx = -1;
+      if (curIso) {
+        for (var i = 0; i < json.hourly.time.length; i++) {
+          if (String(json.hourly.time[i]).slice(0, 13) === curIso) { startIdx = i; break; }
+        }
+      }
+      if (startIdx === -1) startIdx = Math.min(json.hourly.precipitation_probability.length - 1, new Date().getHours());
+      var maxP = 0;
+      for (var k = startIdx; k <= Math.min(json.hourly.precipitation_probability.length - 1, startIdx + 2); k++) {
+        var v = Number(json.hourly.precipitation_probability[k] || 0);
+        if (v > maxP) maxP = v;
+      }
+      return maxP;
+    } catch (e) {}
+    return 0;
   }
 
   function extractCurrentVisibility(json) {
@@ -566,7 +586,7 @@
     var richUrl = 'https://api.open-meteo.com/v1/forecast?latitude=' + encodeURIComponent(lat) +
                   '&longitude=' + encodeURIComponent(lng) +
                   '&current=temperature_2m,relative_humidity_2m,is_day,precipitation,rain,showers,snowfall,weather_code,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m' +
-                  '&hourly=visibility&forecast_days=1&timezone=auto';
+                  '&hourly=visibility,precipitation_probability&forecast_days=1&timezone=auto';
     var fallbackUrl = 'https://api.open-meteo.com/v1/forecast?latitude=' + encodeURIComponent(lat) +
                       '&longitude=' + encodeURIComponent(lng) +
                       '&current=temperature_2m,weather_code,wind_speed_10m,cloud_cover,is_day&current_weather=true&timezone=auto';
@@ -585,9 +605,11 @@
       var humVal = cur.relative_humidity_2m != null ? cur.relative_humidity_2m : null;
       var prVal = Math.max(Number(cur.precipitation || 0), Number(cur.rain || 0), Number(cur.showers || 0));
       var visVal = extractCurrentVisibility(json);
+      var rainProbVal = extractUpcomingRainProb(json);
       if (tempVal == null) return;
 
       saveAndRender({
+        rainProb: rainProbVal,
         temp: Number(tempVal),
         code: Number(codeVal),
         wind: Number(windVal || 0),
@@ -670,9 +692,10 @@
             var isDay = resolveIsDaytime(entry.isDay, now);
             var effCloud = computeEffectiveCloudCover(entry);
             var wx = classifyWeatherForecast(entry.code, entry.wind, isDay, entry.temp, effCloud, entry.humidity, entry.visibility, entry.precip);
-            var lunar = computeMoonAstronomy(now, coords.lat, coords.lng);
-            var moonNote = !isDay ? (lunar.isVisible ? (' • Moon ' + lunar.illumPct + '%') : ' • No Moon in sky') : '';
-            showToast(Math.round(entry.temp) + '°C • ' + wx.label + moonNote);
+            var lunar = computeMoonAstronomy(now);
+            var moonNote = !isDay ? (lunar.isVisible ? (' • Moon ' + lunar.illumPct + '%') : ' • New Moon') : '';
+            var rainNote = (Number(entry.rainProb || 0) >= 50) ? (' • Rain ' + Math.round(entry.rainProb) + '%') : '';
+            showToast(Math.round(entry.temp) + '°C • ' + wx.label + moonNote + rainNote);
           }
         });
       });

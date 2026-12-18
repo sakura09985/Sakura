@@ -873,9 +873,11 @@ function stripHeavyPhotosForOrderNode(orderObj) {
   copy.photoCount = ap.length || Number(orderObj.photoCount || 0);
   copy.pendingPhotoCount = pp.length || Number(orderObj.pendingPhotoCount || 0);
   if (orderObj.billPhotoDataUrl) copy.hasBillPhoto = true;
+  else if (orderObj.hasBillPhoto === false) copy.hasBillPhoto = false;
   delete copy.photos;
   delete copy.pendingPhotos;
   delete copy.billPhotoDataUrl;
+  delete copy.billPhotoLoadedSentAt;
   return copy;
 }
 function pushOrderPhotosToCloud(orderObj, onDone) {
@@ -916,6 +918,12 @@ function fetchOrderPhotosFromCloud(orderId, onDone) {
           ord.billPhotoDataUrl = doc.billPhotoDataUrl;
           ord.hasBillPhoto = true;
           if (doc.billPhotoSentAt) ord.billPhotoSentAt = doc.billPhotoSentAt;
+          ord.billPhotoLoadedSentAt = String(doc.billPhotoSentAt || ord.billPhotoSentAt || 'loaded');
+        } else {
+          ord.billPhotoDataUrl = '';
+          ord.hasBillPhoto = false;
+          ord.billPhotoSentAt = '';
+          ord.billPhotoLoadedSentAt = '';
         }
         sanitizeOrderPendingPhotos(ord);
         ord.photoCount = ord.photos.length;
@@ -926,22 +934,33 @@ function fetchOrderPhotosFromCloud(orderId, onDone) {
     if (onDone) onDone(ok);
   });
 }
-function openBillLightboxForOrder(orderId) {
+function openDirectPhotoLightbox(titleText, metaText, dataUrl) {
+  if (!dataUrl) return;
+  var img = document.getElementById('bill-lightbox-img');
+  var ttl = document.getElementById('bill-lightbox-title');
+  var meta = document.getElementById('bill-lightbox-meta');
+  if (ttl) ttl.textContent = titleText || '🧾 Bill Preview';
+  if (meta) meta.textContent = metaText || '';
+  if (img) img.src = dataUrl;
+  openModal('modal-bill-lightbox');
+}
+function openBillLightboxForOrder(orderId, forceFresh) {
   var ord = (state.orders || []).find(function (o) { return o && o.orderId === orderId; });
   if (!ord) return;
   function showNow() {
-    var img = document.getElementById('bill-lightbox-img');
-    var ttl = document.getElementById('bill-lightbox-title');
-    var meta = document.getElementById('bill-lightbox-meta');
-    if (ttl) ttl.textContent = '🧾 Bill • ' + ord.orderId;
     var amtPart = ord.finalBillAmount != null && Number(ord.finalBillAmount) > 0 ? ('Final Amount: ' + formatINR(ord.finalBillAmount) + ' • ') : '';
     var payPart = ord.paymentStatus === 'Paid' ? ('✅ Paid' + (ord.paymentMode ? (' (' + ord.paymentMode + ')') : '')) : '⏳ Unpaid';
-    if (meta) meta.textContent = amtPart + payPart;
-    if (img) img.src = ord.billPhotoDataUrl || '';
-    openModal('modal-bill-lightbox');
+    var sentPart = ord.billPhotoSentAt ? (' • Updated ' + new Date(ord.billPhotoSentAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })) : '';
+    openDirectPhotoLightbox('🧾 Bill • ' + ord.orderId, amtPart + payPart + sentPart, ord.billPhotoDataUrl || '');
   }
-  if (ord.billPhotoDataUrl) { showNow(); return; }
-  showToast('Loading bill photo...');
+  var expectedSentAt = String(ord.billPhotoSentAt || '');
+  var loadedSentAt = String(ord.billPhotoLoadedSentAt || '');
+  var isFreshCached = !forceFresh && !!ord.billPhotoDataUrl && (!expectedSentAt || loadedSentAt === expectedSentAt);
+  if (isFreshCached) {
+    showNow();
+    return;
+  }
+  showToast('Loading latest HD bill photo...');
   orderPhotosFetchedMap[orderId] = 0;
   fetchOrderPhotosFromCloud(orderId, function () {
     if (ord.billPhotoDataUrl) showNow();
@@ -1001,7 +1020,7 @@ function computeStateFingerprint() {
       s: state.settings,
       cLen: (state.catalog || []).length, cVer: getLocalCatalogVer(),
       o: (state.orders || []).map(function (x) {
-        return [x.orderId, x.status, x.hiddenForCustomer, x.editedAt, x.cancelPendingUntil, x.deliveryType, x.addressText, x.note, x.riderAppointed, x.riderArrivedAtLocation, x.riderDamageChecked, x.handoverConfirmed, x.vendorReceived, x.vendorReadyAt, x.shopReturnConfirmed, x.vendorIssueNote, x.riderDeliveryArrived, x.paymentStatus, x.assignedEmployeeId, !!(x.customerFeedback && x.customerFeedback.rating), !!x.feedbackDismissedByCustomer, (x.items || []).length, Number(x.photoCount || (x.photos || []).length), Number(x.pendingPhotoCount || (x.pendingPhotos || []).length)];
+        return [x.orderId, x.status, x.hiddenForCustomer, x.editedAt, x.cancelPendingUntil, x.deliveryType, x.addressText, x.note, x.riderAppointed, x.riderArrivedAtLocation, x.riderDamageChecked, x.handoverConfirmed, x.vendorReceived, x.vendorReadyAt, x.shopReturnConfirmed, x.vendorIssueNote, x.riderDeliveryArrived, x.paymentStatus, x.paymentMode, x.finalBillAmount, !!x.hasBillPhoto, x.billPhotoSentAt, x.assignedEmployeeId, !!(x.customerFeedback && x.customerFeedback.rating), !!x.feedbackDismissedByCustomer, (x.items || []).length, Number(x.photoCount || (x.photos || []).length), Number(x.pendingPhotoCount || (x.pendingPhotos || []).length)];
       }),
       rl: state.riderLive ? [state.riderLive.active, state.riderLive.lat, state.riderLive.lng, state.riderLive.updatedAt] : null,
       rCnt: Object.keys(state.referrals || {}).length,
@@ -1126,7 +1145,21 @@ function pullAllFromCloud(showFeedback, onComplete) {
               if (localById[o.orderId]) {
                 if (!Array.isArray(o.photos) && Array.isArray(localById[o.orderId].photos)) o.photos = localById[o.orderId].photos;
                 if (!Array.isArray(o.pendingPhotos) && Array.isArray(localById[o.orderId].pendingPhotos)) o.pendingPhotos = localById[o.orderId].pendingPhotos;
-                if (!o.billPhotoDataUrl && localById[o.orderId].billPhotoDataUrl) o.billPhotoDataUrl = localById[o.orderId].billPhotoDataUrl;
+                var locOrd = localById[o.orderId];
+                var cloudBillTs = String(o.billPhotoSentAt || '');
+                var locBillTs = String(locOrd.billPhotoSentAt || '');
+                if (o.hasBillPhoto === false) {
+                  o.billPhotoDataUrl = '';
+                  o.billPhotoLoadedSentAt = '';
+                  orderPhotosFetchedMap[o.orderId] = 0;
+                } else if (cloudBillTs && cloudBillTs !== locBillTs) {
+                  o.billPhotoDataUrl = '';
+                  o.billPhotoLoadedSentAt = '';
+                  orderPhotosFetchedMap[o.orderId] = 0;
+                } else if (!o.billPhotoDataUrl && locOrd.billPhotoDataUrl) {
+                  o.billPhotoDataUrl = locOrd.billPhotoDataUrl;
+                  o.billPhotoLoadedSentAt = locOrd.billPhotoLoadedSentAt || locBillTs;
+                }
               }
               mergedById[o.orderId] = o;
             }
@@ -1796,6 +1829,55 @@ function compressOrderPhotoFile(file, onReady) {
   reader.readAsDataURL(file);
 }
 
+// Dedicated High-Definition Bill Photo Compressor (crisp readable receipt text, 1600px max, 0.88 JPEG)
+function compressBillPhotoFile(file, onReady) {
+  if (!file) { if (onReady) onReady(null); return; }
+  var reader = new FileReader();
+  reader.onload = function (ev) {
+    var img = new Image();
+    img.onload = function () {
+      var maxDim = 1600;
+      var w = img.width || 1200;
+      var h = img.height || 1600;
+      if (w > maxDim || h > maxDim) {
+        if (w > h) {
+          h = Math.max(1, Math.round((h * maxDim) / w));
+          w = maxDim;
+        } else {
+          w = Math.max(1, Math.round((w * maxDim) / h));
+          h = maxDim;
+        }
+      }
+      var canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      var ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, w, h);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, w, h);
+      try {
+        var outUrl = canvas.toDataURL('image/jpeg', 0.88);
+        if (outUrl.length > 1250000) {
+          outUrl = canvas.toDataURL('image/jpeg', 0.78);
+        }
+        if (onReady) onReady(outUrl);
+      } catch (err) {
+        if (onReady) onReady(ev.target.result);
+      }
+    };
+    img.onerror = function () {
+      if (onReady) onReady(null);
+    };
+    img.src = ev.target.result;
+  };
+  reader.onerror = function () {
+    if (onReady) onReady(null);
+  };
+  reader.readAsDataURL(file);
+}
+
 var RESOLVED_PHOTOS_KEY = 'sakura_resolved_photo_ids_v1';
 var resolvedPhotoIdsMap = readJSON(RESOLVED_PHOTOS_KEY, {});
 
@@ -2217,6 +2299,10 @@ function handleSakuraNotificationTap(targetRole, orderId) {
         } else {
           state.adminPage = 'controls';
           state.adminTab = 'orders';
+          if (oid && typeof openAdminOrderFullPage === 'function') {
+            openAdminOrderFullPage(oid);
+            return;
+          }
         }
         if (typeof renderAdminPortal === 'function') renderAdminPortal();
       } else if (role === 'employee') {

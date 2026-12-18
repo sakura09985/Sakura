@@ -8,11 +8,22 @@ function enterStaffRole(role) {
   applyThemeMode(state.theme);
 
   var badgeMap = {
-    admin: 'ADMIN • COMMAND CENTER',
+    admin: 'ADMIN',
     employee: tEmp('emp_badge'),
     rider: tRider('r_badge')
   };
-  document.getElementById('staff-role-badge').textContent = badgeMap[role] || 'STAFF PORTAL';
+  var roleBadgeEl = document.getElementById('staff-role-badge');
+  if (roleBadgeEl) roleBadgeEl.textContent = badgeMap[role] || 'STAFF PORTAL';
+
+  var staffScr = document.getElementById('screen-staff');
+  var topBarEl = document.getElementById('staff-topbar');
+  var brandWrap = document.getElementById('staff-topbar-brand-wrap');
+  var adminActions = document.getElementById('admin-topbar-actions');
+  var isAdminRole = role === 'admin';
+  if (staffScr) staffScr.classList.toggle('admin-fullpage', isAdminRole);
+  if (topBarEl) topBarEl.classList.toggle('admin-compact', isAdminRole);
+  if (brandWrap) brandWrap.style.display = isAdminRole ? 'none' : 'flex';
+  if (adminActions) adminActions.style.display = isAdminRole ? 'flex' : 'none';
 
   closeStaffAccountView();
   if (role === 'admin' && typeof renderAdminPortal === 'function') {
@@ -667,30 +678,54 @@ function openStaffAccountView() {
     return o.status !== 'Delivered' && o.status !== 'Cancelled';
   }).length;
 
-  var adminPowerHtml = '';
   if (state.staffRole === 'admin') {
-    adminPowerHtml =
-      '<div class="card" style="margin-bottom:12px;padding:10px 12px;">' +
-        '<button type="button" id="toggle-admin-power-btn" class="btn btn-outline btn-block btn-sm" style="justify-content:space-between;">' +
-          '<span>⚡ Admin Power Controls</span>' +
+    accPane.innerHTML =
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">' +
+        '<button type="button" id="staff-back-to-queue-btn" class="btn btn-subtle btn-sm">← Back</button>' +
+        '<button type="button" id="staff-acc-sync-btn" class="btn btn-outline btn-sm">🔄 Sync Cloud</button>' +
+      '</div>' +
+      '<div class="theme-switcher-card" style="margin-bottom:12px;padding:12px 14px;border-radius:var(--radius-lg);">' +
+        '<div>' +
+          '<div style="font-size:14px;font-weight:800;">Theme Mode</div>' +
+          '<div style="font-size:11.5px;color:var(--muted);">Light or Dark appearance</div>' +
+        '</div>' +
+        '<div class="theme-seg">' +
+          '<button type="button" class="theme-seg-btn' + (state.theme !== 'dark' ? ' active' : '') + '" data-set-theme="light">☀️ Light</button>' +
+          '<button type="button" class="theme-seg-btn' + (state.theme === 'dark' ? ' active' : '') + '" data-set-theme="dark">🌙 Dark</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="card card-royal" style="margin-bottom:12px;padding:11px 12px;">' +
+        '<button type="button" id="toggle-admin-power-btn" class="btn btn-royal btn-block btn-sm" style="justify-content:space-between;">' +
+          '<span>⚡ Admin Power Controls (Hidden Tools)</span>' +
           '<span id="admin-power-arrow">▾</span>' +
         '</button>' +
-        '<div id="admin-power-expand-box" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">' +
-          '<div style="font-size:12.5px;font-weight:800;margin-bottom:4px;">Select Role to Clear History</div>' +
-          '<div style="font-size:11.5px;color:var(--muted);margin-bottom:8px;line-height:1.4;">' +
-            'Only history and notifications for the selected role (Admin, Rider, or Vendor) will be cleared. <strong>Customer profiles and order data remain safe.</strong>' +
+        '<div id="admin-power-expand-box" style="display:none;margin-top:11px;padding-top:11px;border-top:1px solid var(--border);flex-direction:column;gap:8px;">' +
+          '<div style="display:grid;grid-template-columns:1fr;gap:7px;">' +
+            '<button type="button" class="btn btn-outline btn-sm" style="justify-content:space-between;padding:10px 12px;" data-admin-open-controls-tab="branding"><span>🏪 Shop Pin, Logo, Offer Banner &amp; Contact</span><span>→</span></button>' +
+            '<button type="button" class="btn btn-outline btn-sm" style="justify-content:space-between;padding:10px 12px;" data-admin-open-controls-tab="cloud"><span>☁️ Firebase, Safe Cache Cleaner &amp; Backup</span><span>→</span></button>' +
+            '<button type="button" class="btn btn-outline btn-sm" style="justify-content:space-between;padding:10px 12px;" data-admin-open-controls-tab="security"><span>🔐 Role PINs &amp; Blocked Numbers</span><span>→</span></button>' +
+            '<button type="button" class="btn btn-subtle btn-sm" style="justify-content:space-between;padding:10px 12px;border-color:var(--royal-border);color:var(--royal-deep);" id="admin-acc-quick-cache-clean-btn"><span>🧹 1-Tap Safe Cache Clean (Zero Data Loss)</span><span>⚡</span></button>' +
           '</div>' +
-          '<div style="display:flex;gap:8px;align-items:center;">' +
-            '<select id="admin-erase-role-select" class="form-select" style="padding:8px 10px;font-size:12.5px;flex:1;">' +
-              '<option value="rider">🛵 Rider History &amp; Logs</option>' +
-              '<option value="employee">🧺 Staff / Employee History</option>' +
-              '<option value="admin">🛡️ Admin Alerts &amp; Logs</option>' +
-            '</select>' +
-            '<button type="button" id="admin-acc-delete-role-history-btn" class="btn btn-danger btn-sm" style="white-space:nowrap;">🗑️ Delete</button>' +
+          '<div style="margin-top:6px;padding-top:10px;border-top:1px dashed var(--border);">' +
+            '<div style="font-size:12px;font-weight:800;margin-bottom:4px;">Clear Role History &amp; Logs</div>' +
+            '<div style="font-size:11px;color:var(--muted);margin-bottom:8px;line-height:1.4;">Only clears notifications/logs for the selected role. <strong>Customer profiles &amp; orders stay 100% safe.</strong></div>' +
+            '<div style="display:flex;gap:8px;align-items:center;">' +
+              '<select id="admin-erase-role-select" class="form-select" style="padding:8px 10px;font-size:12px;flex:1;">' +
+                '<option value="rider">🛵 Rider History &amp; Logs</option>' +
+                '<option value="employee">🧺 Vendor History &amp; Logs</option>' +
+                '<option value="admin">🛡️ Admin Alerts &amp; Logs</option>' +
+              '</select>' +
+              '<button type="button" id="admin-acc-delete-role-history-btn" class="btn btn-danger btn-sm" style="white-space:nowrap;">🗑️ Clear</button>' +
+            '</div>' +
           '</div>' +
         '</div>' +
+      '</div>' +
+      '<div class="card">' +
+        '<button type="button" id="staff-logout-btn" class="btn btn-danger btn-block">🚪 Log Out</button>' +
       '</div>';
+    return;
   }
+  var adminPowerHtml = '';
 
   var isRoleRider = state.staffRole === 'rider';
   var isRoleEmp = state.staffRole === 'employee';
