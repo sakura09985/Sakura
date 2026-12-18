@@ -33,14 +33,14 @@ function ensureStaffModuleLoaded(roleArg, onReadyArg) {
   var role = (typeof roleArg === 'string' && roleArg) ? roleArg.toLowerCase() : String(state.staffRole || 'admin').toLowerCase();
   var onReady = (typeof roleArg === 'function') ? roleArg : onReadyArg;
   var needed = [];
-  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=23-20');
+  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=23-21');
   if (role === 'rider') {
-    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=23-20');
+    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=23-21');
   } else if (role === 'employee') {
-    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=23-20');
+    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=23-21');
   } else {
-    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=23-20');
-    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=23-20');
+    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=23-21');
+    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=23-21');
   }
   if (!needed.length) {
     if (onReady) onReady();
@@ -380,7 +380,7 @@ function ensureChatbotModuleLoaded(onReady) {
     if (onReady) onReady();
     return;
   }
-  loadScriptsSequential(['./js/chatbot.js?v=23-20'], function () {
+  loadScriptsSequential(['./js/chatbot.js?v=23-21'], function () {
     if (onReady) { try { onReady(); } catch (err) {} }
   }, function () {
     showToast('Could not open support chat. Please check your connection.');
@@ -540,8 +540,7 @@ function performAppSmartBack() {
 
 (function wireLeftEdgeSwipeBackGesture() {
   var pill = document.getElementById('edge-swipe-back-pill');
-  var shell = document.getElementById('app-shell');
-  var EDGE_ZONE_PX = 30;
+  var EDGE_ZONE_PX = 28;
   var TRIGGER_DX = 68;
   var active = false;
   var canBack = false;
@@ -555,10 +554,6 @@ function performAppSmartBack() {
       pill.classList.remove('dragging', 'ready', 'blocked');
       pill.style.opacity = '0';
       pill.style.transform = 'translate3d(0px, -50%, 0)';
-    }
-    if (shell) {
-      shell.classList.remove('edge-dragging');
-      shell.style.transform = '';
     }
   }
 
@@ -605,42 +600,31 @@ function performAppSmartBack() {
 
     var vw = window.innerWidth || 360;
     if (!canBack) {
-      // CANNOT go back from this root screen -> Strictly cap at 10% rubber-band peek and snap right back on release!
       var maxBouncePx = Math.max(24, Math.round(vw * 0.10));
-      var rubberPx = Math.min(maxBouncePx, Math.round(dx * 0.26));
+      var rubberPx = Math.min(maxBouncePx, Math.round(dx * 0.24));
       curDx = rubberPx;
-      if (shell) {
-        shell.classList.add('edge-dragging');
-        shell.style.transform = 'translate3d(' + rubberPx + 'px, 0, 0)';
-      }
       if (pill) {
         pill.classList.add('dragging', 'blocked');
         pill.classList.remove('ready');
-        pill.style.opacity = String(Math.min(0.45, rubberPx / maxBouncePx * 0.45));
-        pill.style.transform = 'translate3d(' + Math.round(rubberPx * 0.65) + 'px, -50%, 0)';
+        pill.style.opacity = String(Math.min(0.45, (rubberPx / maxBouncePx) * 0.45));
+        pill.style.transform = 'translate3d(' + Math.round(rubberPx * 0.85) + 'px, -50%, 0)';
       }
       return;
     }
 
-    // CAN go back -> smooth glide up to 22% + active blue pill at threshold!
-    var maxSlidePx = Math.round(vw * 0.22);
-    curDx = Math.min(maxSlidePx, Math.round(dx * 0.55));
-    if (shell) {
-      shell.classList.add('edge-dragging');
-      shell.style.transform = 'translate3d(' + Math.round(curDx * 0.45) + 'px, 0, 0)';
-    }
+    curDx = Math.min(96, dx);
     if (pill) {
       pill.classList.add('dragging');
       pill.classList.remove('blocked');
-      pill.classList.toggle('ready', dx >= TRIGGER_DX);
-      pill.style.opacity = String(Math.min(1, dx / TRIGGER_DX));
-      pill.style.transform = 'translate3d(' + Math.min(72, Math.round(dx * 0.65)) + 'px, -50%, 0)';
+      pill.classList.toggle('ready', curDx >= TRIGGER_DX);
+      pill.style.opacity = String(Math.min(1, curDx / TRIGGER_DX));
+      pill.style.transform = 'translate3d(' + Math.min(72, Math.round(curDx * 0.72)) + 'px, -50%, 0)';
     }
   }, { passive: false });
 
   function finishEdgeSwipe() {
     if (!active) return;
-    var shouldBack = canBack && lockedHorizontal && curDx >= Math.round(TRIGGER_DX * 0.50);
+    var shouldBack = canBack && lockedHorizontal && curDx >= TRIGGER_DX;
     active = false;
     lockedHorizontal = false;
     curDx = 0;
