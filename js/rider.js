@@ -442,6 +442,7 @@ var RIDER_GEOFENCE_CUSTOMER_M = 150;
 var RIDER_GEOFENCE_SHOP_M = 150;
 var activeRiderFlowOrderId = null;
 var riderFlowDamageMode = {};
+var riderHandoverVendorPick = {};
 var riderFlowGpsPollTimer = null;
 
 function formatDistanceMeters(distM) {
@@ -744,6 +745,20 @@ function executeBlinkitSwipeAction(action, oid, extra) {
     showRoleNotification('admin', 'Order Picked Up (' + oid + ')', 'Rider marked ' + oid + ' as Picked Up.', { orderId: oid });
     finishSwipeUi();
     showToast(oid + ' • ' + tRider('st_picked_up'));
+    return;
+  }
+
+  if (action === 'start_delivery') {
+    ord.outForDelivery = true;
+    ord.outForDeliveryAt = new Date().toISOString();
+    if (ord.status !== 'Delivered' && ord.status !== 'Cancelled') ord.status = 'Ready for Delivery';
+    writeJSON(KEYS.ORDERS, state.orders);
+    pushOrderToCloud(ord);
+    startContinuousRiderLiveLocation(oid, 'RDR-01');
+    showRoleNotification('customer', '🛵 Out for Delivery (' + oid + ')', 'Your Sakura rider is on the way to deliver your cleaned garments! Track live in the app.', { orderId: oid, targetPhone: ord.customerPhone, eventType: 'out_for_delivery' });
+    showRoleNotification('admin', '🛵 Rider Out for Delivery (' + oid + ')', 'Rider started final doorstep delivery for ' + oid + '.', { orderId: oid, eventType: 'out_for_delivery' });
+    finishSwipeUi();
+    showToast(tRider('r_out_for_del_toast'));
     return;
   }
 
@@ -1053,7 +1068,25 @@ function renderRiderFlowModalContent() {
       });
   } else if (!isHandoverDone) {
     var handoverDoneList = Array.isArray(ord.handoverPiecesDone) ? ord.handoverPiecesDone : [];
-    var assignedEmp = ord.assignedEmployeeId || 'VENDOR-01';
+    var vendorsList = typeof getConfiguredVendorsList === 'function' ? getConfiguredVendorsList() : [{ id: 'VENDOR-01', name: 'Chauhan' }, { id: 'VENDOR-02', name: 'Vendor 2' }];
+    var pickedVId = riderHandoverVendorPick[ord.orderId] || ord.assignedEmployeeId || (vendorsList[0] ? vendorsList[0].id : 'VENDOR-01');
+    if (!vendorsList.some(function (v) { return v.id === pickedVId; }) && vendorsList.length) {
+      pickedVId = vendorsList[0].id;
+    }
+    riderHandoverVendorPick[ord.orderId] = pickedVId;
+
+    var vendorPickerHtml =
+      '<div style="font-size:12px;font-weight:800;color:var(--muted);margin:10px 0 6px;">' + esc(tRider('r_step_5_choose_vendor')) + '</div>' +
+      '<div class="rider-vendor-pick-grid">' +
+        vendorsList.map(function (v) {
+          var isSelV = v.id === pickedVId;
+          return '<button type="button" class="rider-vendor-pick-btn' + (isSelV ? ' active' : '') + '" data-rider-pick-vendor="' + esc(ord.orderId + '::' + v.id) + '">' +
+            '<span style="font-size:15px;">🏭</span>' +
+            '<span>' + esc(v.name) + '</span>' +
+          '</button>';
+        }).join('') +
+      '</div>';
+
     var pieceRows = (ord.items && ord.items.length)
       ? ord.items.map(function (it, pIdx) {
           var pKey = it.name + '::' + pIdx;
@@ -1067,16 +1100,12 @@ function renderRiderFlowModalContent() {
         }).join('')
       : '<div style="font-size:12.5px;color:var(--muted);margin-bottom:8px;">' + esc(tRider('r_step_5_bag_handover')) + (pcs > 0 ? (' (' + pcs + ' ' + esc(tRider('r_pieces_unit')) + ')') : '') + '</div>';
     stepHtml =
-      '<a href="' + esc(shopNavUrl) + '" target="_blank" rel="noopener" class="btn btn-royal btn-block btn-sm" style="margin-bottom:10px;padding:10px;text-decoration:none;text-align:center;">' + esc(tRider('r_return_sakura_btn')) + '</a>' +
       '<div style="font-size:13.5px;font-weight:800;margin-bottom:10px;">' + esc(tRider('r_step_5_title')) + '</div>' +
       pieceRows +
-      '<div style="margin-top:10px;">' +
-        '<input type="text" class="form-input" style="margin-bottom:8px;font-size:13.5px;" placeholder="' + esc(tRider('r_step_5_emp_ph')) + '" value="' + esc(assignedEmp) + '" data-rider-emp-id="' + esc(ord.orderId) + '" />' +
-        '<button type="button" class="btn btn-primary rider-step-big-btn" data-confirm-employee-handover="' + esc(ord.orderId) + '">' + esc(tRider('r_step_5_btn')) + '</button>' +
-      '</div>';
+      vendorPickerHtml +
+      '<button type="button" class="btn btn-primary rider-step-big-btn" data-confirm-employee-handover="' + esc(ord.orderId) + '">' + esc(tRider('r_step_5_btn')) + '</button>';
   } else if (!isShopReturnDone) {
     var vLockModal = getRiderVendorLockState(ord);
-    var geoShop = computeRiderGeofenceState(shopLat, shopLng, RIDER_GEOFENCE_SHOP_M);
     if (vLockModal) {
       var lockMsgModal = (vLockModal === 'awaiting_receipt') ? tRider('r_vendor_not_received_msg') : '⏳ In Processing';
       var lockColModal = (vLockModal === 'awaiting_receipt') ? '#B45309' : 'var(--royal-deep)';
@@ -1088,14 +1117,31 @@ function renderRiderFlowModalContent() {
         '</div>' +
         '<button type="button" class="btn btn-subtle rider-step-big-btn" data-close-modal="modal-rider-flow">' + esc(tRider('r_with_vendor_close_btn')) + '</button>';
     } else {
-      // Vendor marked Ready -> Rider double-checks return to Sakura Shop (150m geofence)
+      // Vendor marked Ready -> Rider can pick up cleaned garments from Vendor ANYWHERE (NO Sakura Shop geofence!)
+      var vName5b = typeof getVendorDisplayName === 'function' ? getVendorDisplayName(ord.assignedEmployeeId, ord.assignedVendorName) : (ord.assignedEmployeeId || 'Vendor');
       stepHtml =
         '<div style="font-size:13.5px;font-weight:800;margin-bottom:8px;">' + esc(tRider('r_step_5b_title')) + '</div>' +
-        buildBlinkitGeofenceCardHtml(geoShop, tRider('bp_geo_locked_shop'), shopNavUrl, shopLat, shopLng) +
-        '<button type="button" class="btn ' + (geoShop.inside ? 'btn-royal' : 'btn-subtle') + ' rider-step-big-btn" data-confirm-shop-return="' + esc(ord.orderId) + '">' +
-          esc(geoShop.inside ? tRider('r_step_5b_btn') : tRider('bp_slide_locked_shop')) +
+        '<div style="padding:10px 12px;border-radius:11px;background:rgba(22,163,74,0.10);border:1.5px solid #16A34A;margin-bottom:10px;font-size:12.5px;font-weight:800;color:var(--green);">' +
+          '✅ ' + esc(tRider('r_step_5b_ready_banner')) + ' <strong>' + esc(vName5b) + '</strong>' +
+        '</div>' +
+        '<button type="button" class="btn btn-royal rider-step-big-btn" data-confirm-shop-return="' + esc(ord.orderId) + '">' +
+          esc(tRider('r_step_5b_btn')) +
         '</button>';
     }
+  } else if (!ord.outForDelivery && !isDelArrived) {
+    // Step 5C: Rider explicitly starts Final Delivery to Customer (Customer live tracking unlocks ONLY after this!)
+    stepHtml =
+      '<div style="font-size:13.5px;font-weight:800;margin-bottom:8px;">' + esc(tRider('r_step_5c_title')) + '</div>' +
+      '<div style="padding:10px 12px;border-radius:11px;background:var(--royal-soft);border:1.5px solid var(--royal-border);margin-bottom:10px;font-size:12px;font-weight:700;color:var(--royal-deep);">' +
+        esc(tRider('r_step_5c_hint')) +
+      '</div>' +
+      buildBlinkitSwipeSliderHtml({
+        action: 'start_delivery',
+        orderId: ord.orderId,
+        label: tRider('bp_slide_start_delivery'),
+        unlockedLabel: tRider('bp_slide_start_delivery'),
+        locked: false
+      });
   } else if (!isDelArrived) {
     // STRICT BLINKIT DELIVERY GEOFENCE: Rider MUST reach customer doorstep (<=120m) before marking Delivered!
     var geoDel = computeRiderGeofenceState(ord.lat, ord.lng, RIDER_GEOFENCE_CUSTOMER_M);
@@ -1371,11 +1417,22 @@ if (riderFlowBodyEl) {
       return;
     }
 
+    var pickVBtn = e.target.closest('[data-rider-pick-vendor]');
+    if (pickVBtn) {
+      var vp = pickVBtn.getAttribute('data-rider-pick-vendor').split('::');
+      if (vp[0] && vp[1]) {
+        riderHandoverVendorPick[vp[0]] = vp[1];
+        renderRiderFlowModalContent();
+      }
+      return;
+    }
+
     var hoBtn = e.target.closest('[data-confirm-employee-handover]');
     if (hoBtn) {
       var oid = hoBtn.getAttribute('data-confirm-employee-handover');
-      var empInp = riderFlowBodyEl.querySelector('[data-rider-emp-id="' + oid + '"]');
-      var empId = (empInp && empInp.value.trim()) ? empInp.value.trim().toUpperCase() : '';
+      var vendorsList = typeof getConfiguredVendorsList === 'function' ? getConfiguredVendorsList() : [];
+      var empId = riderHandoverVendorPick[oid] || (vendorsList[0] ? vendorsList[0].id : 'VENDOR-01');
+      var vendorName = typeof getVendorDisplayName === 'function' ? getVendorDisplayName(empId) : empId;
       var isEn = getPersonalPortalLang('rider') === 'en';
       if (!empId) {
         showToast(tRider('r_step_5_need_emp'));
@@ -1392,14 +1449,14 @@ if (riderFlowBodyEl) {
         ? items.map(function (it, idx) {
             return '<label style="display:flex;align-items:center;gap:8px;padding:6px 4px;font-size:13px;font-weight:700;"><input type="checkbox" data-hv-chk="1" style="width:18px;height:18px;accent-color:var(--royal);" /><span>' + (idx + 1) + '. ' + esc(it.name) + ' × ' + it.qty + '</span></label>';
           }).join('') +
-          '<label style="display:flex;align-items:center;gap:8px;padding:8px 4px;font-size:13px;font-weight:800;"><input type="checkbox" data-hv-chk="1" style="width:18px;height:18px;accent-color:var(--royal);" /><span>' + (isEn ? ('Counted & handed all garments to ' + esc(empId) + '.') : ('सभी कपड़े गिनती करके ' + esc(empId) + ' को सौंप दिए।')) + '</span></label>'
-        : '<label style="display:flex;align-items:center;gap:8px;padding:6px 4px;font-size:13px;font-weight:800;"><input type="checkbox" data-hv-chk="1" style="width:18px;height:18px;accent-color:var(--royal);" /><span>' + (isEn ? ('Double-checked & handed bag to ' + esc(empId) + '.') : ('बैग डबल चेक करके ' + esc(empId) + ' को सौंप दिया।')) + '</span></label>';
+          '<label style="display:flex;align-items:center;gap:8px;padding:8px 4px;font-size:13px;font-weight:800;"><input type="checkbox" data-hv-chk="1" style="width:18px;height:18px;accent-color:var(--royal);" /><span>' + (isEn ? ('Counted & handed all garments to ' + esc(vendorName) + '.') : ('सभी कपड़े गिनती करके ' + esc(vendorName) + ' को सौंप दिए।')) + '</span></label>'
+        : '<label style="display:flex;align-items:center;gap:8px;padding:6px 4px;font-size:13px;font-weight:800;"><input type="checkbox" data-hv-chk="1" style="width:18px;height:18px;accent-color:var(--royal);" /><span>' + (isEn ? ('Double-checked & handed bag to ' + esc(vendorName) + '.') : ('बैग डबल चेक करके ' + esc(vendorName) + ' को सौंप दिया।')) + '</span></label>';
 
       openRiderStepConfirmModal({
         title: tRider('r_confirm_handover_title'),
         desc: isEn
-          ? ('Tick all boxes to confirm handover of <strong>' + esc(oid) + '</strong> to <strong>' + esc(empId) + '</strong>:')
-          : ('ऑर्डर <strong>' + esc(oid) + '</strong> को <strong>' + esc(empId) + '</strong> को सौंपने से पहले सभी बॉक्स टिक करें:'),
+          ? ('Tick all boxes to confirm handover of <strong>' + esc(oid) + '</strong> to <strong>' + esc(vendorName) + '</strong>:')
+          : ('ऑर्डर <strong>' + esc(oid) + '</strong> को <strong>' + esc(vendorName) + '</strong> को सौंपने से पहले सभी बॉक्स टिक करें:'),
         checklistHtml: checklistHtml,
         requireAllChecked: true,
         okLabel: tRider('r_confirm_handover_ok'),
@@ -1407,13 +1464,14 @@ if (riderFlowBodyEl) {
           var targetOrd = state.orders.find(function (o) { return o.orderId === oid; });
           if (targetOrd) {
             targetOrd.assignedEmployeeId = empId;
+            targetOrd.assignedVendorName = vendorName;
             targetOrd.handoverConfirmed = true;
             targetOrd.handoverAt = new Date().toISOString();
             writeJSON(KEYS.ORDERS, state.orders);
             pushOrderToCloud(targetOrd);
           }
-          showRoleNotification('employee', tEmp('emp_notif_handover_title') + ' (' + oid + ')', tEmp('emp_notif_handover_body') + ' (' + empId + ')', { orderId: oid, employeeId: empId, eventType: 'handover' });
-          showRoleNotification('admin', 'Handover Done (' + oid + ')', 'Rider handed over ' + oid + ' to ' + empId + '.', { orderId: oid });
+          showRoleNotification('employee', tEmp('emp_notif_handover_title') + ' (' + oid + ')', tEmp('emp_notif_handover_body') + ' — ' + vendorName, { orderId: oid, employeeId: empId, eventType: 'handover' });
+          showRoleNotification('admin', 'Handover to ' + vendorName + ' (' + oid + ')', 'Rider handed over ' + oid + ' to ' + vendorName + '.', { orderId: oid });
           closeModal('modal-rider-flow');
           stopRiderFlowGpsWatch();
           renderRiderPortal();

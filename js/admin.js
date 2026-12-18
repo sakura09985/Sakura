@@ -693,7 +693,7 @@ function renderAdminPortal() {
   }
 
   // page === 'controls': Clean Core Tabs (Orders & Prices, Catalog & Rates) + Hidden Power Controls opened from Account Center
-  var isPowerSubView = (state.adminTab === 'branding' || state.adminTab === 'cloud' || state.adminTab === 'security');
+  var isPowerSubView = (state.adminTab === 'branding' || state.adminTab === 'cloud' || state.adminTab === 'security' || state.adminTab === 'roster');
   var isOrderDetailOpen = (state.adminTab === 'orders' && !!adminActiveOrderId);
   var tabs = [
     { id: 'orders', label: '📦 Orders & Prices' },
@@ -707,12 +707,13 @@ function renderAdminPortal() {
     var powerTitles = {
       branding: '🏪 Shop Pin, Logo & Settings',
       cloud: '☁️ Firebase, Safe Cache & Backup',
-      security: '🔐 Role PINs & Blocked Numbers'
+      security: '🔐 Role PINs & Blocked Numbers',
+      roster: '👥 Manage Vendors & Riders'
     };
     tabBarHtml =
-      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">' +
+      '<div class="staff-sticky-back-bar">' +
         '<button type="button" class="btn btn-subtle btn-sm" id="admin-power-back-to-account-btn">← Account Power</button>' +
-        '<strong style="font-size:13.5px;color:var(--black);">' + esc(powerTitles[state.adminTab] || 'Power Settings') + '</strong>' +
+        '<strong style="font-size:13px;color:var(--black);">' + esc(powerTitles[state.adminTab] || 'Power Settings') + '</strong>' +
       '</div>';
   } else {
     tabBarHtml = '<div class="staff-tabs">' + tabs.map(function (t) {
@@ -726,6 +727,7 @@ function renderAdminPortal() {
   if (state.adminTab === 'branding') contentHtml = buildAdminBrandingHtml();
   if (state.adminTab === 'cloud') contentHtml = buildAdminCloudHtml();
   if (state.adminTab === 'security') contentHtml = buildAdminSecurityHtml();
+  if (state.adminTab === 'roster') contentHtml = buildAdminRosterHtml();
 
   destroyMapInstance('admin-shop-map-box');
   if (adminEmbeddedRiderMap) {
@@ -891,7 +893,7 @@ function buildAdminOrderFullPageHtml(ord) {
     vendorOpsHtml =
       '<div class="card" style="padding:11px 12px;display:flex;flex-direction:column;gap:6px;">' +
         '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">' +
-          '<span style="font-size:12.5px;font-weight:800;">🏭 Vendor: ' + (ord.shopReturnConfirmed ? '✅ Returned & Double-Checked at Shop' : (ord.vendorReceived ? '✓ Received by Vendor' : '⏳ Handed to Vendor')) + '</span>' +
+          '<span style="font-size:12.5px;font-weight:800;">🏭 ' + esc(typeof getVendorDisplayName === 'function' ? getVendorDisplayName(ord.assignedEmployeeId, ord.assignedVendorName) : (ord.assignedVendorName || 'Vendor')) + ': ' + (ord.shopReturnConfirmed ? '✅ Picked Up by Rider' : (ord.vendorReceived ? '✓ Received & Working' : '⏳ Handed Over (Receipt Pending)')) + '</span>' +
           slaPill +
         '</div>' +
         (ord.vendorIssueNote ? '<div style="font-size:12px;font-weight:800;color:var(--red);">⚠️ Vendor Issue: ' + esc(ord.vendorIssueNote) + '</div>' : '') +
@@ -3336,6 +3338,156 @@ document.addEventListener('click', function (e) {
           showToast('🗑️ Sent bill photo deleted.');
         });
       }
+    });
+    return;
+  }
+});
+
+
+/* =========================================================
+   ADMIN HIDDEN POWER: MANAGE VENDORS & RIDERS (EDIT NAMES / ADD / REMOVE)
+   ========================================================= */
+function buildAdminRosterHtml() {
+  var vendors = getConfiguredVendorsList();
+  var riders = getConfiguredRidersList();
+
+  var vendorRowsHtml = vendors.map(function (v, idx) {
+    return (
+      '<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;border-radius:10px;background:var(--pearl);border:1px solid var(--border);margin-bottom:7px;">' +
+        '<span class="royal-badge" style="font-size:10px;flex-shrink:0;">#' + (idx + 1) + '</span>' +
+        '<input type="text" class="form-input" style="padding:6px 9px;font-size:13px;font-weight:700;flex:1;" value="' + esc(v.name) + '" data-roster-vendor-name="' + esc(v.id) + '" />' +
+        '<button type="button" class="btn btn-primary btn-sm" style="padding:6px 10px;font-size:11.5px;" data-roster-save-vendor="' + esc(v.id) + '">Save</button>' +
+        (vendors.length > 1
+          ? '<button type="button" class="btn btn-subtle btn-sm" style="padding:6px 8px;color:var(--red);border-color:var(--danger-border);" data-roster-del-vendor="' + esc(v.id) + '" title="Remove Vendor">🗑️</button>'
+          : '') +
+      '</div>'
+    );
+  }).join('');
+
+  var riderRowsHtml = riders.map(function (r, idx) {
+    return (
+      '<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;border-radius:10px;background:var(--pearl);border:1px solid var(--border);margin-bottom:7px;">' +
+        '<span class="royal-badge" style="font-size:10px;flex-shrink:0;">#' + (idx + 1) + '</span>' +
+        '<input type="text" class="form-input" style="padding:6px 9px;font-size:13px;font-weight:700;flex:1;" value="' + esc(r.name) + '" data-roster-rider-name="' + esc(r.id) + '" />' +
+        '<button type="button" class="btn btn-primary btn-sm" style="padding:6px 10px;font-size:11.5px;" data-roster-save-rider="' + esc(r.id) + '">Save</button>' +
+        (riders.length > 1
+          ? '<button type="button" class="btn btn-subtle btn-sm" style="padding:6px 8px;color:var(--red);border-color:var(--danger-border);" data-roster-del-rider="' + esc(r.id) + '" title="Remove Rider">🗑️</button>'
+          : '') +
+      '</div>'
+    );
+  }).join('');
+
+  return (
+    '<div class="card card-royal" style="margin-bottom:14px;">' +
+      '<div style="font-size:15px;font-weight:900;margin-bottom:3px;">🏭 Dry-Cleaning Vendors (' + vendors.length + ')</div>' +
+      '<div style="font-size:11.5px;color:var(--muted);margin-bottom:10px;">Rider chooses from these vendors during Step 5 Handover. Edit any name (e.g. Chauhan → Ravinder) or add new vendors anytime.</div>' +
+      vendorRowsHtml +
+      '<div style="display:flex;gap:6px;margin-top:8px;">' +
+        '<input id="roster-new-vendor-name" type="text" class="form-input" style="padding:8px 10px;font-size:13px;" placeholder="New Vendor Name (e.g. Ravinder)" />' +
+        '<button type="button" id="roster-add-vendor-btn" class="btn btn-royal btn-sm" style="white-space:nowrap;">+ Add Vendor</button>' +
+      '</div>' +
+    '</div>' +
+
+    '<div class="card card-royal">' +
+      '<div style="font-size:15px;font-weight:900;margin-bottom:3px;">🛵 Delivery Riders (' + riders.length + ')</div>' +
+      '<div style="font-size:11.5px;color:var(--muted);margin-bottom:10px;">Add or rename your Sakura delivery riders. Changes sync across all phones automatically.</div>' +
+      riderRowsHtml +
+      '<div style="display:flex;gap:6px;margin-top:8px;">' +
+        '<input id="roster-new-rider-name" type="text" class="form-input" style="padding:8px 10px;font-size:13px;" placeholder="New Rider Name" />' +
+        '<button type="button" id="roster-add-rider-btn" class="btn btn-royal btn-sm" style="white-space:nowrap;">+ Add Rider</button>' +
+      '</div>' +
+    '</div>'
+  );
+}
+
+document.addEventListener('click', function (e) {
+  if (state.staffRole !== 'admin') return;
+
+  var svV = e.target.closest('[data-roster-save-vendor]');
+  if (svV) {
+    var vid = svV.getAttribute('data-roster-save-vendor');
+    var inp = document.querySelector('[data-roster-vendor-name="' + vid + '"]');
+    var newName = inp ? inp.value.trim() : '';
+    if (!newName) { showToast('Enter a valid vendor name.'); return; }
+    var list = getConfiguredVendorsList().map(function (v) {
+      return v.id === vid ? { id: v.id, name: newName } : v;
+    });
+    state.settings.vendors = list;
+    pushStaffRosterToCloud(function (ok) {
+      renderAdminPortal();
+      showToast(ok ? ('✅ Vendor renamed to "' + newName + '" & synced!') : 'Saved locally — check connection.');
+    });
+    return;
+  }
+
+  var delV = e.target.closest('[data-roster-del-vendor]');
+  if (delV) {
+    var dvid = delV.getAttribute('data-roster-del-vendor');
+    var vList = getConfiguredVendorsList();
+    if (vList.length <= 1) { showToast('At least 1 vendor must remain.'); return; }
+    state.settings.vendors = vList.filter(function (v) { return v.id !== dvid; });
+    pushStaffRosterToCloud(function () {
+      renderAdminPortal();
+      showToast('Vendor removed & synced.');
+    });
+    return;
+  }
+
+  if (e.target.id === 'roster-add-vendor-btn') {
+    var nvInp = document.getElementById('roster-new-vendor-name');
+    var nvName = nvInp ? nvInp.value.trim() : '';
+    if (!nvName) { showToast('Enter a vendor name first.'); return; }
+    var curV = getConfiguredVendorsList().slice();
+    curV.push({ id: 'VENDOR-' + String(Date.now()).slice(-4), name: nvName });
+    state.settings.vendors = curV;
+    pushStaffRosterToCloud(function (ok) {
+      renderAdminPortal();
+      showToast(ok ? ('✅ Added vendor "' + nvName + '" & synced!') : 'Added locally.');
+    });
+    return;
+  }
+
+  var svR = e.target.closest('[data-roster-save-rider]');
+  if (svR) {
+    var rid = svR.getAttribute('data-roster-save-rider');
+    var rInp = document.querySelector('[data-roster-rider-name="' + rid + '"]');
+    var rNewName = rInp ? rInp.value.trim() : '';
+    if (!rNewName) { showToast('Enter a valid rider name.'); return; }
+    var rList = getConfiguredRidersList().map(function (r) {
+      return r.id === rid ? { id: r.id, name: rNewName } : r;
+    });
+    state.settings.riders = rList;
+    if (rList.length && rList[0].id === rid) state.settings.riderName = rNewName;
+    pushStaffRosterToCloud(function (ok) {
+      renderAdminPortal();
+      showToast(ok ? ('✅ Rider renamed to "' + rNewName + '" & synced!') : 'Saved locally.');
+    });
+    return;
+  }
+
+  var delR = e.target.closest('[data-roster-del-rider]');
+  if (delR) {
+    var drid = delR.getAttribute('data-roster-del-rider');
+    var curR = getConfiguredRidersList();
+    if (curR.length <= 1) { showToast('At least 1 rider must remain.'); return; }
+    state.settings.riders = curR.filter(function (r) { return r.id !== drid; });
+    pushStaffRosterToCloud(function () {
+      renderAdminPortal();
+      showToast('Rider removed & synced.');
+    });
+    return;
+  }
+
+  if (e.target.id === 'roster-add-rider-btn') {
+    var nrInp = document.getElementById('roster-new-rider-name');
+    var nrName = nrInp ? nrInp.value.trim() : '';
+    if (!nrName) { showToast('Enter a rider name first.'); return; }
+    var rArr = getConfiguredRidersList().slice();
+    rArr.push({ id: 'RDR-' + String(Date.now()).slice(-4), name: nrName });
+    state.settings.riders = rArr;
+    pushStaffRosterToCloud(function (ok) {
+      renderAdminPortal();
+      showToast(ok ? ('✅ Added rider "' + nrName + '" & synced!') : 'Added locally.');
     });
     return;
   }

@@ -1,6 +1,72 @@
 'use strict';
 /* Sakura Dry Cleaners — Vendor / Employee Portal (./js/vendor.js v22) */
 var vendorProblemOpenMap = {};
+var VENDOR_READY_PENDING_KEY = 'sakura_vendor_ready_pending_v1';
+var VENDOR_READY_DELAY_MS = 30000;
+
+function getVendorReadyPendingMap() {
+  return readJSON(VENDOR_READY_PENDING_KEY, {});
+}
+
+function saveVendorReadyPendingMap(m) {
+  writeJSON(VENDOR_READY_PENDING_KEY, m || {});
+}
+
+function finalizeVendorOrderReady(oid) {
+  var ord = state.orders.find(function (o) { return o && o.orderId === oid; });
+  if (!ord || ord.status === 'Delivered' || ord.status === 'Cancelled') return;
+  if (!ord.vendorReceived) return;
+  ord.status = 'Ready for Delivery';
+  ord.vendorReadyAt = new Date().toISOString();
+  ord.outForDelivery = false;
+  writeJSON(KEYS.ORDERS, state.orders);
+  pushOrderToCloud(ord);
+  var vName = typeof getVendorDisplayName === 'function' ? getVendorDisplayName(ord.assignedEmployeeId, ord.assignedVendorName) : (ord.assignedEmployeeId || 'Vendor');
+  showRoleNotification('admin', '✅ Vendor Work Done (' + oid + ')', vName + ' marked order ' + oid + ' as Ready for Delivery.', { orderId: oid, eventType: 'emp_done' });
+  showRoleNotification('rider', '✅ Ready at ' + vName + ' (' + oid + ')', vName + ' finished order ' + oid + '. Tap to pick up cleaned garments.', { orderId: oid, eventType: 'emp_done' });
+  showRoleNotification('customer', '✨ Order Ready (' + oid + ')', 'Your garments for order ' + oid + ' are cleaned & ready!', { orderId: oid, targetPhone: ord.customerPhone, eventType: 'status_changed' });
+}
+
+function tickVendorReadyTimers() {
+  var m = getVendorReadyPendingMap();
+  var keys = Object.keys(m || {});
+  if (!keys.length) return;
+  var now = Date.now();
+  var finalizedAny = false;
+  var changed = false;
+
+  for (var i = 0; i < keys.length; i++) {
+    var oid = keys[i];
+    var targetTs = Number(m[oid] || 0);
+    if (!targetTs) { delete m[oid]; changed = true; continue; }
+    if (now >= targetTs) {
+      delete m[oid];
+      changed = true;
+      finalizeVendorOrderReady(oid);
+      finalizedAny = true;
+    }
+  }
+  if (changed) saveVendorReadyPendingMap(m);
+  if (finalizedAny) {
+    if (state.staffRole === 'employee') {
+      renderEmployeePortal();
+      showToast(tEmp('emp_toast_done'));
+    }
+    return;
+  }
+
+  if (state.staffRole !== 'employee') return;
+  var nodes = document.querySelectorAll('[data-vendor-ready-sec]');
+  for (var n = 0; n < nodes.length; n++) {
+    var kOid = nodes[n].getAttribute('data-vendor-ready-sec');
+    var ts = Number(m[kOid] || 0);
+    if (!ts) { renderEmployeePortal(); return; }
+    var left = Math.max(1, Math.ceil((ts - now) / 1000));
+    nodes[n].textContent = left + 's';
+  }
+}
+
+setInterval(tickVendorReadyTimers, 1000);
 
 function syncEmployeeBottomNavUI() {
   var eNav = document.getElementById('employee-bottom-nav');
@@ -76,10 +142,17 @@ function renderEmployeePortal() {
     '<div style="display:flex;flex-direction:column;gap:10px;">' +
     visibleList.map(function (ord) {
       var isCompletedV = isOrderCompletedForVendor(ord);
-      var isReadyV = (ord.status === 'Ready for Delivery' || !!ord.vendorReadyAt);
-      var isWorking = (ord.status === 'In Processing');
+      var readyPendMap = getVendorReadyPendingMap();
+      var readyPendUntil = Number(readyPendMap[ord.orderId] || 0);
+      var isReadyPending = !isCompletedV && readyPendUntil > Date.now();
+      var readyLeftSec = isReadyPending ? Math.max(1, Math.ceil((readyPendUntil - Date.now()) / 1000)) : 0;
+      var isReadyV = !isReadyPending && (ord.status === 'Ready for Delivery' || !!ord.vendorReadyAt);
+      var isWorking = (ord.status === 'In Processing') && !isReadyPending;
       var isRecv = !!ord.vendorReceived;
       var pcs = getOrderTotalPiecesCount(ord);
+      var vLabel = (ord.assignedEmployeeId || ord.assignedVendorName)
+        ? (typeof getVendorDisplayName === 'function' ? getVendorDisplayName(ord.assignedEmployeeId, ord.assignedVendorName) : (ord.assignedVendorName || ord.assignedEmployeeId))
+        : '';
 
       var vendorStartIso = ord.vendorReceivedAt || ord.handoverAt || '';
       var expressBadge = (ord.deliveryType === 'Express' && vendorStartIso && !isCompletedV)
@@ -156,11 +229,20 @@ function renderEmployeePortal() {
           '</details>'
         : '';
 
+      var readyDelayBoxHtml = isReadyPending
+        ? '<div class="vendor-ready-delay-box">' +
+            '<div style="font-size:12.5px;font-weight:900;color:#92400E;">⏳ ' + esc(tEmp('emp_ready_delay_msg')) + ' <strong data-vendor-ready-sec="' + esc(ord.orderId) + '">' + readyLeftSec + 's</strong></div>' +
+            '<div style="font-size:11px;color:#78350F;font-weight:700;">' + esc(tEmp('emp_ready_delay_sub')) + '</div>' +
+            '<button type="button" class="btn btn-outline btn-sm btn-block" style="background:#FFFFFF;border-color:#D97706;color:#92400E;font-weight:900;" data-emp-work-state="In Processing" data-order-id="' + esc(ord.orderId) + '">↩️ ' + esc(tEmp('emp_revert_working_btn')) + '</button>' +
+          '</div>'
+        : '';
+
       var workButtonsHtml = !isCompletedV
         ? (isRecv
-            ? '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">' +
+            ? readyDelayBoxHtml +
+              '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">' +
                 '<button type="button" class="btn ' + (isWorking ? 'btn-primary' : 'btn-outline') + ' btn-sm" style="padding:10px 8px;font-size:13px;" data-emp-work-state="In Processing" data-order-id="' + esc(ord.orderId) + '">' + esc(tEmp('emp_working')) + '</button>' +
-                '<button type="button" class="btn ' + (isReadyV ? 'btn-primary' : 'btn-royal') + ' btn-sm" style="padding:10px 8px;font-size:13px;" data-emp-work-state="Ready for Delivery" data-order-id="' + esc(ord.orderId) + '">' + esc(tEmp('emp_done_btn')) + '</button>' +
+                '<button type="button" class="btn ' + ((isReadyV || isReadyPending) ? 'btn-primary' : 'btn-royal') + ' btn-sm" style="padding:10px 8px;font-size:13px;" data-emp-work-state="Ready for Delivery" data-order-id="' + esc(ord.orderId) + '">' + esc(isReadyPending ? ('⏳ ' + readyLeftSec + 's...') : tEmp('emp_done_btn')) + '</button>' +
               '</div>'
             : '<div style="font-size:11.5px;font-weight:800;color:#B45309;margin-bottom:8px;">' + esc(tEmp('emp_need_recv_first')) + '</div>')
         : '<div style="font-size:12px;font-weight:800;color:var(--green);margin-top:4px;">' + esc(tEmp('emp_status_completed')) + (getVendorCompletionIso(ord) ? (' • ' + esc(new Date(getVendorCompletionIso(ord)).toLocaleDateString('en-IN'))) : '') + '</div>';
@@ -172,6 +254,7 @@ function renderEmployeePortal() {
               '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
                 '<strong style="font-size:14.5px;">' + esc(ord.orderId) + '</strong>' +
                 arrivedTag +
+                (vLabel ? '<span class="royal-badge" style="font-size:10px;padding:1px 7px;">🏭 ' + esc(vLabel) + '</span>' : '') +
               '</div>' +
               '<div style="font-size:14.5px;font-weight:800;color:var(--black);margin-top:3px;">🏷️ ' + esc(ord.customerName) + (pcs > 0 ? (' • ' + pcs + ' ' + esc(tEmp('emp_pieces_lbl'))) : '') + '</div>' +
             '</div>' +
@@ -212,38 +295,76 @@ document.addEventListener('click', function (e) {
   if (empWorkBtn) {
     var oid = empWorkBtn.getAttribute('data-order-id');
     var nextSt = empWorkBtn.getAttribute('data-emp-work-state');
-    var updatedOrd = null;
-    for (var i = 0; i < state.orders.length; i++) {
-      if (state.orders[i].orderId === oid) {
-        if (!state.orders[i].vendorReceived) {
-          showToast(tEmp('emp_need_recv_first'));
-          return;
-        }
-        state.orders[i].status = nextSt;
-        if (nextSt === 'In Processing' && state.orders[i].shopReturnConfirmed) {
-          state.orders[i].shopReturnConfirmed = false;
-          state.orders[i].shopReturnConfirmedAt = '';
-        }
-        if (nextSt === 'Ready for Delivery' && !state.orders[i].vendorReadyAt) {
-          state.orders[i].vendorReadyAt = new Date().toISOString();
-        }
-        updatedOrd = state.orders[i];
-        break;
+    var ord = state.orders.find(function (o) { return o && o.orderId === oid; });
+    if (!ord) return;
+    if (!ord.vendorReceived) {
+      showToast(tEmp('emp_need_recv_first'));
+      return;
+    }
+
+    var pendMap = getVendorReadyPendingMap();
+    var isPendingReady = Number(pendMap[oid] || 0) > Date.now();
+    var isAlreadyReady = (ord.status === 'Ready for Delivery' || !!ord.vendorReadyAt);
+
+    // Clicking READY -> Start 30-second grace delay (ZERO notifications sent during 30s!)
+    if (nextSt === 'Ready for Delivery') {
+      if (isAlreadyReady) {
+        showToast(tEmp('emp_toast_done'));
+        return;
       }
+      if (isPendingReady) {
+        showToast(tEmp('emp_ready_delay_toast'));
+        return;
+      }
+      pendMap[oid] = Date.now() + VENDOR_READY_DELAY_MS;
+      saveVendorReadyPendingMap(pendMap);
+      renderEmployeePortal();
+      showToast(tEmp('emp_ready_delay_toast'));
+      return;
     }
-    writeJSON(KEYS.ORDERS, state.orders);
-    if (updatedOrd) pushOrderToCloud(updatedOrd);
-    var cPhoneEmp = updatedOrd ? updatedOrd.customerPhone : '';
+
+    // Clicking WORKING -> If reverting from Ready OR Pending Ready, ALWAYS show Verification Popup!
     if (nextSt === 'In Processing') {
-      showRoleNotification('admin', '🧼 Employee Started Work (' + oid + ')', 'Employee marked order ' + oid + ' as In Processing.', { orderId: oid, eventType: 'emp_working' });
-      showRoleNotification('customer', '🧼 Order In Processing (' + oid + ')', 'Cleaning has started on your garments for order ' + oid + '.', { orderId: oid, targetPhone: cPhoneEmp, eventType: 'status_changed' });
-    } else if (nextSt === 'Ready for Delivery') {
-      showRoleNotification('admin', '✅ Vendor Work Done (' + oid + ')', 'Vendor marked order ' + oid + ' as Ready for Delivery.', { orderId: oid, eventType: 'emp_done' });
-      showRoleNotification('rider', '✅ Ready at Vendor (' + oid + ')', 'Vendor finished order ' + oid + '. Collect & return to Sakura Shop.', { orderId: oid, eventType: 'emp_done' });
-      showRoleNotification('customer', '✨ Ready for Delivery (' + oid + ')', 'Your order ' + oid + ' is ready for doorstep delivery!', { orderId: oid, targetPhone: cPhoneEmp, eventType: 'status_changed' });
+      if (isPendingReady || isAlreadyReady) {
+        openRiderStepConfirmModal({
+          title: tEmp('emp_revert_confirm_title'),
+          desc: tEmp('emp_revert_confirm_desc').replace('{ORDER}', '<strong>' + esc(oid) + '</strong>'),
+          okLabel: tEmp('emp_revert_confirm_ok'),
+          onConfirm: function () {
+            var pm = getVendorReadyPendingMap();
+            var wasOnlyPending = Number(pm[oid] || 0) > Date.now() && !ord.vendorReadyAt && ord.status !== 'Ready for Delivery';
+            delete pm[oid];
+            saveVendorReadyPendingMap(pm);
+
+            ord.status = 'In Processing';
+            ord.vendorReadyAt = '';
+            ord.shopReturnConfirmed = false;
+            ord.shopReturnConfirmedAt = '';
+            ord.outForDelivery = false;
+            writeJSON(KEYS.ORDERS, state.orders);
+            pushOrderToCloud(ord);
+
+            if (!wasOnlyPending) {
+              var vNm = typeof getVendorDisplayName === 'function' ? getVendorDisplayName(ord.assignedEmployeeId, ord.assignedVendorName) : 'Vendor';
+              showRoleNotification('admin', '↩️ Reverted to In Processing (' + oid + ')', vNm + ' moved order ' + oid + ' back to In Processing.', { orderId: oid, eventType: 'emp_working' });
+              showRoleNotification('customer', '🧼 Order In Processing (' + oid + ')', 'Your order ' + oid + ' is currently in processing at Sakura.', { orderId: oid, targetPhone: ord.customerPhone, eventType: 'status_changed' });
+            }
+            renderEmployeePortal();
+            showToast(oid + ' • ' + tEmp('emp_toast_reverted'));
+          }
+        });
+        return;
+      }
+
+      // Already In Processing (normal working click)
+      ord.status = 'In Processing';
+      writeJSON(KEYS.ORDERS, state.orders);
+      pushOrderToCloud(ord);
+      showRoleNotification('admin', '🧼 Vendor Working (' + oid + ')', 'Vendor marked order ' + oid + ' as In Processing.', { orderId: oid, eventType: 'emp_working' });
+      renderEmployeePortal();
+      showToast(oid + ' • ' + tEmp('emp_toast_working'));
+      return;
     }
-    renderEmployeePortal();
-    showToast(oid + ' • ' + (nextSt === 'Ready for Delivery' ? tEmp('emp_toast_done') : tEmp('emp_toast_working')));
     return;
   }
   var vRecvBtn = e.target.closest('[data-vendor-confirm-recv]');

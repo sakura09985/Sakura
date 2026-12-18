@@ -316,6 +316,14 @@ var STAFF_I18N = {
     emp_chip_button: 'बटन टूटा',
     emp_toast_working: 'काम चालू दर्ज किया गया!',
     emp_toast_done: 'ऑर्डर तैयार दर्ज किया गया!',
+    emp_toast_reverted: 'वापस प्रोसेसिंग (Working) में भेजा गया!',
+    emp_ready_delay_msg: 'तैयार (Ready) कन्फर्म हो रहा है:',
+    emp_ready_delay_sub: '30 सेकंड तक किसी को नोटिफिकेशन नहीं जाएगा। गलती से क्लिक हुआ तो नीचे वापस दबाएं।',
+    emp_ready_delay_toast: '30 सेकंड का टाइमर चालू — 30s बाद सबको नोटिफिकेशन जाएगा!',
+    emp_revert_working_btn: 'वापस काम चालू (Working) करें',
+    emp_revert_confirm_title: '↩️ वापस प्रोसेसिंग में भेजें?',
+    emp_revert_confirm_desc: 'क्या आप ऑर्डर {ORDER} को वापस "काम चालू (In Processing)" में डालना चाहते हैं? यह एडमिन, राइडर और ग्राहक सभी के पास अपडेट हो जाएगा।',
+    emp_revert_confirm_ok: '✓ हाँ, वापस प्रोसेसिंग में डालें',
     emp_toast_recv_ok: 'कपड़ों की प्राप्ति और 18 घंटे का टाइमर चालू!',
     emp_toast_prob_sent: 'समस्या की रिपोर्ट एडमिन को भेज दी गई!',
     emp_notif_handover_title: '🤝 नया ऑर्डर प्राप्त हुआ',
@@ -388,7 +396,13 @@ var STAFF_I18N = {
     r_with_vendor_close_btn: '✓ ठीक है, वापस ऑर्डर्स पर जाएं',
     r_status_await_recv: 'रिसीव बाकी',
     r_vendor_not_received_msg: '🔒 वेंडर ने अभी रिसीव कन्फर्म नहीं किया है',
-    r_step_5b_btn: '✓ डबल जांच कर ली — दुकान पर प्राप्त हुए',
+    r_step_5_choose_vendor: 'किस वेंडर को कपड़े सौंपे? (चुनें)',
+    r_step_5b_ready_banner: 'वेंडर ने कपड़े तैयार कर दिए हैं:',
+    r_step_5b_btn: '✓ डबल जांच कर ली — वेंडर से कपड़े उठा लिए',
+    r_step_5c_title: 'चरण 5C • ग्राहक को डिलीवरी के लिए निकलें',
+    r_step_5c_hint: 'यह स्लाइड करने के बाद ही ग्राहक को आपकी लाइव लोकेशन और Out for Delivery मैसेज दिखेगा।',
+    bp_slide_start_delivery: 'स्लाइड करें • डिलीवरी के लिए निकलें',
+    r_out_for_del_toast: '🛵 डिलीवरी शुरू! ग्राहक को लाइव ट्रैकिंग भेज दी गई।',
     r_step_6_title: 'चरण 6 • ग्राहक को डिलीवरी और भुगतान',
     r_step_6_btn: '✅ हाँ, डिलीवर हो गया',
     r_collect_cash_lbl: 'ग्राहक से लेने हैं',
@@ -485,6 +499,14 @@ var STAFF_I18N = {
     emp_chip_button: 'Missing Button',
     emp_toast_working: 'Marked In Processing!',
     emp_toast_done: 'Marked Ready!',
+    emp_toast_reverted: 'Reverted back to In Processing!',
+    emp_ready_delay_msg: 'Confirming Ready in:',
+    emp_ready_delay_sub: 'No notification sent for 30s. Tap below if marked Ready by mistake.',
+    emp_ready_delay_toast: '30s timer started — notifications will send after 30s!',
+    emp_revert_working_btn: 'Back to Working (Cancel Ready)',
+    emp_revert_confirm_title: '↩️ Revert to In Processing?',
+    emp_revert_confirm_desc: 'Move order {ORDER} back to "In Processing"? This will update Admin, Rider, and Customer immediately.',
+    emp_revert_confirm_ok: '✓ Yes, Move Back to Processing',
     emp_toast_recv_ok: 'Receipt confirmed! 18h Express timer started.',
     emp_toast_prob_sent: 'Issue report sent to Admin!',
     emp_notif_handover_title: '🤝 New Order Handed Over',
@@ -557,7 +579,13 @@ var STAFF_I18N = {
     r_with_vendor_close_btn: '✓ OK, Back to Orders',
     r_status_await_recv: 'Awaiting Receipt',
     r_vendor_not_received_msg: '🔒 Vendor has not confirmed receipt yet',
-    r_step_5b_btn: '✓ Double-Checked — Received Back at Shop',
+    r_step_5_choose_vendor: 'Select Vendor for Handover:',
+    r_step_5b_ready_banner: 'Ready for pickup from Vendor:',
+    r_step_5b_btn: '✓ Double-Checked — Picked Up from Vendor',
+    r_step_5c_title: 'Step 5C • Head Out for Customer Delivery',
+    r_step_5c_hint: 'Customer live tracking & Out for Delivery alert start ONLY after you slide below.',
+    bp_slide_start_delivery: 'Slide to Start Delivery (Live GPS)',
+    r_out_for_del_toast: '🛵 Out for Delivery! Live tracking sent to customer.',
     r_step_6_title: 'Step 6 • Doorstep Delivery & Payment',
     r_step_6_btn: '✅ Mark Delivered',
     r_collect_cash_lbl: 'Collect from Customer',
@@ -680,7 +708,7 @@ function openStaffAccountView() {
 
   if (state.staffRole === 'admin') {
     accPane.innerHTML =
-      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">' +
+      '<div class="staff-sticky-back-bar">' +
         '<button type="button" id="staff-back-to-queue-btn" class="btn btn-subtle btn-sm">← Back</button>' +
         '<button type="button" id="staff-acc-sync-btn" class="btn btn-outline btn-sm">🔄 Sync Cloud</button>' +
       '</div>' +
@@ -703,6 +731,7 @@ function openStaffAccountView() {
           '<div style="display:grid;grid-template-columns:1fr;gap:7px;">' +
             '<button type="button" class="btn btn-outline btn-sm" style="justify-content:space-between;padding:10px 12px;" data-admin-open-controls-tab="branding"><span>🏪 Shop Pin, Logo, Offer Banner &amp; Contact</span><span>→</span></button>' +
             '<button type="button" class="btn btn-outline btn-sm" style="justify-content:space-between;padding:10px 12px;" data-admin-open-controls-tab="cloud"><span>☁️ Firebase, Safe Cache Cleaner &amp; Backup</span><span>→</span></button>' +
+            '<button type="button" class="btn btn-outline btn-sm" style="justify-content:space-between;padding:10px 12px;" data-admin-open-controls-tab="roster"><span>👥 Manage Vendors &amp; Riders (Names / Add)</span><span>→</span></button>' +
             '<button type="button" class="btn btn-outline btn-sm" style="justify-content:space-between;padding:10px 12px;" data-admin-open-controls-tab="security"><span>🔐 Role PINs &amp; Blocked Numbers</span><span>→</span></button>' +
             '<button type="button" class="btn btn-subtle btn-sm" style="justify-content:space-between;padding:10px 12px;border-color:var(--royal-border);color:var(--royal-deep);" id="admin-acc-quick-cache-clean-btn"><span>🧹 1-Tap Safe Cache Clean (Zero Data Loss)</span><span>⚡</span></button>' +
           '</div>' +
@@ -757,7 +786,7 @@ function openStaffAccountView() {
   }
 
   accPane.innerHTML =
-    '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">' +
+    '<div class="staff-sticky-back-bar">' +
       '<button type="button" id="staff-back-to-queue-btn" class="btn btn-subtle btn-sm">' + esc(backTxt) + '</button>' +
       '<span class="royal-badge">' + esc(badgeTxt) + '</span>' +
     '</div>' +
@@ -993,21 +1022,7 @@ document.addEventListener('click', function (e) {
         return;
       }
     }
-    if (state.staffRole === 'rider' && typeof computeRiderGeofenceState === 'function') {
-      var shLat = Number(state.settings.shopLat || 29.3854421);
-      var shLng = Number(state.settings.shopLng || 76.9487159);
-      var shGeo = computeRiderGeofenceState(shLat, shLng, RIDER_GEOFENCE_SHOP_M);
-      if (!shGeo.inside) {
-        verifyRiderGeofenceLive(shLat, shLng, RIDER_GEOFENCE_SHOP_M, function () {
-          if (typeof renderRiderFlowModalContent === 'function') renderRiderFlowModalContent();
-          showToast(tRider('bp_geo_unlocked'));
-        }, function (_, errMsg) {
-          showToast(errMsg || tRider('bp_geo_shop_far_toast'));
-          if (typeof renderRiderFlowModalContent === 'function') renderRiderFlowModalContent();
-        });
-        return;
-      }
-    }
+    // Rider can pick up cleaned garments from Vendor ANYWHERE (no Sakura Shop geofence required!)
     var items = Array.isArray(ord.items) ? ord.items : [];
     var pcs = getOrderTotalPiecesCount(ord);
     var chkHtml = items.length > 0
@@ -1018,11 +1033,11 @@ document.addEventListener('click', function (e) {
       : '<label style="display:flex;align-items:center;gap:8px;padding:8px 4px;font-size:13px;font-weight:800;"><input type="checkbox" data-hv-chk="1" style="width:18px;height:18px;accent-color:var(--royal);" /><span>All ' + (pcs || '') + ' cleaned garment(s) double-checked &amp; received back at Sakura Shop.</span></label>';
 
     openRiderStepConfirmModal({
-      title: '✓ Double-Check Return to Shop',
+      title: '✓ Double-Check Pickup from Vendor',
       desc: 'Verify all cleaned garments for <strong>' + esc(rOid) + '</strong> (' + esc(ord.customerName) + ') returned by Vendor:',
       checklistHtml: chkHtml,
       requireAllChecked: true,
-      okLabel: '✓ Confirm Received at Shop',
+      okLabel: '✓ Confirm Picked Up from Vendor',
       onConfirm: function () {
         var nowIso = new Date().toISOString();
         ord.shopReturnConfirmed = true;
@@ -1030,6 +1045,8 @@ document.addEventListener('click', function (e) {
         ord.shopReturnBy = state.staffRole === 'rider' ? 'Rider' : 'Admin';
         if (!ord.vendorReadyAt) ord.vendorReadyAt = nowIso;
         if (ord.status !== 'Delivered' && ord.status !== 'Cancelled') ord.status = 'Ready for Delivery';
+        // Do NOT unlock Customer live rider tracking yet — unlocks only when Rider starts Out for Delivery!
+        if (!ord.outForDelivery) ord.outForDelivery = false;
         writeJSON(KEYS.ORDERS, state.orders);
         pushOrderToCloud(ord);
         showRoleNotification('customer', '✨ Ready for Delivery (' + rOid + ')', 'Your order ' + rOid + ' is ready for doorstep delivery!', { orderId: rOid, targetPhone: ord.customerPhone, eventType: 'status_changed' });

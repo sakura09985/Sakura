@@ -33,14 +33,14 @@ function ensureStaffModuleLoaded(roleArg, onReadyArg) {
   var role = (typeof roleArg === 'string' && roleArg) ? roleArg.toLowerCase() : String(state.staffRole || 'admin').toLowerCase();
   var onReady = (typeof roleArg === 'function') ? roleArg : onReadyArg;
   var needed = [];
-  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=23-18');
+  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=23-19');
   if (role === 'rider') {
-    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=23-18');
+    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=23-19');
   } else if (role === 'employee') {
-    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=23-18');
+    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=23-19');
   } else {
-    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=23-18');
-    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=23-18');
+    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=23-19');
+    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=23-19');
   }
   if (!needed.length) {
     if (onReady) onReady();
@@ -371,7 +371,7 @@ function ensureChatbotModuleLoaded(onReady) {
     if (onReady) onReady();
     return;
   }
-  loadScriptsSequential(['./js/chatbot.js?v=23-18'], function () {
+  loadScriptsSequential(['./js/chatbot.js?v=23-19'], function () {
     if (onReady) { try { onReady(); } catch (err) {} }
   }, function () {
     showToast('Could not open support chat. Please check your connection.');
@@ -410,3 +410,164 @@ setInterval(function () {
     try { tickCustomerOrderTimers(); } catch (e) {}
   }
 }, 1000);
+
+
+/* =========================================================
+   GLOBAL LEFT-EDGE SWIPE-RIGHT-TO-GO-BACK GESTURE + HARDWARE BACK HANDLER
+   Works smoothly across Customer, Admin, Rider & Vendor portals!
+   ========================================================= */
+function performAppSmartBack() {
+  // 1. Close open dismissible modal (except mandatory GPS / Notification / Locked Feedback modals)
+  var openModals = document.querySelectorAll('.modal-backdrop.open');
+  if (openModals.length > 0) {
+    var topModal = openModals[openModals.length - 1];
+    var mId = topModal.id || '';
+    if (mId === 'modal-mandatory-location' || mId === 'modal-enable-notifications' || mId === 'modal-booking-gps-gate' || mId === 'modal-customer-feedback') {
+      return false;
+    }
+    topModal.classList.remove('open');
+    if (mId === 'modal-rider-flow' && typeof stopRiderFlowGpsWatch === 'function') stopRiderFlowGpsWatch();
+    return true;
+  }
+
+  // 2. Close Share Sheet if open
+  var shSheet = document.getElementById('share-sheet-backdrop');
+  if (shSheet && shSheet.classList.contains('open')) {
+    shSheet.classList.remove('open');
+    return true;
+  }
+
+  // 3. Staff Portal (Admin / Rider / Vendor) sub-pages
+  var staffScreen = document.getElementById('screen-staff');
+  if (staffScreen && staffScreen.classList.contains('active')) {
+    if (window.staffAccountOpen && typeof closeStaffAccountView === 'function') {
+      closeStaffAccountView();
+      if (state.staffRole === 'admin' && typeof renderAdminPortal === 'function') renderAdminPortal();
+      else if (state.staffRole === 'rider' && typeof renderRiderPortal === 'function') renderRiderPortal();
+      else if (state.staffRole === 'employee' && typeof renderEmployeePortal === 'function') renderEmployeePortal();
+      return true;
+    }
+    if (state.staffRole === 'admin') {
+      if (state.adminPage === 'controls' && state.adminTab === 'orders' && typeof adminActiveOrderId !== 'undefined' && adminActiveOrderId) {
+        adminActiveOrderId = null;
+        if (typeof renderAdminPortal === 'function') renderAdminPortal();
+        scrollAppToTop();
+        return true;
+      }
+      if (state.adminPage === 'controls' && (state.adminTab === 'branding' || state.adminTab === 'cloud' || state.adminTab === 'security' || state.adminTab === 'roster')) {
+        state.adminTab = 'orders';
+        if (typeof openStaffAccountView === 'function') openStaffAccountView();
+        var box = document.getElementById('admin-power-expand-box');
+        var arr = document.getElementById('admin-power-arrow');
+        if (box) box.style.display = 'flex';
+        if (arr) arr.textContent = '▴';
+        return true;
+      }
+      if (state.adminPage === 'home' && state.adminHomeDetail) {
+        state.adminHomeDetail = null;
+        if (typeof renderAdminPortal === 'function') renderAdminPortal();
+        scrollAppToTop();
+        return true;
+      }
+      if (state.adminPage === 'notifications') {
+        state.adminPage = 'home';
+        if (typeof renderAdminPortal === 'function') renderAdminPortal();
+        scrollAppToTop();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // 4. Customer Portal: Step back from filtered category to Home All Categories
+  var custScreen = document.getElementById('screen-customer');
+  if (custScreen && custScreen.classList.contains('active')) {
+    if (typeof currentCustomerTab !== 'undefined' && currentCustomerTab === 'home' && state.selectedCategoryId && state.selectedCategoryId !== 'ALL') {
+      state.selectedCategoryId = 'ALL';
+      if (typeof syncCustomerTopbarHeader === 'function') syncCustomerTopbarHeader();
+      if (typeof renderQuickCategoryGrid === 'function') renderQuickCategoryGrid();
+      if (typeof renderCatalog === 'function') renderCatalog();
+      scrollAppToTop();
+      return true;
+    }
+  }
+  return false;
+}
+
+(function wireLeftEdgeSwipeBackGesture() {
+  var pill = document.getElementById('edge-swipe-back-pill');
+  var EDGE_ZONE_PX = 28;
+  var TRIGGER_DX = 64;
+  var active = false;
+  var startX = 0;
+  var startY = 0;
+  var curDx = 0;
+
+  function resetPill() {
+    if (!pill) return;
+    pill.classList.remove('dragging', 'ready');
+    pill.style.opacity = '0';
+    pill.style.transform = 'translate3d(0px, -50%, 0)';
+  }
+
+  document.addEventListener('touchstart', function (ev) {
+    if (ev.touches.length !== 1) return;
+    var t = ev.touches[0];
+    if (t.clientX > EDGE_ZONE_PX) return;
+    // Never fight swipe sliders or interactive maps!
+    if (ev.target && ev.target.closest && ev.target.closest('.bp-swipe-track, .sakura-map, .map-picker-box, .rider-fs-wrap')) return;
+    active = true;
+    startX = t.clientX;
+    startY = t.clientY;
+    curDx = 0;
+  }, { passive: true });
+
+  document.addEventListener('touchmove', function (ev) {
+    if (!active || ev.touches.length !== 1) return;
+    var t = ev.touches[0];
+    var dx = t.clientX - startX;
+    var dy = t.clientY - startY;
+    if (dx <= 0 || Math.abs(dy) > Math.abs(dx) * 0.85) {
+      if (curDx === 0 && Math.abs(dy) > 14) active = false;
+      return;
+    }
+    curDx = Math.min(96, dx);
+    if (curDx > 10 && pill) {
+      pill.classList.add('dragging');
+      pill.classList.toggle('ready', curDx >= TRIGGER_DX);
+      pill.style.opacity = String(Math.min(1, curDx / TRIGGER_DX));
+      pill.style.transform = 'translate3d(' + Math.round(curDx * 0.72) + 'px, -50%, 0)';
+    }
+  }, { passive: true });
+
+  function finishEdgeSwipe() {
+    if (!active) return;
+    active = false;
+    var didSwipe = curDx >= TRIGGER_DX;
+    curDx = 0;
+    resetPill();
+    if (didSwipe) {
+      if (performAppSmartBack()) {
+        try { if (navigator.vibrate) navigator.vibrate(25); } catch (e) {}
+      }
+    }
+  }
+
+  document.addEventListener('touchend', finishEdgeSwipe, { passive: true });
+  document.addEventListener('touchcancel', finishEdgeSwipe, { passive: true });
+
+  // Android System Back Gesture / Back Button support (keeps user inside app instead of exiting!)
+  try {
+    window.history.replaceState({ sakuraNav: 'root' }, '');
+    window.history.pushState({ sakuraNav: 'guard' }, '');
+    window.addEventListener('popstate', function () {
+      var handled = performAppSmartBack();
+      if (handled) {
+        try { window.history.pushState({ sakuraNav: 'guard' }, ''); } catch (e) {}
+      } else {
+        // Re-arm guard so accidental single back doesn't abruptly close PWA/APK
+        try { window.history.pushState({ sakuraNav: 'guard' }, ''); } catch (e) {}
+      }
+    });
+  } catch (e) {}
+})();

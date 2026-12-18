@@ -274,24 +274,63 @@ function enterCustomerApp() {
   setTimeout(scrollAppToTop, 220);
 }
 
+var currentCustomerTab = 'home';
+
+function syncCustomerTopbarHeader() {
+  var backBtn = document.getElementById('cust-topbar-back-btn');
+  var logoEl = document.getElementById('cust-topbar-logo');
+  var titleEl = document.getElementById('cust-topbar-title');
+  var addrSub = document.getElementById('topbar-address-trigger');
+  if (!titleEl) return;
+
+  var isHome = currentCustomerTab === 'home';
+  var isCatOpen = isHome && state.selectedCategoryId && state.selectedCategoryId !== 'ALL';
+
+  if (isCatOpen) {
+    var catObj = (state.catalog || []).find(function (c) { return c && c.id === state.selectedCategoryId; });
+    if (backBtn) backBtn.style.display = 'inline-flex';
+    if (logoEl) logoEl.style.display = 'none';
+    titleEl.textContent = (catObj && catObj.name) ? catObj.name : 'Category';
+    if (addrSub) addrSub.style.display = '';
+  } else if (isHome) {
+    if (backBtn) backBtn.style.display = 'none';
+    if (logoEl) logoEl.style.display = '';
+    titleEl.textContent = 'Sakura Dry Cleaners';
+    if (addrSub) addrSub.style.display = '';
+  } else {
+    // Bottom nav main tabs (Cart, Orders, Account): NO Back button & NO repeated "Sakura Dry Cleaners" title!
+    var tabTitles = {
+      cart: 'My Garment Bag',
+      orders: 'My Orders',
+      account: 'My Account'
+    };
+    if (backBtn) backBtn.style.display = 'none';
+    if (logoEl) logoEl.style.display = 'none';
+    titleEl.textContent = tabTitles[currentCustomerTab] || 'Sakura';
+    if (addrSub) addrSub.style.display = (currentCustomerTab === 'cart') ? '' : 'none';
+  }
+}
+
 function switchCustomerTab(tabName) {
+  currentCustomerTab = tabName || 'home';
   var topbar = document.querySelector('#screen-customer .app-topbar');
   if (topbar) {
-    topbar.classList.toggle('topbar-plain', tabName !== 'home');
+    topbar.classList.toggle('topbar-plain', currentCustomerTab !== 'home');
   }
   var panes = document.querySelectorAll('.tab-pane');
   for (var i = 0; i < panes.length; i++) panes[i].classList.remove('active');
-  var target = document.getElementById('tab-' + tabName);
+  var target = document.getElementById('tab-' + currentCustomerTab);
   if (target) target.classList.add('active');
 
   var navBtns = document.querySelectorAll('.nav-btn');
   for (var j = 0; j < navBtns.length; j++) {
-    navBtns[j].classList.toggle('active', navBtns[j].getAttribute('data-tab') === tabName);
+    navBtns[j].classList.toggle('active', navBtns[j].getAttribute('data-tab') === currentCustomerTab);
   }
 
-  if (tabName === 'cart') renderCart();
-  if (tabName === 'orders') renderCustomerOrders();
-  if (tabName === 'account') renderAccountTab();
+  syncCustomerTopbarHeader();
+  if (currentCustomerTab === 'cart') renderCart();
+  if (currentCustomerTab === 'orders') renderCustomerOrders();
+  if (currentCustomerTab === 'account') renderAccountTab();
   scrollAppToTop();
 }
 
@@ -1670,6 +1709,7 @@ document.getElementById('quick-category-grid').addEventListener('click', functio
   if (!btn) return;
   var id = btn.getAttribute('data-select-cat');
   state.selectedCategoryId = (state.selectedCategoryId === id) ? 'ALL' : id;
+  syncCustomerTopbarHeader();
   renderQuickCategoryGrid();
   renderCatalog();
   var catBox = document.getElementById('catalog-container');
@@ -2733,3 +2773,17 @@ function checkAndShowPendingFeedbackModal(preferredOrderId) {
   screenEl.addEventListener('touchend', onTouchFinish);
   screenEl.addEventListener('touchcancel', onTouchFinish);
 })();
+
+
+var custTopbarBackEl = document.getElementById('cust-topbar-back-btn');
+if (custTopbarBackEl) {
+  custTopbarBackEl.addEventListener('click', function () {
+    if (state.selectedCategoryId && state.selectedCategoryId !== 'ALL') {
+      state.selectedCategoryId = 'ALL';
+      syncCustomerTopbarHeader();
+      renderQuickCategoryGrid();
+      renderCatalog();
+      scrollAppToTop();
+    }
+  });
+}

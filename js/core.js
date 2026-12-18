@@ -111,8 +111,40 @@ var DEFAULT_SETTINGS = {
   riderGpsIntervalSec: 5,
   promoBannerActive: false,
   promoBannerText: '',
-  blockedPhones: []
+  blockedPhones: [],
+  vendors: [
+    { id: 'VENDOR-01', name: 'Chauhan' },
+    { id: 'VENDOR-02', name: 'Vendor 2' }
+  ],
+  riders: [
+    { id: 'RDR-01', name: 'Rider 1' }
+  ]
 };
+
+function getConfiguredVendorsList() {
+  var list = (state.settings && Array.isArray(state.settings.vendors) && state.settings.vendors.length)
+    ? state.settings.vendors
+    : DEFAULT_SETTINGS.vendors;
+  return list.filter(function (v) { return v && v.id && v.name; });
+}
+
+function getConfiguredRidersList() {
+  var list = (state.settings && Array.isArray(state.settings.riders) && state.settings.riders.length)
+    ? state.settings.riders
+    : DEFAULT_SETTINGS.riders;
+  return list.filter(function (r) { return r && r.id && r.name; });
+}
+
+function getVendorDisplayName(vendorId, fallbackName) {
+  if (fallbackName && String(fallbackName).trim()) return String(fallbackName).trim();
+  var cleanId = String(vendorId || '').trim().toUpperCase();
+  if (!cleanId) return 'Vendor';
+  var list = getConfiguredVendorsList();
+  for (var i = 0; i < list.length; i++) {
+    if (String(list[i].id || '').toUpperCase() === cleanId) return list[i].name;
+  }
+  return cleanId;
+}
 
 var DEFAULT_PINS = {
   admin: '123456',
@@ -724,6 +756,23 @@ var lastLocalCatalogWriteAt = 0;
 var CATALOG_MIRROR_PATH = 'orderPhotos/__sakura_catalog_mirror__';
 var CATALOG_VER_PATH = 'orderPhotos/__sakura_catalog_ver__';
 var CACHE_BUST_PATH = 'orderPhotos/__sakura_cache_bust__';
+var STAFF_ROSTER_PATH = 'orderPhotos/__sakura_staff_roster__';
+
+function pushStaffRosterToCloud(onDone) {
+  writeJSON(KEYS.SETTINGS, state.settings);
+  if (!getFirebaseBaseUrl()) { if (onDone) onDone(false); return; }
+  var rosterPayload = {
+    vendors: getConfiguredVendorsList(),
+    riders: getConfiguredRidersList(),
+    updatedAt: new Date().toISOString()
+  };
+  sendDirectFirebase('PUT', STAFF_ROSTER_PATH, rosterPayload, function (_, okMirror) {
+    if (!okMirror) enqueueCloudWrite('PUT', STAFF_ROSTER_PATH, rosterPayload);
+    pushConfigToCloud(function (okCfg) {
+      if (onDone) onDone(okMirror || okCfg);
+    });
+  });
+}
 
 function getLocalCacheBustVer() {
   try { return String(localStorage.getItem(KEYS.CACHE_BUST_VER) || ''); } catch (e) { return ''; }
@@ -1020,7 +1069,7 @@ function computeStateFingerprint() {
       s: state.settings,
       cLen: (state.catalog || []).length, cVer: getLocalCatalogVer(),
       o: (state.orders || []).map(function (x) {
-        return [x.orderId, x.status, x.hiddenForCustomer, x.editedAt, x.cancelPendingUntil, x.deliveryType, x.addressText, x.note, x.riderAppointed, x.riderArrivedAtLocation, x.riderDamageChecked, x.handoverConfirmed, x.vendorReceived, x.vendorReadyAt, x.shopReturnConfirmed, x.vendorIssueNote, x.riderDeliveryArrived, x.paymentStatus, x.paymentMode, x.finalBillAmount, !!x.hasBillPhoto, x.billPhotoSentAt, x.assignedEmployeeId, !!(x.customerFeedback && x.customerFeedback.rating), !!x.feedbackDismissedByCustomer, (x.items || []).length, Number(x.photoCount || (x.photos || []).length), Number(x.pendingPhotoCount || (x.pendingPhotos || []).length)];
+        return [x.orderId, x.status, x.hiddenForCustomer, x.editedAt, x.cancelPendingUntil, x.deliveryType, x.addressText, x.note, x.riderAppointed, x.riderArrivedAtLocation, x.riderDamageChecked, x.handoverConfirmed, x.vendorReceived, x.vendorReadyAt, x.shopReturnConfirmed, x.vendorIssueNote, !!x.outForDelivery, x.riderDeliveryArrived, x.paymentStatus, x.paymentMode, x.finalBillAmount, !!x.hasBillPhoto, x.billPhotoSentAt, x.assignedEmployeeId, x.assignedVendorName, !!(x.customerFeedback && x.customerFeedback.rating), !!x.feedbackDismissedByCustomer, (x.items || []).length, Number(x.photoCount || (x.photos || []).length), Number(x.pendingPhotoCount || (x.pendingPhotos || []).length)];
       }),
       rl: state.riderLive ? [state.riderLive.active, state.riderLive.lat, state.riderLive.lng, state.riderLive.updatedAt] : null,
       rCnt: Object.keys(state.referrals || {}).length,
@@ -1079,7 +1128,7 @@ function pullAllFromCloud(showFeedback, onComplete) {
   var needLogo = !!showFeedback || (nowMs - lastLogoPullAt) > 300000;
   var needCustomers = (activeRole === 'admin') && (!!showFeedback || (nowMs - lastCustomersPullAt) > 45000);
   var needRiderLive = (activeRole === 'admin') || (activeRole === 'customer' && (state.orders || []).some(function (o) {
-    return o && o.customerPhone === state.activePhone && o.status !== 'Delivered' && o.status !== 'Cancelled' && (o.riderAppointed || o.riderArrivedAtLocation);
+    return o && normalizeIndianPhone10(o.customerPhone) === normalizeIndianPhone10(state.activePhone) && isOrderLiveTrackableByCustomer(o);
   }));
   var needNotifs = !!activeRole && !(activeRole === 'rider' && !(state.riderLive && state.riderLive.active));
 
@@ -1233,6 +1282,31 @@ function pullAllFromCloud(showFeedback, onComplete) {
         }
         writeJSON(KEYS.DELETED_ORDERS, deletedOrdersMap);
       }
+    }
+
+    // Sync Multi-Vendor & Multi-Rider Roster from writable mirror so Rider/Vendor phones always see Admin's latest names!
+    if (!configProtected) {
+      sendDirectFirebase('GET', STAFF_ROSTER_PATH, null, function (rDoc, okR) {
+        if (okR && rDoc && typeof rDoc === 'object') {
+          var rosterChanged = false;
+          if (Array.isArray(rDoc.vendors) && rDoc.vendors.length) {
+            if (JSON.stringify(state.settings.vendors) !== JSON.stringify(rDoc.vendors)) {
+              state.settings.vendors = rDoc.vendors;
+              rosterChanged = true;
+            }
+          }
+          if (Array.isArray(rDoc.riders) && rDoc.riders.length) {
+            if (JSON.stringify(state.settings.riders) !== JSON.stringify(rDoc.riders)) {
+              state.settings.riders = rDoc.riders;
+              rosterChanged = true;
+            }
+          }
+          if (rosterChanged) {
+            writeJSON(KEYS.SETTINGS, state.settings);
+            rerenderActiveViews();
+          }
+        }
+      });
     }
 
     // Check Admin Remote Safe Cache-Bust Signal (flushes stale phone caches safely without logout or data loss)
@@ -2855,6 +2929,22 @@ function setFloatingRiderBarMinimized(minimized) {
   }
 }
 
+// Customer can ONLY track Rider live during:
+// 1) Pickup leg (status === 'Pickup Requested' AND rider started heading to pickup)
+// 2) Final Delivery leg (Rider explicitly started Out for Delivery to customer's doorstep!)
+// NEVER during Picked Up, In Processing, or Ready for Delivery before Rider starts delivery!
+function isOrderLiveTrackableByCustomer(ord) {
+  if (!ord) return false;
+  if (ord.status === 'Delivered' || ord.status === 'Cancelled') return false;
+  if (ord.status === 'Pickup Requested' && (ord.riderAppointed || ord.riderArrivedAtLocation)) {
+    return true;
+  }
+  if (ord.outForDelivery || ord.riderDeliveryArrived) {
+    return true;
+  }
+  return false;
+}
+
 function updateFloatingRiderTrackerBar() {
   var bar = document.getElementById('floating-rider-bar');
   var restoreBtn = document.getElementById('floating-rider-restore-btn');
@@ -2867,7 +2957,7 @@ function updateFloatingRiderTrackerBar() {
   if (cust && Array.isArray(state.orders)) {
     for (var i = 0; i < state.orders.length; i++) {
       var o = state.orders[i];
-      if (o && normalizeIndianPhone10(o.customerPhone) === normalizeIndianPhone10(cust.phone) && (o.riderAppointed || o.riderArrivedAtLocation || o.riderDeliveryArrived) && o.status !== 'Delivered' && o.status !== 'Cancelled') {
+      if (o && normalizeIndianPhone10(o.customerPhone) === normalizeIndianPhone10(cust.phone) && isOrderLiveTrackableByCustomer(o)) {
         activeOrd = o;
         break;
       }
@@ -2882,22 +2972,25 @@ function updateFloatingRiderTrackerBar() {
   }
 
   var oid = activeOrd.orderId;
+  var isDelLeg = !!(activeOrd.outForDelivery || activeOrd.riderDeliveryArrived);
   var delArrived = !!activeOrd.riderDeliveryArrived;
-  var arrived = delArrived || !!activeOrd.riderArrivedAtLocation;
-  var arrivalKey = oid + ':' + (delArrived ? 'del' : (arrived ? 'pick' : 'way'));
+  var pickArrived = !isDelLeg && !!activeOrd.riderArrivedAtLocation;
+  var arrived = delArrived || pickArrived;
+  var arrivalKey = oid + ':' + (delArrived ? 'del_arr' : (isDelLeg ? 'del_way' : (pickArrived ? 'pick_arr' : 'pick_way')));
 
-  // Auto-expand once if rider freshly arrives at the customer's doorstep so they never miss it!
-  if (arrived && window.__sakuraRiderBarArrivedNotifiedKey !== arrivalKey) {
+  if ((arrived || isDelLeg) && window.__sakuraRiderBarArrivedNotifiedKey !== arrivalKey) {
     window.__sakuraRiderBarArrivedNotifiedKey = arrivalKey;
     window.__sakuraRiderBarMinimized = false;
   }
 
   titleEl.textContent = delArrived
     ? ('📍 Rider at Doorstep for Delivery (' + oid + ')')
-    : (arrived ? ('📍 Rider Arrived at Location (' + oid + ')') : ('🛵 Rider Appointed (' + oid + ')'));
+    : (isDelLeg
+        ? ('🛵 Out for Delivery (' + oid + ')')
+        : (pickArrived ? ('📍 Rider Arrived for Pickup (' + oid + ')') : ('🛵 Rider On Way for Pickup (' + oid + ')')));
   subEl.textContent = arrived
     ? 'Swipe down or tap ▾ to hide • Tap View to track'
-    : 'Rider is heading to your location • Swipe down to hide';
+    : (isDelLeg ? 'Your cleaned garments are on the way • Tap View to track' : 'Rider is heading to your doorstep • Swipe down to hide');
   bar.setAttribute('data-track-order-id', oid);
   bar.classList.add('visible');
   bar.classList.toggle('minimized', !!window.__sakuraRiderBarMinimized);
