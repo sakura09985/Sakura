@@ -3199,3 +3199,134 @@
       color: #FFFFFF;
       border-color: var(--royal-deep);
     }
+
+
+    /* Compact Full-Page Admin Topbar (Black bar kept, brand text replaced with quick tools) */
+    .staff-topbar.admin-compact {
+      padding: calc(8px + var(--safe-top)) 12px 8px;
+    }
+    .admin-topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: 1;
+      min-width: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .admin-topbar-actions::-webkit-scrollbar { display: none; }
+    .admin-top-pill {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: #151922;
+      color: #F8FAFC;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .admin-top-pill:active {
+      background: #1D4ED8;
+      border-color: #3B82F6;
+    }
+    .admin-top-pill.is-express {
+      border-color: rgba(245, 158, 11, 0.5);
+      background: rgba(245, 158, 11, 0.14);
+      color: #FCD34D;
+    }
+    .admin-top-badge {
+      display: none;
+      min-width: 17px;
+      height: 17px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: #DC2626;
+      color: #FFFFFF;
+      font-size: 10px;
+      font-weight: 900;
+      align-items: center;
+      justify-content: center;
+    }
+    .admin-top-badge.visible {
+      display: inline-flex;
+    }
+    #screen-staff.admin-fullpage #staff-portal-body,
+    #screen-staff.admin-fullpage #staff-account-pane {
+      max-width: 780px;
+      padding-left: 10px;
+      padding-right: 10px;
+      padding-top: 10px;
+    }
+
+    /* Compact Admin Orders List Cards */
+    .admin-ord-compact-card {
+      background: var(--white);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 11px 13px;
+      cursor: pointer;
+      transition: border-color 0.14s ease, transform 0.12s ease;
+    }
+    .admin-ord-compact-card:active {
+      transform: scale(0.99);
+      border-color: var(--royal);
+    }
+    .admin-ord-compact-card.is-express {
+      border-left: 4px solid #F59E0B;
+    }
+    .admin-ord-compact-card.is-pending-danger {
+      border-color: var(--danger-border);
+      background: rgba(220, 38, 38, 0.04);
+    }
+
+    /* Full-Page Order Detail Top Header */
+    .admin-ord-detail-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: #0F172A;
+      color: #FFFFFF;
+      margin-bottom: 10px;
+      border: 1px solid #1E3A8A;
+    }
+
+    /* HD Bill Photo Preview Box */
+    .admin-bill-preview-box {
+      margin-top: 8px;
+      padding: 10px;
+      border-radius: 10px;
+      background: var(--white);
+      border: 1.5px solid var(--royal-border);
+    }
+    .admin-bill-thumb {
+      width: 100%;
+      max-height: 220px;
+      object-fit: contain;
+      border-radius: 8px;
+      background: var(--pearl);
+      border: 1px solid var(--border);
+      display: block;
+      cursor: zoom-in;
+    }
+    .admin-undo-banner {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(220, 38, 38, 0.10);
+      border: 1.5px solid var(--danger-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }

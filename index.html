@@ -12,7 +12,7 @@
   <link id="sakura-favicon" rel="icon" type="image/png" href="./icon-192.png" />
   <link id="sakura-apple-icon" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="sakura-manifest" rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css?v=23-17" />
+  <link rel="stylesheet" href="./styles.css?v=23-18" />
 
   <script>
     (function () {
@@ -491,17 +491,30 @@
 
     <!-- SCREEN D: STAFF PORTALS -->
     <section id="screen-staff" class="screen">
-      <div class="staff-topbar">
-        <div style="max-width:720px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;">
-          <div style="display:flex;align-items:center;gap:10px;">
+      <div id="staff-topbar" class="staff-topbar">
+        <div style="max-width:780px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <div id="staff-topbar-brand-wrap" style="display:flex;align-items:center;gap:10px;min-width:0;">
             <img data-sakura-logo src="./icon-192.png" alt="Sakura Dry Cleaners" class="sakura-logo-img" style="width:36px;height:36px;" />
             <div>
               <div style="font-size:15px;font-weight:800;">Sakura Dry Cleaners</div>
               <div id="staff-role-badge" style="font-size:11.5px;color:#93C5FD;font-weight:700;">STAFF PORTAL</div>
             </div>
           </div>
-          <div style="display:flex;align-items:center;gap:6px;">
-            <button type="button" id="staff-account-icon-btn" title="Staff Account & Settings" aria-label="Staff Account & Settings" style="width:38px;height:38px;border-radius:999px;border:1.5px solid #3B82F6;background:#111827;color:#FFFFFF;display:inline-flex;align-items:center;justify-content:center;font-size:17px;cursor:pointer;box-shadow:0 0 10px rgba(37,99,235,0.35);">👤</button>
+          <div id="admin-topbar-actions" class="admin-topbar-actions" style="display:none;">
+            <img data-sakura-logo src="./icon-192.png" alt="Sakura" class="sakura-logo-img" style="width:28px;height:28px;flex-shrink:0;" />
+            <button type="button" class="admin-top-pill" data-admin-open-controls-tab="orders" title="Active Orders &amp; Bills">
+              <span>📦</span><span id="admin-top-orders-cnt">0</span>
+            </button>
+            <button type="button" class="admin-top-pill is-express" data-admin-home-card="express" title="Active Express Orders">
+              <span>⚡</span><span id="admin-top-express-cnt">0</span>
+            </button>
+            <button type="button" class="admin-top-pill" data-admin-nav="notifications" title="Admin Alerts">
+              <span>🔔</span><span id="admin-nav-notif-badge" class="admin-top-badge">0</span>
+            </button>
+            <button type="button" class="admin-top-pill" data-staff-pull-cloud="1" title="Sync Firebase Now">🔄</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            <button type="button" id="staff-account-icon-btn" title="Account &amp; Power Controls" aria-label="Account &amp; Power Controls" style="width:36px;height:36px;border-radius:999px;border:1.5px solid #3B82F6;background:#111827;color:#FFFFFF;display:inline-flex;align-items:center;justify-content:center;font-size:16px;cursor:pointer;box-shadow:0 0 10px rgba(37,99,235,0.35);">👤</button>
           </div>
         </div>
       </div>
@@ -1081,13 +1094,13 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="./js/catalog-data.js?v=23-17"></script>
-  <script src="./js/core.js?v=23-17"></script>
-  <script src="./js/map.js?v=23-17"></script>
-  <script src="./js/weather.js?v=23-17"></script>
-  <script src="./js/customer.js?v=23-17"></script>
-  <script src="./js/chatbot.js?v=23-17"></script>
-  <script src="./js/boot.js?v=23-17"></script>
+  <script src="./js/catalog-data.js?v=23-18"></script>
+  <script src="./js/core.js?v=23-18"></script>
+  <script src="./js/map.js?v=23-18"></script>
+  <script src="./js/weather.js?v=23-18"></script>
+  <script src="./js/customer.js?v=23-18"></script>
+  <script src="./js/chatbot.js?v=23-18"></script>
+  <script src="./js/boot.js?v=23-18"></script>
   <script>
     (function () {
       function forceHideSplashFallback() {
