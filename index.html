@@ -12,7 +12,7 @@
   <link id="sakura-favicon" rel="icon" type="image/png" href="./icon-192.png" />
   <link id="sakura-apple-icon" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="sakura-manifest" rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css?v=23-22" />
+  <link rel="stylesheet" href="./styles.css?v=23-23" />
 
   <script>
     (function () {
@@ -442,8 +442,27 @@
                 <a id="open-privacy-policy-link" href="https://sakura09985.github.io/Sakura/privacy.html" target="_blank" rel="noopener" class="btn btn-subtle btn-sm" style="padding:9px 10px;font-size:12px;text-decoration:none;">🔒 Privacy Policy</a>
               </div>
               <button type="button" id="customer-logout-btn" class="btn btn-outline btn-block btn-sm" style="padding:9px 12px;font-size:12.5px;">🔄 Switch / Logout</button>
-              <button type="button" id="open-delete-account-btn" class="btn btn-subtle btn-block btn-sm" style="padding:8px 12px;font-size:12px;color:var(--red);border-color:var(--danger-border);">🗑️ Delete My Account &amp; Data</button>
+              <details class="acc-manage-accordion">
+                <summary class="acc-manage-summary">
+                  <span>Account &amp; Data Options</span>
+                  <span class="acc-manage-chevron" aria-hidden="true">▾</span>
+                </summary>
+                <div class="acc-manage-body">
+                  <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px;line-height:1.4;">
+                    Permanently remove your Sakura profile, saved addresses, and account data.
+                  </div>
+                  <button type="button" id="open-delete-account-btn" class="btn btn-subtle btn-block btn-sm" style="padding:8px 12px;font-size:12px;color:var(--red);border-color:var(--danger-border);">🗑️ Delete My Account &amp; Data</button>
+                </div>
+              </details>
             </div>
+
+            <footer class="acc-brand-watermark" aria-label="Sakura Brand Information">
+              <div class="acc-wm-wordmark">SAKURA<sup class="acc-wm-tm">™</sup></div>
+              <div class="acc-wm-enterprise">A Sakura Group<sup class="acc-wm-tm-sm">™</sup> Enterprise</div>
+              <div class="acc-wm-version">Version v1.1</div>
+              <div class="acc-wm-credit">Founded &amp; Developed by <strong>Naman Sharma</strong></div>
+              <div class="acc-wm-meta">Crafted in Panipat, India &bull; &copy; 2026 Sakura Group<sup class="acc-wm-tm-sm">™</sup></div>
+            </footer>
           </div>
         </div>
       </main>
@@ -1096,13 +1115,13 @@
   <div id="edge-swipe-back-pill" class="edge-swipe-back-pill" aria-hidden="true">←</div>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/catalog-data.js?v=23-22"></script>
-  <script src="./js/core.js?v=23-22"></script>
-  <script src="./js/map.js?v=23-22"></script>
-  <script src="./js/weather.js?v=23-22"></script>
-  <script src="./js/customer.js?v=23-22"></script>
-  <script src="./js/chatbot.js?v=23-22"></script>
-  <script src="./js/boot.js?v=23-22"></script>
+  <script src="./js/catalog-data.js?v=23-23"></script>
+  <script src="./js/core.js?v=23-23"></script>
+  <script src="./js/map.js?v=23-23"></script>
+  <script src="./js/weather.js?v=23-23"></script>
+  <script src="./js/customer.js?v=23-23"></script>
+  <script src="./js/chatbot.js?v=23-23"></script>
+  <script src="./js/boot.js?v=23-23"></script>
   <script>
     (function () {
       function forceHideSplashFallback() {

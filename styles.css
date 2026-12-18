@@ -3495,3 +3495,110 @@
       justify-content: center;
       box-shadow: 0 8px 22px rgba(12, 131, 31, 0.35);
     }
+
+
+    /* Subtle Account & Data Options Accordion (Play Store Compliant, Clean UI) */
+    .acc-manage-accordion {
+      margin-top: 2px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--pearl);
+      overflow: hidden;
+    }
+    .acc-manage-summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+    }
+    .acc-manage-summary::-webkit-details-marker {
+      display: none;
+    }
+    .acc-manage-chevron {
+      font-size: 12px;
+      transition: transform 0.18s ease;
+    }
+    .acc-manage-accordion[open] .acc-manage-chevron {
+      transform: rotate(180deg);
+    }
+    .acc-manage-body {
+      padding: 9px 12px 11px;
+      border-top: 1px dashed var(--border);
+    }
+
+    /* Professional Big App Bottom Brand Watermark (No Logo — Pure Typography) */
+    .acc-brand-watermark {
+      margin-top: 18px;
+      padding: 18px 10px 14px;
+      text-align: center;
+      user-select: none;
+      border-top: 1px dashed var(--border);
+    }
+    .acc-wm-wordmark {
+      font-size: 38px;
+      font-weight: 900;
+      letter-spacing: 0.18em;
+      line-height: 1.05;
+      color: rgba(15, 23, 42, 0.16);
+      padding-left: 0.18em;
+    }
+    html[data-theme="dark"] .acc-wm-wordmark {
+      color: rgba(248, 250, 252, 0.15);
+    }
+    .acc-wm-tm {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0;
+      vertical-align: super;
+      margin-left: 2px;
+      opacity: 0.9;
+    }
+    .acc-wm-tm-sm {
+      font-size: 8.5px;
+      font-weight: 800;
+      vertical-align: super;
+      margin-left: 1px;
+    }
+    .acc-wm-enterprise {
+      margin-top: 5px;
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      opacity: 0.85;
+    }
+    .acc-wm-version {
+      display: inline-block;
+      margin-top: 8px;
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: var(--pearl);
+      border: 1px solid var(--border);
+      font-size: 10.5px;
+      font-weight: 800;
+      color: var(--muted);
+    }
+    .acc-wm-credit {
+      margin-top: 9px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .acc-wm-credit strong {
+      color: var(--text-secondary);
+      font-weight: 800;
+    }
+    .acc-wm-meta {
+      margin-top: 3px;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--muted);
+      opacity: 0.82;
+    }
