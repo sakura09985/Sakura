@@ -27,6 +27,7 @@ var KEYS = {
   CATALOG_BUNDLE_VER: 'sakura_catalog_bundle_ver_v1',
   FEEDBACK_DISMISSED: 'sakura_feedback_dismissed_v1',
   CACHE_BUST_VER: 'sakura_cache_bust_ver_v1',
+  FULL_RESET_VER: 'sakura_full_reset_ver_v1',
   SETTINGS: 'sakura_settings_v1',
   PINS: 'sakura_pins_v1',
   STAFF_ROLE: 'sakura_staff_role_v1',
@@ -834,6 +835,166 @@ var CATALOG_MIRROR_PATH = 'orderPhotos/__sakura_catalog_mirror__';
 var CATALOG_VER_PATH = 'orderPhotos/__sakura_catalog_ver__';
 var CACHE_BUST_PATH = 'orderPhotos/__sakura_cache_bust__';
 var STAFF_ROSTER_PATH = 'orderPhotos/__sakura_staff_roster__';
+var FULL_RESET_PATH = 'orderPhotos/__sakura_full_reset__';
+
+function getLocalFullResetVer() {
+  try { return String(localStorage.getItem(KEYS.FULL_RESET_VER) || ''); } catch (e) { return ''; }
+}
+
+function setLocalFullResetVer(ver) {
+  try { if (ver) localStorage.setItem(KEYS.FULL_RESET_VER, String(ver)); } catch (e) {}
+}
+
+// Neutralizes ALL customer accounts, saved profiles, archived profiles, orders, cart, referrals,
+// notifications & pending sync queue on THIS phone — while keeping 100% of app structure,
+// Catalog Rates/Discounts, Shop Pin, Logo, Settings, PINs & Firebase Config intact!
+function wipeLocalUserDataToNeutral(wipeStaffNonAdmin, keepAdminOpen) {
+  // 1. Clear pending sync queue first so old offline data can NEVER re-upload to Firebase!
+  syncQueue = [];
+  try { saveSyncQueue(); } catch (e) {}
+
+  // 2. Wipe in-memory user/order state
+  state.activePhone = '';
+  state.customers = {};
+  state.orders = [];
+  state.cart = {};
+  state.referrals = {};
+  state.notifications = [];
+  state.riderLive = { active: false, lat: null, lng: null, orderId: '', riderId: '', updatedAt: '' };
+  deletedOrdersMap = {};
+  localOrderWriteTimestamps = {};
+  window.__sakuraSessionFeedbackDismissed = {};
+
+  // 3. Wipe ALL user/order/login localStorage keys (NEVER touches CATALOG, SETTINGS, PINS, LOGO, FIREBASE_URL!)
+  var wipeKeys = [
+    KEYS.ACTIVE_PHONE,
+    KEYS.CUSTOMERS,
+    KEYS.ORDERS,
+    KEYS.CART,
+    KEYS.REFERRALS,
+    KEYS.PENDING_REF,
+    KEYS.DELETED_ORDERS,
+    KEYS.FEEDBACK_DISMISSED,
+    KEYS.NOTIF_EVENT_DEDUPE,
+    'sakura_archived_profiles_v1',
+    'sakura_notifications_v1',
+    'sakura_seen_notif_ids_v1',
+    'sakura_notif_boot_seeded_v1',
+    'sakura_resolved_photo_ids_v1',
+    'sakura_rider_live_v1',
+    'sakura_last_order_ts_v1',
+    'sakura_sync_queue_v1',
+    'sakura_admin_express_reminded_v1',
+    'sakura_admin_pending_actions_v1',
+    'sakura_vendor_ready_pending_v1',
+    'sakura_weather_cache_v3',
+    'sakura_weather_cache_v4'
+  ];
+  for (var i = 0; i < wipeKeys.length; i++) {
+    try { localStorage.removeItem(wipeKeys[i]); } catch (e) {}
+  }
+
+  // 4. Optional: also log out non-Admin staff sessions (Vendor/Rider) on test phones!
+  var shouldLogoutStaff = !!(wipeStaffNonAdmin && state.staffRole && state.staffRole !== 'admin');
+  if (shouldLogoutStaff) {
+    if (typeof destroyRiderFullMap === 'function') destroyRiderFullMap();
+    if (typeof stopRiderFlowGpsWatch === 'function') stopRiderFlowGpsWatch();
+    if (typeof closeStaffAccountView === 'function') closeStaffAccountView();
+    state.staffRole = '';
+    state.staffMemberId = '';
+    state.staffMemberName = '';
+    try {
+      localStorage.removeItem(KEYS.STAFF_ROLE);
+      localStorage.removeItem(KEYS.STAFF_MEMBER_ID);
+      localStorage.removeItem(KEYS.STAFF_MEMBER_NAME);
+    } catch (e) {}
+    var rNav = document.getElementById('rider-bottom-nav');
+    if (rNav) rNav.style.display = 'none';
+    var eNav = document.getElementById('employee-bottom-nav');
+    if (eNav) eNav.style.display = 'none';
+  }
+
+  // 5. Close any open modals & hide floating rider bar
+  try {
+    var openModals = document.querySelectorAll('.modal-backdrop.open');
+    for (var m = 0; m < openModals.length; m++) openModals[m].classList.remove('open');
+  } catch (e) {}
+  if (typeof updateFloatingRiderTrackerBar === 'function') updateFloatingRiderTrackerBar();
+  if (typeof syncNativeNotificationConfig === 'function') syncNativeNotificationConfig();
+
+  // 6. If NOT keeping Admin Portal open, send device straight to clean Brand-New Login Screen!
+  if (!(keepAdminOpen && state.staffRole === 'admin')) {
+    if (!state.staffRole) {
+      if (typeof renderLoginScreen === 'function') renderLoginScreen();
+      if (typeof showScreen === 'function') showScreen('screen-login');
+    }
+  }
+}
+
+function handleRemoteFullResetSignal(resetDoc) {
+  if (!resetDoc || !resetDoc.resetAt) return false;
+  var remoteResetAt = String(resetDoc.resetAt);
+  window.__sakuraLatestKnownResetAt = remoteResetAt;
+  var localResetVer = getLocalFullResetVer();
+  if (localResetVer && localResetVer >= remoteResetAt) return false;
+
+  // Check if this phone has ANY pre-reset local user/order/profile data
+  var hasActivePh = !!String(state.activePhone || '').trim();
+  var custKeys = Object.keys(state.customers || {});
+  var hasCustomers = custKeys.length > 0;
+  var hasOrders = Array.isArray(state.orders) && state.orders.length > 0;
+  var hasArchived = false;
+  try {
+    var archObj = readJSON('sakura_archived_profiles_v1', {});
+    hasArchived = archObj && Object.keys(archObj).length > 0;
+  } catch (e) {}
+  var isNonAdminStaff = !!(resetDoc.wipeStaffNonAdmin && state.staffRole && state.staffRole !== 'admin');
+
+  // Protect genuine BRAND-NEW post-launch customers who signed up AFTER remoteResetAt!
+  if (!localResetVer && !isNonAdminStaff && hasActivePh && !hasOrders && !hasArchived) {
+    var activeCustObj = state.customers && state.customers[state.activePhone];
+    if (activeCustObj && activeCustObj.createdAt && String(activeCustObj.createdAt) > remoteResetAt) {
+      setLocalFullResetVer(remoteResetAt);
+      return false;
+    }
+  }
+
+  // Before wiping local data, clean up any local customer phone records from Firebase too
+  // (works even without Firebase Auth Secret because customers/$phone allows direct write!)
+  try {
+    var selfPhones = {};
+    if (hasActivePh) selfPhones[normalizeIndianPhone10(state.activePhone) || state.activePhone] = true;
+    for (var ck = 0; ck < custKeys.length; ck++) {
+      if (custKeys[ck]) selfPhones[custKeys[ck]] = true;
+    }
+    var archClean = readJSON('sakura_archived_profiles_v1', {});
+    var aKeys = Object.keys(archClean || {});
+    for (var ak = 0; ak < aKeys.length; ak++) {
+      if (aKeys[ak]) selfPhones[aKeys[ak]] = true;
+    }
+    var spList = Object.keys(selfPhones);
+    for (var sp = 0; sp < spList.length; sp++) {
+      sendDirectFirebase('DELETE', 'customers/' + encodeURIComponent(spList[sp]), null);
+    }
+  } catch (e) {}
+
+  setLocalFullResetVer(remoteResetAt);
+
+  // If phone is already completely empty & not logged into non-admin staff, nothing to kick!
+  if (!hasActivePh && !hasCustomers && !hasOrders && !hasArchived && !isNonAdminStaff) {
+    return false;
+  }
+
+  var keepAdm = (state.staffRole === 'admin');
+  wipeLocalUserDataToNeutral(!!resetDoc.wipeStaffNonAdmin, keepAdm);
+  if (keepAdm && typeof renderAdminPortal === 'function') {
+    renderAdminPortal();
+    if (typeof syncAdminBottomNavUI === 'function') syncAdminBottomNavUI();
+  } else if (!keepAdm) {
+    showToast('✨ Sakura app relaunched fresh — please sign in!');
+  }
+  return true;
+}
 
 function pushStaffRosterToCloud(onDone) {
   writeJSON(KEYS.SETTINGS, state.settings);
@@ -1191,6 +1352,7 @@ function pullAllFromCloud(showFeedback, onComplete) {
     if (onComplete) onComplete(false);
     return;
   }
+  if (window.__sakuraResetInProgress) { if (onComplete) onComplete(false); return; }
   if (isPullingCloud && !showFeedback) return;
   isPullingCloud = true;
 
@@ -1264,6 +1426,12 @@ function pullAllFromCloud(showFeedback, onComplete) {
           for (var i = 0; i < keys.length; i++) {
             var o = ordersMap[keys[i]];
             if (!o || !o.orderId || deletedOrdersMap[o.orderId]) continue;
+            var activeResetEpoch = getLocalFullResetVer();
+            if (activeResetEpoch && o.createdAt && String(o.createdAt) < activeResetEpoch) {
+              // Stale pre-relaunch order -> ignore & silently clean from cloud
+              sendDirectFirebase('DELETE', 'orders/' + encodeURIComponent(o.orderId), null);
+              continue;
+            }
             var locTs = localOrderWriteTimestamps[o.orderId] || 0;
             if (localById[o.orderId] && (mergeNow - locTs) < 12000) {
               mergedById[o.orderId] = localById[o.orderId];
@@ -1319,13 +1487,28 @@ function pullAllFromCloud(showFeedback, onComplete) {
 
       lastCustomersPullAt = Date.now();
       sendDirectFirebase('GET', 'customers', null, function (custMap, okCust) {
-        if (okCust && custMap && typeof custMap === 'object') {
-          state.customers = Object.assign({}, custMap, state.customers);
+        if (okCust) {
+          var resetCut = getLocalFullResetVer();
+          var cleanCusts = {};
+          if (custMap && typeof custMap === 'object') {
+            var cks = Object.keys(custMap);
+            for (var ci = 0; ci < cks.length; ci++) {
+              var cObj = custMap[cks[ci]];
+              if (!cObj) continue;
+              if (resetCut && cObj.createdAt && String(cObj.createdAt) < resetCut) {
+                sendDirectFirebase('DELETE', 'customers/' + encodeURIComponent(cks[ci]), null);
+                continue;
+              }
+              cleanCusts[cks[ci]] = cObj;
+            }
+          }
+          // Replace cleanly so deleted customers NEVER stick around in Admin Directory!
+          state.customers = cleanCusts;
           writeJSON(KEYS.CUSTOMERS, state.customers);
         }
-        sendDirectFirebase('GET', 'referrals', null, function (refMap) {
-          if (refMap && typeof refMap === 'object') {
-            state.referrals = Object.assign({}, refMap, state.referrals);
+        sendDirectFirebase('GET', 'referrals', null, function (refMap, okRef) {
+          if (okRef) {
+            state.referrals = (refMap && typeof refMap === 'object') ? refMap : {};
             writeJSON(KEYS.REFERRALS, state.referrals);
           }
           finishPull(cfgOk && okOrd);
@@ -1335,9 +1518,16 @@ function pullAllFromCloud(showFeedback, onComplete) {
   }
 
   if (!needConfig) {
+    if (!window.__sakuraFullResetCheckedOnce) {
+      window.__sakuraFullResetCheckedOnce = true;
+      sendDirectFirebase('GET', FULL_RESET_PATH, null, function (resetDoc, okReset) {
+        if (okReset && resetDoc && resetDoc.resetAt) handleRemoteFullResetSignal(resetDoc);
+      });
+    }
     stepPullOrdersAndTail(true);
     return;
   }
+  window.__sakuraFullResetCheckedOnce = true;
 
   lastConfigPullAt = nowMs;
   sendDirectFirebase('GET', 'config', null, function (cfg, ok) {
@@ -1386,6 +1576,13 @@ function pullAllFromCloud(showFeedback, onComplete) {
         }
       });
     }
+
+    // Check Admin Global Neutral-Reset Signal FIRST (wipes all test logins, saved profiles & orders on every phone!)
+    sendDirectFirebase('GET', FULL_RESET_PATH, null, function (resetDoc, okReset) {
+      if (okReset && resetDoc && resetDoc.resetAt) {
+        handleRemoteFullResetSignal(resetDoc);
+      }
+    });
 
     // Check Admin Remote Safe Cache-Bust Signal (flushes stale phone caches safely without logout or data loss)
     sendDirectFirebase('GET', CACHE_BUST_PATH, null, function (bustDoc, okBust) {
@@ -1525,7 +1722,10 @@ function isUserEditingStaffForm() {
     var tag = activeEl.tagName;
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return true;
   }
-  var draftNames = ['admin-new-cat-name', 'admin-new-item-name', 'admin-new-item-min', 'admin-new-item-max'];
+  if (window.__sakuraResetInProgress) return true;
+  var preDet = document.getElementById('admin-prelaunch-details');
+  if (preDet && preDet.open) return true;
+  var draftNames = ['admin-new-cat-name', 'admin-new-item-name', 'admin-new-item-min', 'admin-new-item-max', 'admin-prelaunch-pin-input'];
   for (var i = 0; i < draftNames.length; i++) {
     var el = document.getElementById(draftNames[i]);
     if (el && String(el.value || '').trim() !== '') return true;

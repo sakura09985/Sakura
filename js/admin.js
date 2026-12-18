@@ -1505,20 +1505,27 @@ function buildAdminCloudHtml() {
 
     '<div class="card" style="margin-bottom:14px;border:1.5px solid var(--danger-border);background:var(--white);">' +
       '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;">' +
-        '<div style="font-size:15px;font-weight:900;color:var(--red);">🚀 Pre-Launch Brand New Reset</div>' +
+        '<div style="font-size:15px;font-weight:900;color:var(--red);">🚀 Full Relaunch Reset (Brand New App)</div>' +
         '<span class="royal-badge" style="color:var(--red);border-color:var(--danger-border);background:var(--danger-soft);">PIN Protected</span>' +
       '</div>' +
-      '<div style="font-size:12px;color:var(--muted);margin-bottom:8px;line-height:1.45;">Wipes <strong>ONLY testing data</strong> (all Test Orders, Test Customers, Test Ratings, Referrals, Notifications, Test Photos &amp; Rider GPS) so your app starts 100% brand new before Play Store launch.</div>' +
-      '<div style="font-size:11.5px;color:var(--green);font-weight:800;margin-bottom:10px;">✅ Kept 100% SAFE: Excel Rate List &amp; Discounts, Category Order, Shop Pin, Logo, Settings, PINs &amp; Vendors/Riders.</div>' +
-      '<details style="border:1px dashed var(--danger-border);border-radius:10px;padding:9px 10px;background:var(--pearl);">' +
-        '<summary style="font-size:12px;font-weight:900;color:var(--red);cursor:pointer;">⚠️ Open Brand New Reset Controls (Tap to Expand)</summary>' +
+      '<div style="font-size:12px;color:var(--muted);margin-bottom:8px;line-height:1.45;">Permanently deletes <strong>ALL current Customers (every mobile number, profile &amp; joining record), ALL Orders, Ratings, Referrals, Notifications, Order/Bill Photos &amp; Rider GPS</strong> from Firebase <strong>AND resets EVERY phone</strong> (Admin, Rider, Vendor &amp; all Customers) to a 100% Brand New interface.</div>' +
+      '<div style="font-size:11.5px;color:var(--green);font-weight:800;margin-bottom:10px;">✅ 100% KEPT SAFE: App structure, Excel Rate List &amp; Discounts, Category Order, Shop Pin, Logo, Business Settings, PINs &amp; Vendor/Rider Names.</div>' +
+      (window.__sakuraLastRelaunchSummaryHtml
+        ? '<div style="margin-bottom:9px;padding:9px 10px;border-radius:9px;background:rgba(22,163,74,0.10);border:1.5px solid rgba(22,163,74,0.4);font-size:12px;line-height:1.5;color:var(--green);">' + window.__sakuraLastRelaunchSummaryHtml + '</div>'
+        : '') +
+      '<details id="admin-prelaunch-details" style="border:1px dashed var(--danger-border);border-radius:10px;padding:9px 10px;background:var(--pearl);">' +
+        '<summary style="font-size:12px;font-weight:900;color:var(--red);cursor:pointer;">⚠️ Open Relaunch Reset Controls (Tap to Expand)</summary>' +
         '<div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">' +
           '<input id="admin-prelaunch-pin-input" type="password" inputmode="numeric" maxlength="6" class="form-input" style="padding:8px 10px;font-size:13px;" placeholder="Enter 6-digit Admin PIN to confirm" />' +
-          '<label style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:800;color:var(--text-secondary);cursor:pointer;">' +
-            '<input id="admin-prelaunch-confirm-cb" type="checkbox" style="width:18px;height:18px;accent-color:var(--red);" />' +
-            '<span>Yes, wipe ALL test orders, customers &amp; logs to make app Brand New (keep Rates &amp; Settings).</span>' +
+          '<label style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--text-secondary);cursor:pointer;">' +
+            '<input id="admin-prelaunch-unlock-staff-cb" type="checkbox" checked style="width:18px;height:18px;accent-color:var(--royal);" />' +
+            '<span>Also reset &amp; unlock all Vendor/Rider phones (keeps their Names &amp; PINs safe).</span>' +
           '</label>' +
-          '<button type="button" id="admin-prelaunch-reset-btn" class="btn btn-danger btn-block btn-sm" style="padding:10px;">🚀 Wipe Test Data &amp; Make App Brand New</button>' +
+          '<label style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:800;color:var(--red);cursor:pointer;">' +
+            '<input id="admin-prelaunch-confirm-cb" type="checkbox" style="width:18px;height:18px;accent-color:var(--red);" />' +
+            '<span>Yes, permanently delete ALL Customers, joining data &amp; Orders across Cloud + all phones to Relaunch Brand New.</span>' +
+          '</label>' +
+          '<button type="button" id="admin-prelaunch-reset-btn" class="btn btn-danger btn-block btn-sm" style="padding:10px;">🚀 Relaunch Brand New (Wipe All Accounts &amp; Orders)</button>' +
           '<div id="admin-prelaunch-status-box" style="display:none;padding:8px 10px;border-radius:8px;background:var(--white);border:1px solid var(--border);font-size:12px;font-weight:800;"></div>' +
         '</div>' +
       '</details>' +
@@ -3412,99 +3419,253 @@ function buildAdminRosterHtml() {
 function executePreLaunchBrandNewReset() {
   var pinEl = document.getElementById('admin-prelaunch-pin-input');
   var cbEl = document.getElementById('admin-prelaunch-confirm-cb');
+  var staffCbEl = document.getElementById('admin-prelaunch-unlock-staff-cb');
   var stEl = document.getElementById('admin-prelaunch-status-box');
+  var resetBtn = document.getElementById('admin-prelaunch-reset-btn');
   var enteredPin = pinEl ? pinEl.value.trim() : '';
 
   if (enteredPin !== String(state.pins.admin || '')) {
-    showToast('❌ Wrong Admin PIN! Reset blocked.');
+    showToast('❌ Wrong Admin PIN! Relaunch Reset blocked.');
+    if (stEl) {
+      stEl.style.display = 'block';
+      stEl.style.color = 'var(--red)';
+      stEl.textContent = '❌ Incorrect 6-digit Admin PIN.';
+    }
     return;
   }
   if (!cbEl || !cbEl.checked) {
     showToast('Tick the confirmation checkbox first.');
+    if (stEl) {
+      stEl.style.display = 'block';
+      stEl.style.color = 'var(--red)';
+      stEl.textContent = '⚠️ Please tick the confirmation checkbox first.';
+    }
     return;
   }
+
+  var includeStaffLogout = !!(staffCbEl && staffCbEl.checked);
+  window.__sakuraResetInProgress = true;
+  if (resetBtn) { resetBtn.disabled = true; resetBtn.textContent = '⏳ Wiping All Data & Relaunching Brand New...'; }
   if (stEl) {
     stEl.style.display = 'block';
     stEl.style.color = 'var(--royal-deep)';
-    stEl.textContent = '⏳ Wiping all test orders, customers, ratings & logs (keeping Rates & Settings 100% safe)...';
+    stEl.textContent = '⏳ Step 1/3: Collecting all Orders, Customer Accounts, Joining Data, Referrals & Photos...';
   }
 
-  sendDirectFirebase('GET', 'orderPhotos', null, function (photoMap, okP) {
-    var photoDelKeys = [];
-    if (okP && photoMap && typeof photoMap === 'object') {
-      var pks = Object.keys(photoMap);
-      for (var i = 0; i < pks.length; i++) {
-        if (pks[i] && pks[i].indexOf('__sakura_') !== 0) {
-          photoDelKeys.push(pks[i]);
-        }
+  // Step 1: Collect EVERY order key, customer phone, referral code, notification key & non-system photo key
+  // from ALL 5 Firebase nodes + local device state so NOTHING survives even without Firebase Auth Secret!
+  var orderIdSet = {};
+  var phoneSet = {};
+  var photoKeySet = {};
+  var notifKeySet = {};
+  var refKeySet = {};
+  var pendingReads = 5;
+
+  function addPhoneVariant(rawPh) {
+    if (!rawPh) return;
+    var s = String(rawPh).trim();
+    if (s) phoneSet[s] = true;
+    var n10 = normalizeIndianPhone10(s);
+    if (n10) phoneSet[n10] = true;
+  }
+
+  // Seed from local state & archived profiles first
+  for (var li = 0; li < (state.orders || []).length; li++) {
+    var lo = state.orders[li];
+    if (lo && lo.orderId) orderIdSet[lo.orderId] = true;
+    if (lo && lo.customerPhone) addPhoneVariant(lo.customerPhone);
+  }
+  var locCustKeys = Object.keys(state.customers || {});
+  for (var lc = 0; lc < locCustKeys.length; lc++) addPhoneVariant(locCustKeys[lc]);
+  try {
+    var locArch = readJSON('sakura_archived_profiles_v1', {});
+    var aKs = Object.keys(locArch || {});
+    for (var la = 0; la < aKs.length; la++) addPhoneVariant(aKs[la]);
+  } catch (e) {}
+  var locRefKeys = Object.keys(state.referrals || {});
+  for (var lr = 0; lr < locRefKeys.length; lr++) {
+    if (locRefKeys[lr]) refKeySet[locRefKeys[lr]] = true;
+  }
+
+  function onReadDone() {
+    pendingReads--;
+    if (pendingReads > 0) return;
+
+    var orderIds = Object.keys(orderIdSet);
+    var phones = Object.keys(phoneSet);
+    var photoKeys = Object.keys(photoKeySet);
+    var notifKeys = Object.keys(notifKeySet);
+    var refKeys = Object.keys(refKeySet);
+
+    if (stEl) {
+      stEl.textContent = '⏳ Step 2/3: Deleting ' + orderIds.length + ' order(s), ' + phones.length + ' customer account(s), ' + refKeys.length + ' referral(s), ' + notifKeys.length + ' alert(s) & ' + photoKeys.length + ' photo(s)...';
+    }
+
+    var delTasks = [];
+    for (var oi = 0; oi < orderIds.length; oi++) {
+      delTasks.push({ path: 'orders/' + encodeURIComponent(orderIds[oi]), kind: 'order' });
+    }
+    for (var ci = 0; ci < phones.length; ci++) {
+      delTasks.push({ path: 'customers/' + encodeURIComponent(phones[ci]), kind: 'customer' });
+    }
+    for (var pi = 0; pi < photoKeys.length; pi++) {
+      if (photoKeys[pi] && photoKeys[pi].indexOf('__sakura_') !== 0) {
+        delTasks.push({ path: 'orderPhotos/' + encodeURIComponent(photoKeys[pi]), kind: 'photo' });
       }
     }
-
-    var delTasks = [
-      'orders',
-      'customers',
-      'referrals',
-      'notifications',
-      'riderLive'
-    ];
-    for (var j = 0; j < photoDelKeys.length; j++) {
-      delTasks.push('orderPhotos/' + encodeURIComponent(photoDelKeys[j]));
+    for (var ri = 0; ri < refKeys.length; ri++) {
+      delTasks.push({ path: 'referrals/' + encodeURIComponent(refKeys[ri]), kind: 'ref' });
     }
+    for (var ni = 0; ni < notifKeys.length; ni++) {
+      delTasks.push({ path: 'notifications/' + encodeURIComponent(notifKeys[ni]), kind: 'notif' });
+    }
+    // Root node sweeps (succeeds where rules allow)
+    delTasks.push({ path: 'referrals', kind: 'sweep' });
+    delTasks.push({ path: 'notifications', kind: 'sweep' });
+    delTasks.push({ path: 'riderLive', kind: 'sweep' });
+    delTasks.push({ path: 'orders', kind: 'sweep' });
+    delTasks.push({ path: 'customers', kind: 'sweep' });
 
+    var deletedOrdersCnt = 0;
+    var deletedCustCnt = 0;
+    var deletedPhotosCnt = 0;
     var idx = 0;
+
     function runNextDel() {
       if (idx >= delTasks.length) {
-        state.orders = [];
-        state.customers = {};
-        state.referrals = {};
-        state.notifications = [];
-        state.cart = {};
-        state.riderLive = { active: false, lat: null, lng: null, orderId: '', riderId: '', updatedAt: '' };
-        deletedOrdersMap = {};
-        writeJSON(KEYS.ORDERS, []);
-        writeJSON(KEYS.CUSTOMERS, {});
-        writeJSON(KEYS.REFERRALS, {});
-        writeJSON(NOTIF_LOG_KEY, []);
-        writeJSON(KEYS.CART, {});
-        writeJSON(KEYS.DELETED_ORDERS, {});
-        writeJSON(RIDER_LIVE_KEY, state.riderLive);
-        try {
-          localStorage.removeItem(KEYS.FEEDBACK_DISMISSED);
-          localStorage.removeItem(KEYS.NOTIF_EVENT_DEDUPE);
-          localStorage.removeItem(ADMIN_PENDING_ACTIONS_KEY);
-          localStorage.removeItem(ADMIN_EXPRESS_REMIND_KEY);
-        } catch (e) {}
+        if (stEl) stEl.textContent = '⏳ Step 3/3: Broadcasting Brand New Relaunch signal to Admin, Rider, Vendor & ALL Customer phones...';
 
-        var bustIso = new Date().toISOString();
-        setLocalCacheBustVer(bustIso);
-        sendDirectFirebase('PUT', CACHE_BUST_PATH, { updatedAt: bustIso, reason: 'prelaunch_brand_new_reset' }, function () {
+        // Optionally unlock all Vendor/Rider phone locks (keeps their Names & 6-digit PINs 100% safe!)
+        if (includeStaffLogout) {
+          state.settings.vendors = getConfiguredVendorsList().map(function (v) {
+            return { id: v.id, name: v.name, pin: v.pin, lockedDeviceId: '' };
+          });
+          state.settings.riders = getConfiguredRidersList().map(function (r) {
+            return { id: r.id, name: r.name, pin: r.pin, lockedDeviceId: '' };
+          });
+          writeJSON(KEYS.SETTINGS, state.settings);
+        }
+
+        // Wipe ALL local user/customer/order/referral/notification/rider data on Admin's phone too
+        // (Admin stays cleanly in Admin Portal, now showing 0 Orders, 0 Customers, 0 Referrals, 0 Alerts!)
+        adminActiveOrderId = null;
+        state.adminHomeDetail = null;
+        pendingAdminBillDrafts = {};
+        if (typeof wipeLocalUserDataToNeutral === 'function') {
+          wipeLocalUserDataToNeutral(false, true);
+        }
+
+        var resetIso = new Date().toISOString();
+        setLocalFullResetVer(resetIso);
+        setLocalCacheBustVer(resetIso);
+        window.__sakuraLatestKnownResetAt = resetIso;
+
+        // Broadcast remote FULL RELAUNCH RESET signal so EVERY phone auto-wipes & becomes 100% Brand New!
+        var resetPayload = {
+          resetAt: resetIso,
+          wipeCustomers: true,
+          wipeStaffNonAdmin: includeStaffLogout
+        };
+        sendDirectFirebase('PUT', FULL_RESET_PATH, resetPayload, function (_, okSig) {
+          sendDirectFirebase('PUT', CACHE_BUST_PATH, { updatedAt: resetIso, reason: 'full_relaunch_brand_new' }, function () {});
           pushCatalogToCloud();
           pushStaffRosterToCloud();
-          if (pinEl) pinEl.value = '';
-          if (cbEl) cbEl.checked = false;
-          if (stEl) {
-            stEl.style.display = 'block';
-            stEl.style.color = 'var(--green)';
-            stEl.textContent = '✅ Brand New Reset Complete! 0 Test Orders, 0 Test Customers. Your Rates, Discounts, Logo, Shop Pin & Staff Roster are 100% safe!';
-          }
-          showToast('🚀 App is now Brand New & ready for Play Store launch!');
+
+          window.__sakuraResetInProgress = false;
+          window.__sakuraLastRelaunchSummaryHtml =
+            '✅ <strong>Brand New Relaunch Complete!</strong><br/>' +
+            '• Wiped from Firebase &amp; Admin: <strong>' + deletedOrdersCnt + ' order(s)</strong>, <strong>' + deletedCustCnt + ' customer account(s)</strong>, <strong>' + deletedPhotosCnt + ' photo(s)</strong> + all referrals, ratings &amp; notifications.<br/>' +
+            '• All Phones Remote Reset Signal: <strong>' + (okSig ? 'Sent ✓ (Admin, Rider, Vendor &amp; Customer phones now Brand New!)' : 'Saved locally — connect online to broadcast') + '</strong><br/>' +
+            '• 🔒 <strong>100% Safe:</strong> Excel Rate List, Discounts, Category Order, Shop Pin, Logo, Settings, PINs &amp; Staff Names.';
+
+          // Immediately re-render Admin Portal so Customer Directory (0), Referrals (0), Topbar (0), Home (0) all show Brand New!
           if (typeof syncAdminBottomNavUI === 'function') syncAdminBottomNavUI();
+          if (typeof renderAdminPortal === 'function') renderAdminPortal();
+          showToast('🚀 Relaunch Complete! App is now 100% Brand New for everyone!');
         });
         return;
       }
-      var path = delTasks[idx++];
-      sendDirectFirebase('DELETE', path, null, function () {
+
+      var t = delTasks[idx++];
+      sendDirectFirebase('DELETE', t.path, null, function (_, ok) {
+        if (ok) {
+          if (t.kind === 'order') deletedOrdersCnt++;
+          else if (t.kind === 'customer') deletedCustCnt++;
+          else if (t.kind === 'photo') deletedPhotosCnt++;
+        }
         runNextDel();
       });
     }
     runNextDel();
+  }
+
+  sendDirectFirebase('GET', 'orders', null, function (ordMap, okO) {
+    if (okO && ordMap && typeof ordMap === 'object') {
+      var oks = Object.keys(ordMap);
+      for (var i = 0; i < oks.length; i++) {
+        orderIdSet[oks[i]] = true;
+        var oObj = ordMap[oks[i]];
+        if (oObj && oObj.orderId) orderIdSet[oObj.orderId] = true;
+        if (oObj && oObj.customerPhone) addPhoneVariant(oObj.customerPhone);
+      }
+    }
+    onReadDone();
+  });
+
+  sendDirectFirebase('GET', 'customers', null, function (custMap, okC) {
+    if (okC && custMap && typeof custMap === 'object') {
+      var cks = Object.keys(custMap);
+      for (var i = 0; i < cks.length; i++) addPhoneVariant(cks[i]);
+    }
+    onReadDone();
+  });
+
+  sendDirectFirebase('GET', 'referrals', null, function (refMap, okR) {
+    if (okR && refMap && typeof refMap === 'object') {
+      var rks = Object.keys(refMap);
+      for (var i = 0; i < rks.length; i++) {
+        refKeySet[rks[i]] = true;
+        var rObj = refMap[rks[i]];
+        if (rObj && rObj.ownerPhone) addPhoneVariant(rObj.ownerPhone);
+        if (rObj && Array.isArray(rObj.invitedUsers)) {
+          for (var u = 0; u < rObj.invitedUsers.length; u++) {
+            if (rObj.invitedUsers[u] && rObj.invitedUsers[u].phone) addPhoneVariant(rObj.invitedUsers[u].phone);
+          }
+        }
+      }
+    }
+    onReadDone();
+  });
+
+  sendDirectFirebase('GET', 'notifications', null, function (ntfMap, okN) {
+    if (okN && ntfMap && typeof ntfMap === 'object') {
+      var nks = Object.keys(ntfMap);
+      for (var i = 0; i < nks.length; i++) {
+        notifKeySet[nks[i]] = true;
+        var nObj = ntfMap[nks[i]];
+        if (nObj && nObj.targetPhone) addPhoneVariant(nObj.targetPhone);
+      }
+    }
+    onReadDone();
+  });
+
+  sendDirectFirebase('GET', 'orderPhotos', null, function (photoMap, okP) {
+    if (okP && photoMap && typeof photoMap === 'object') {
+      var pks = Object.keys(photoMap);
+      for (var i = 0; i < pks.length; i++) {
+        if (pks[i] && pks[i].indexOf('__sakura_') !== 0) {
+          photoKeySet[pks[i]] = true;
+        }
+      }
+    }
+    onReadDone();
   });
 }
 
 document.addEventListener('click', function (e) {
   if (state.staffRole !== 'admin') return;
 
-  if (e.target.id === 'admin-prelaunch-reset-btn') {
+  if (e.target.closest('#admin-prelaunch-reset-btn')) {
     executePreLaunchBrandNewReset();
     return;
   }

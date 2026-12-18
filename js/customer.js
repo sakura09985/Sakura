@@ -208,6 +208,7 @@ document.getElementById('login-form').addEventListener('submit', function (e) {
   var existing = state.customers[phoneDigits];
   if (existing) {
     existing.name = name;
+    existing.createdAt = existing.createdAt || new Date().toISOString();
     existing.addresses = existing.addresses || [];
     existing.addresses.unshift(newAddrObj);
     existing.activeAddressId = addrId;
@@ -252,6 +253,9 @@ document.getElementById('login-form').addEventListener('submit', function (e) {
   pushCustomerToCloud(state.customers[phoneDigits]);
   state.activePhone = phoneDigits;
   localStorage.setItem(KEYS.ACTIVE_PHONE, phoneDigits);
+  if (window.__sakuraLatestKnownResetAt && typeof setLocalFullResetVer === 'function') {
+    setLocalFullResetVer(window.__sakuraLatestKnownResetAt);
+  }
   localStorage.removeItem(KEYS.PENDING_REF);
   enterCustomerApp();
 });
