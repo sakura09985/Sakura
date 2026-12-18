@@ -47,7 +47,7 @@
     var opsChatMessages = [];
 
     try {
-      fetch('./js/ai-ops-config.json?v=23-27', { cache: 'no-store' })
+      fetch('./js/ai-ops-config.json?v=23-30', { cache: 'no-store' })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (j) {
           if (j && typeof j === 'object') {

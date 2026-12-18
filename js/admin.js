@@ -2072,7 +2072,7 @@ staffBody.addEventListener('click', function (e) {
         }
         writeJSON(KEYS.ORDERS, state.orders);
         if (updatedOrd) pushOrderToCloud(updatedOrd);
-        showRoleNotification('customer', 'Order ' + st + ' (' + oid + ')', 'Your order ' + oid + ' is now marked as ' + st + '.', { orderId: oid });
+        showRoleNotification('customer', 'Order Update', 'Your order (' + oid + ') status is now ' + st + '.', { orderId: oid, eventType: 'status_' + String(st || '').toLowerCase().replace(/\s+/g, '_') });
         showRoleNotification('admin', 'Order ' + st + ' (' + oid + ')', 'Rider marked order ' + oid + ' as ' + st + '.', { orderId: oid });
         renderRiderPortal();
         showToast(oid + ' marked ' + st + '!');

@@ -898,16 +898,27 @@ function playSakuraConfirmChime() {
   } catch (e) {}
 }
 
-function showOrderConfirmedOverlay(orderId, deliveryType, deliveryFee) {
+function showOrderConfirmedOverlay(orderId, deliveryType, deliveryFee, upholsteryMode) {
   var ov = document.getElementById('order-confirm-overlay');
+  var hl = document.getElementById('confirm-overlay-headline');
   var pill = document.getElementById('confirm-overlay-pill');
   var tag = document.getElementById('confirm-overlay-tagline');
-  var feeTxt = Number(deliveryFee || 0) === 0 ? 'Free Delivery' : ('₹' + Number(deliveryFee) + ' Delivery');
-  if (pill) pill.textContent = orderId + ' • ' + (deliveryType || 'Standard') + ' • ' + feeTxt;
+  var isUphOnly = upholsteryMode === 'upholstery_only';
+  var feeTxt = Number(deliveryFee || 0) === 0 ? 'Free Visit' : ('₹' + Number(deliveryFee) + ' Visit');
+  if (hl) hl.textContent = isUphOnly ? 'Upholstery Booking Confirmed!' : 'Pickup Confirmed!';
+  if (pill) {
+    pill.textContent = isUphOnly
+      ? (orderId + ' • Onsite Upholstery • 2-Member Team')
+      : (orderId + ' • ' + (deliveryType || 'Standard') + ' • ' + (Number(deliveryFee || 0) === 0 ? 'Free Delivery' : ('₹' + Number(deliveryFee) + ' Delivery')));
+  }
   if (tag) {
-    tag.textContent = (deliveryType === 'Express')
-      ? 'Sit back & relax — our Sakura rider is on priority dispatch for your doorstep pickup.'
-      : 'Sit back & relax — our Sakura rider is getting ready for your doorstep pickup.';
+    if (isUphOnly) {
+      tag.textContent = 'Your onsite upholstery slot will be assigned as soon as available. A 2-member specialist team will visit your location, and you will receive a message 1 hour prior to arrival.';
+    } else {
+      tag.textContent = (deliveryType === 'Express')
+        ? 'Sit back & relax — our Sakura rider is on priority dispatch for your doorstep pickup.'
+        : 'Sit back & relax — our Sakura rider is getting ready for your doorstep pickup.';
+    }
   }
   playSakuraConfirmChime();
   if (ov) {
@@ -1001,81 +1012,87 @@ function openPrePickupInstructionsGate(isInstantPickup, noteText, onAfterConfirm
   openModal('modal-pickup-instructions');
 }
 
-function runBookingLiveGpsCheck() {
+function proceedAfterVerifiedBookingGps(fix, payload) {
+  var cust = getCurrentCustomer();
+  var addr = getActiveAddress(cust);
+  if (cust && addr) {
+    addr.lat = fix.lat;
+    addr.lng = fix.lng;
+    addr.mapsUrl = 'https://maps.google.com/?q=' + fix.lat + ',' + fix.lng;
+    addr.gpsVerifiedAt = new Date().toISOString();
+    writeJSON(KEYS.CUSTOMERS, state.customers);
+    pushCustomerToCloud(cust);
+    refreshCustomerUI();
+  }
+  pendingBookingGpsPayload = null;
+  closeModal('modal-booking-gps-gate');
+  if (payload) {
+    openPrePickupInstructionsGate(
+      payload.isInstantPickup,
+      payload.noteText,
+      payload.onAfterConfirm,
+      fix
+    );
+  }
+}
+
+function runBookingLiveGpsCheck(isSilentFirstAttempt) {
   var st = document.getElementById('booking-gps-status');
   var retryBtn = document.getElementById('booking-gps-retry-btn');
-  if (st) {
-    st.className = 'pin-status-pill';
-    st.style.borderColor = '';
-    st.style.color = '';
-    st.textContent = '🛰️ Fetching accurate live GPS... Please allow Location & keep GPS ON.';
+  var settingsBtn = document.getElementById('booking-gps-settings-btn');
+  if (settingsBtn) settingsBtn.style.display = 'none';
+  if (!isSilentFirstAttempt) {
+    if (st) {
+      st.className = 'pin-status-pill';
+      st.style.borderColor = '';
+      st.style.color = '';
+      st.textContent = '🛰️ Fetching live GPS... Please keep Location/GPS turned ON.';
+    }
+    if (retryBtn) { retryBtn.disabled = true; retryBtn.textContent = '🛰️ Checking GPS...'; }
   }
-  if (retryBtn) { retryBtn.disabled = true; retryBtn.textContent = '🛰️ Verifying Live GPS...'; }
+
+  function showGateWithError(msg, isBlocked) {
+    if (retryBtn) { retryBtn.disabled = false; retryBtn.textContent = '📍 Turn ON GPS & Retry'; }
+    if (isBlocked) {
+      // Blocked location -> open phone App Settings directly!
+      if (typeof openNativeAppSettings === 'function' && openNativeAppSettings('location')) {
+        showToast('Location is blocked — please allow Location in App Settings.');
+      }
+      if (settingsBtn) settingsBtn.style.display = 'block';
+    }
+    if (st) {
+      st.style.borderColor = 'var(--red)';
+      st.style.color = 'var(--red)';
+      st.textContent = msg;
+    }
+    openModal('modal-booking-gps-gate');
+  }
 
   acquireDeviceGpsOnce(
     function (fix) {
-      if (retryBtn) { retryBtn.disabled = false; retryBtn.textContent = '📍 Turn ON GPS & Verify Location'; }
+      if (retryBtn) { retryBtn.disabled = false; retryBtn.textContent = '📍 Turn ON GPS & Retry'; }
       if (!fix || fix.lat == null || fix.lng == null || fix.source === 'network') {
-        if (st) {
-          st.style.borderColor = 'var(--red)';
-          st.style.color = 'var(--red)';
-          st.textContent = '🚫 Accurate hardware GPS fix required (no network approximation). Please turn ON GPS and try again.';
-        }
+        showGateWithError('🚫 GPS appears disconnected. Please turn ON GPS and try again.', false);
         return;
       }
       if (fix.accuracy != null && Number(fix.accuracy) > 450) {
-        if (st) {
-          st.style.borderColor = 'var(--red)';
-          st.style.color = 'var(--red)';
-          st.textContent = '⚠️ Weak GPS accuracy (~' + Math.round(fix.accuracy) + 'm). Move near a window or open sky and tap Verify again.';
-        }
+        showGateWithError('⚠️ Weak GPS signal (~' + Math.round(fix.accuracy) + 'm). Move near a window or open sky and retry.', false);
         return;
       }
-
       var liveDist = computeDistanceKm(state.settings.shopLat, state.settings.shopLng, fix.lat, fix.lng);
       var liveDelInfo = calculateDeliveryCharge(liveDist);
       if (liveDelInfo.outOfRange) {
-        if (st) {
-          st.style.borderColor = 'var(--red)';
-          st.style.color = 'var(--red)';
-          st.textContent = '🚫 Out of service area: Your live GPS is ' + liveDist.toFixed(2) + ' km away. Pickup is only available within ' + liveDelInfo.maxKm + ' km of Sakura Dry Cleaners.';
-        }
+        showGateWithError('🚫 Out of service area: Your live GPS is ' + liveDist.toFixed(2) + ' km away (max ' + liveDelInfo.maxKm + ' km).', false);
         return;
       }
-
-      var cust = getCurrentCustomer();
-      var addr = getActiveAddress(cust);
-      if (cust && addr) {
-        addr.lat = fix.lat;
-        addr.lng = fix.lng;
-        addr.mapsUrl = 'https://maps.google.com/?q=' + fix.lat + ',' + fix.lng;
-        addr.gpsVerifiedAt = new Date().toISOString();
-        writeJSON(KEYS.CUSTOMERS, state.customers);
-        pushCustomerToCloud(cust);
-        refreshCustomerUI();
-      }
-
-      var verifiedPayload = pendingBookingGpsPayload;
-      pendingBookingGpsPayload = null;
-      closeModal('modal-booking-gps-gate');
-      if (verifiedPayload) {
-        openPrePickupInstructionsGate(
-          verifiedPayload.isInstantPickup,
-          verifiedPayload.noteText,
-          verifiedPayload.onAfterConfirm,
-          fix
-        );
-      }
+      proceedAfterVerifiedBookingGps(fix, pendingBookingGpsPayload);
     },
     function (err) {
-      if (retryBtn) { retryBtn.disabled = false; retryBtn.textContent = '📍 Turn ON GPS & Verify Location'; }
-      if (st) {
-        st.style.borderColor = 'var(--red)';
-        st.style.color = 'var(--red)';
-        st.textContent = (err && err.code === 1)
-          ? '🚫 Location permission denied. You must allow Location permission and turn ON GPS to book a pickup.'
-          : ('🚫 GPS is OFF or unavailable (' + ((err && err.message) ? err.message : 'Enable GPS') + '). Turn ON GPS to continue.');
-      }
+      var isDenied = !!(err && err.code === 1);
+      var errTxt = isDenied
+        ? '🚫 Location permission is blocked. Allow Location in your phone App Settings to continue.'
+        : '🚫 GPS is OFF or disconnected. Turn ON GPS to continue.';
+      showGateWithError(errTxt, isDenied);
     },
     { allowNetworkFallback: false, strictGpsOnly: true, userInitiated: true }
   );
@@ -1087,8 +1104,20 @@ function openBookingLiveGpsGate(isInstantPickup, noteText, onAfterConfirm) {
     noteText: String(noteText || ''),
     onAfterConfirm: typeof onAfterConfirm === 'function' ? onAfterConfirm : null
   };
-  openModal('modal-booking-gps-gate');
-  runBookingLiveGpsCheck();
+
+  // Fast-path: if accurate hardware GPS was ALREADY captured within last 2 minutes, skip popup completely!
+  var cached = window.__sakuraLastGpsFix;
+  if (cached && cached.lat != null && cached.lng != null && cached.source !== 'network' && (Date.now() - Number(cached.ts || 0)) < 120000) {
+    var dKm = computeDistanceKm(state.settings.shopLat, state.settings.shopLng, cached.lat, cached.lng);
+    var dInfo = calculateDeliveryCharge(dKm);
+    if (!dInfo.outOfRange) {
+      proceedAfterVerifiedBookingGps(cached, pendingBookingGpsPayload);
+      return;
+    }
+  }
+
+  // Otherwise check GPS SILENTLY — popup ONLY opens if GPS is actually OFF/disconnected or blocked!
+  runBookingLiveGpsCheck(true);
 }
 
 function createAndDispatchOrder(isInstantPickup, noteText, skipInstructionsGate, onDispatched, verifiedGpsFix) {
@@ -1169,9 +1198,14 @@ function createAndDispatchOrder(isInstantPickup, noteText, skipInstructionsGate,
     ? Number(state.settings.expressSurchargePct != null ? state.settings.expressSurchargePct : 30)
     : 0;
   var lockedExpressRule = state.deliveryType === 'Express' ? 'pct_or_min50' : 'none';
+  var uphMode = getOrderUpholsteryKind(snapshotItems);
+  var nowPlacedMs = Date.now();
   var orderObj = {
     orderId: orderId,
     createdAt: placedIso,
+    confirmWindowEndMs: nowPlacedMs + ORDER_CONFIRM_WINDOW_MS,
+    editWindowEndMs: nowPlacedMs + ORDER_EDIT_WINDOW_MS,
+    upholsteryMode: uphMode,
     pickupInstructionsAcceptedAt: placedIso,
     gpsVerifiedAt: placedIso,
     gpsAccuracyM: verifiedGpsFix.accuracy != null ? Math.round(Number(verifiedGpsFix.accuracy)) : null,
@@ -1198,10 +1232,26 @@ function createAndDispatchOrder(isInstantPickup, noteText, skipInstructionsGate,
   state.orders.unshift(orderObj);
   writeJSON(KEYS.ORDERS, state.orders);
   pushOrderToCloud(orderObj);
-  showRoleNotification('customer', '✅ Order Confirmed (' + orderId + ')', 'Your ' + orderObj.deliveryType + ' pickup order has been confirmed.', { orderId: orderId, targetPhone: cust.phone, eventType: 'order_placed', fireLocally: true });
-  showRoleNotification('admin', '🆕 New Order (' + orderId + ')', cust.name + ' (' + cust.phone + ') • ' + orderObj.deliveryType + ' • ' + addr.text, { orderId: orderId, eventType: 'order_placed' });
-  var __rNewLbl = (typeof tRider === 'function') ? tRider('r_notif_new_pickup') : ((state.settings && state.settings.riderLang === 'en') ? '🆕 New Pickup Order' : '🆕 नया पिकअप ऑर्डर');
-  showRoleNotification('rider', __rNewLbl + ' (' + orderId + ')', cust.name + ' (' + cust.phone + ') • ' + addr.text, { orderId: orderId, eventType: 'new_pickup' });
+
+  if (uphMode === 'upholstery_only') {
+    showRoleNotification(
+      'customer',
+      'Upholstery Booking Confirmed',
+      'Your onsite service slot will be assigned soon. A 2-member specialist team will visit your location, with a 1-hour prior alert.',
+      { orderId: orderId, targetPhone: cust.phone, eventType: 'order_placed', fireLocally: true, forceWhenVisible: true }
+    );
+    showRoleNotification('admin', '🛋️ New Upholstery Booking (' + orderId + ')', cust.name + ' (' + cust.phone + ') • Onsite 2-Member Team • ' + addr.text, { orderId: orderId, eventType: 'order_placed' });
+  } else {
+    showRoleNotification(
+      'customer',
+      'Order Confirmed',
+      'Your pickup order (' + orderId + ') has been scheduled.',
+      { orderId: orderId, targetPhone: cust.phone, eventType: 'order_placed', fireLocally: true, forceWhenVisible: true }
+    );
+    showRoleNotification('admin', '🆕 New Order (' + orderId + ')', cust.name + ' (' + cust.phone + ') • ' + orderObj.deliveryType + (uphMode === 'mixed' ? ' + Upholstery' : '') + ' • ' + addr.text, { orderId: orderId, eventType: 'order_placed' });
+    var __rNewLbl = (typeof tRider === 'function') ? tRider('r_notif_new_pickup') : ((state.settings && state.settings.riderLang === 'en') ? '🆕 New Pickup Order' : '🆕 नया पिकअप ऑर्डर');
+    showRoleNotification('rider', __rNewLbl + ' (' + orderId + ')', cust.name + ' (' + cust.phone + ') • ' + addr.text, { orderId: orderId, eventType: 'new_pickup' });
+  }
   updateFloatingRiderTrackerBar();
 
   if (snapshotItems.length > 0) {
@@ -1214,7 +1264,7 @@ function createAndDispatchOrder(isInstantPickup, noteText, skipInstructionsGate,
 
   try { localStorage.setItem(LAST_ORDER_COOLDOWN_KEY, String(Date.now())); } catch (e) {}
   if (typeof onDispatched === 'function') { try { onDispatched(orderObj); } catch (e) {} }
-  showOrderConfirmedOverlay(orderId, orderObj.deliveryType, delInfo.fee);
+  showOrderConfirmedOverlay(orderId, orderObj.deliveryType, delInfo.fee, uphMode);
 }
 
 var CANCEL_UNDO_WINDOW_MS = 30000;
@@ -1284,6 +1334,54 @@ function undoCustomerCancel(orderId) {
   }
 }
 
+function getOrderConfirmRemainingMs(ord, nowMs) {
+  if (!ord || ord.status !== 'Pickup Requested' || ord.cancelPendingUntil) return 0;
+  if (ord.editPausedRemainingMs != null) {
+    return Math.max(0, Number(ord.editPausedRemainingMs));
+  }
+  var endMs = ord.confirmWindowEndMs ? Number(ord.confirmWindowEndMs) : ((Date.parse(ord.createdAt || '') || 0) + ORDER_CONFIRM_WINDOW_MS);
+  if (!endMs) return 0;
+  return Math.max(0, endMs - (nowMs || Date.now()));
+}
+
+function getOrderEditRemainingMs(ord, nowMs) {
+  if (!ord || ord.status !== 'Pickup Requested' || ord.riderArrivedAtLocation || ord.cancelPendingUntil) return 0;
+  if (ord.editPausedRemainingMs != null) {
+    return Math.max(0, Number(ord.editPausedRemainingMs));
+  }
+  var endMs = ord.editWindowEndMs ? Number(ord.editWindowEndMs) : ((Date.parse(ord.createdAt || '') || 0) + ORDER_EDIT_WINDOW_MS);
+  if (!endMs) return 0;
+  return Math.max(0, endMs - (nowMs || Date.now()));
+}
+
+function pauseCustomerEditOrderTimer(ord) {
+  if (!ord) return 0;
+  var nowMs = Date.now();
+  var remMs = getOrderEditRemainingMs(ord, nowMs);
+  if (remMs <= 0) return 0;
+  ord.editPausedRemainingMs = remMs;
+  writeJSON(KEYS.ORDERS, state.orders);
+  return remMs;
+}
+
+function resumeCustomerEditOrderTimer(explicitOrderId) {
+  var targetId = explicitOrderId || (customerEditDraft && customerEditDraft.orderId) || window.__sakuraActiveEditOrderId || '';
+  if (!targetId) return;
+  window.__sakuraActiveEditOrderId = '';
+  var ord = (state.orders || []).find(function (o) { return o && o.orderId === targetId; });
+  if (ord && ord.editPausedRemainingMs != null) {
+    var rem = Math.max(0, Number(ord.editPausedRemainingMs));
+    var nowMs = Date.now();
+    ord.editWindowEndMs = nowMs + rem;
+    ord.confirmWindowEndMs = nowMs + rem;
+    delete ord.editPausedRemainingMs;
+    writeJSON(KEYS.ORDERS, state.orders);
+  }
+  customerEditDraft = null;
+  var ordersTabActive = !!(document.getElementById('tab-orders') && document.getElementById('tab-orders').classList.contains('active'));
+  if (ordersTabActive) renderCustomerOrders();
+}
+
 function tickCustomerOrderTimers() {
   var now = Date.now();
   var finalizedAny = false;
@@ -1299,8 +1397,7 @@ function tickCustomerOrderTimers() {
         hasLiveTimer = true;
       }
     } else if (o.status === 'Pickup Requested' && o.createdAt) {
-      var createdMs = Date.parse(o.createdAt) || 0;
-      if (createdMs > 0 && (now - createdMs) < ORDER_COOLDOWN_MS) {
+      if (getOrderConfirmRemainingMs(o, now) > 0 || getOrderEditRemainingMs(o, now) > 0) {
         hasLiveTimer = true;
       }
     }
@@ -1312,7 +1409,7 @@ function tickCustomerOrderTimers() {
     return;
   }
   if (!ordersTabActive || !hasLiveTimer) return;
-  // Update countdown labels in-place every second without flickering DOM!
+
   var undoNodes = document.querySelectorAll('[data-undo-sec-for]');
   for (var u = 0; u < undoNodes.length; u++) {
     var oid = undoNodes[u].getAttribute('data-undo-sec-for');
@@ -1321,17 +1418,39 @@ function tickCustomerOrderTimers() {
     var left = Math.max(1, Math.ceil((Number(ord.cancelPendingUntil) - now) / 1000));
     undoNodes[u].textContent = left + 's';
   }
+
   var confNodes = document.querySelectorAll('[data-confirm-sec-for]');
   for (var c = 0; c < confNodes.length; c++) {
     var cOid = confNodes[c].getAttribute('data-confirm-sec-for');
     var cOrd = state.orders.find(function (x) { return x && x.orderId === cOid; });
-    if (!cOrd || !cOrd.createdAt) continue;
-    var leftC = Math.ceil((Date.parse(cOrd.createdAt) + ORDER_COOLDOWN_MS - now) / 1000);
+    if (!cOrd) continue;
+    if (cOrd.editPausedRemainingMs != null) {
+      confNodes[c].textContent = Math.max(1, Math.ceil(Number(cOrd.editPausedRemainingMs) / 1000)) + 's (Paused)';
+      continue;
+    }
+    var leftC = Math.ceil(getOrderConfirmRemainingMs(cOrd, now) / 1000);
     if (leftC <= 0) {
       renderCustomerOrders();
       return;
     }
     confNodes[c].textContent = leftC + 's';
+  }
+
+  var editNodes = document.querySelectorAll('[data-edit-sec-for]');
+  for (var eIdx = 0; eIdx < editNodes.length; eIdx++) {
+    var eOid = editNodes[eIdx].getAttribute('data-edit-sec-for');
+    var eOrd = state.orders.find(function (x) { return x && x.orderId === eOid; });
+    if (!eOrd) continue;
+    if (eOrd.editPausedRemainingMs != null) {
+      editNodes[eIdx].textContent = Math.max(1, Math.ceil(Number(eOrd.editPausedRemainingMs) / 1000)) + 's';
+      continue;
+    }
+    var leftE = Math.ceil(getOrderEditRemainingMs(eOrd, now) / 1000);
+    if (leftE <= 0) {
+      renderCustomerOrders();
+      return;
+    }
+    editNodes[eIdx].textContent = leftE + 's';
   }
 }
 
@@ -1347,8 +1466,16 @@ function openCustomerEditOrderModal(orderId) {
     showToast('Tap Undo Cancel first to edit this order.');
     return;
   }
+  var pausedRemMs = pauseCustomerEditOrderTimer(ord);
+  if (pausedRemMs <= 0) {
+    showToast('The 30-second edit window has ended for this order.');
+    renderCustomerOrders();
+    return;
+  }
+  window.__sakuraActiveEditOrderId = ord.orderId;
   customerEditDraft = {
     orderId: ord.orderId,
+    pausedSec: Math.max(1, Math.ceil(pausedRemMs / 1000)),
     deliveryType: ord.deliveryType || 'Standard',
     addressLabel: ord.addressLabel || '',
     addressText: ord.addressText || '',
@@ -1407,6 +1534,7 @@ function renderCustomerEditOrderModalBody() {
   var expressPct = Number(state.settings.expressSurchargePct != null ? state.settings.expressSurchargePct : 30);
 
   body.innerHTML =
+    '<div class="edit-timer-pause-pill">⏸️ Edit timer paused (' + Number(d.pausedSec || 30) + 's left until Save or Close)</div>' +
     '<div class="form-group">' +
       '<label class="form-label">Delivery Speed</label>' +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
@@ -1507,12 +1635,10 @@ function renderCustomerOrders() {
     var nowMs = Date.now();
     var cancelPendingMs = (ord.status === 'Pickup Requested' && ord.cancelPendingUntil) ? (Number(ord.cancelPendingUntil) - nowMs) : 0;
     var isCancelPending = cancelPendingMs > 0;
-    var confirmLeftSec = 0;
-    if (ord.status === 'Pickup Requested' && !isCancelPending && ord.createdAt) {
-      var cMs = Date.parse(ord.createdAt) || 0;
-      if (cMs > 0) confirmLeftSec = Math.max(0, Math.ceil((cMs + ORDER_COOLDOWN_MS - nowMs) / 1000));
-    }
-    var canCustomerEdit = ord.status === 'Pickup Requested' && !ord.riderArrivedAtLocation && !isCancelPending;
+    var confirmLeftSec = Math.ceil(getOrderConfirmRemainingMs(ord, nowMs) / 1000);
+    var editLeftSec = Math.ceil(getOrderEditRemainingMs(ord, nowMs) / 1000);
+    var canCustomerEdit = ord.status === 'Pickup Requested' && !ord.riderArrivedAtLocation && !isCancelPending && editLeftSec > 0;
+    var uphModeOrd = ord.upholsteryMode || getOrderUpholsteryKind(ord.items);
     var canCustomerCancel = ord.status === 'Pickup Requested' && !isCancelPending;
     var canCustomerDelete = isCancelled || isDelivered;
     var delFee = Number(ord.deliveryFee || 0);
@@ -1604,7 +1730,7 @@ function renderCustomerOrders() {
     } else if (canCustomerEdit || canCustomerCancel) {
       actionRowHtml =
         '<div style="display:grid;grid-template-columns:' + (canCustomerEdit && canCustomerCancel ? '1fr 1fr' : '1fr') + ';gap:8px;margin-top:10px;">' +
-          (canCustomerEdit ? '<button type="button" class="btn btn-outline btn-sm" data-cust-edit-order="' + esc(ord.orderId) + '">✏️ Edit Order</button>' : '') +
+          (canCustomerEdit ? '<button type="button" class="btn btn-outline btn-sm" data-cust-edit-order="' + esc(ord.orderId) + '">✏️ Edit Order (<span data-edit-sec-for="' + esc(ord.orderId) + '">' + editLeftSec + 's</span>)</button>' : '') +
           (canCustomerCancel ? '<button type="button" class="btn btn-danger btn-sm" data-cust-cancel-order="' + esc(ord.orderId) + '">Cancel Pickup</button>' : '') +
         '</div>';
     }
@@ -1628,7 +1754,9 @@ function renderCustomerOrders() {
       : '';
 
     var progressMap = {
-      'Pickup Requested': '✓ Order Confirmed — Rider/Shop notified',
+      'Pickup Requested': (uphModeOrd === 'upholstery_only')
+        ? '✓ Upholstery Booked — A 2-member specialist team will be assigned to the next open slot (1-hr prior alert)'
+        : '✓ Order Confirmed — Rider & shop notified',
       'Picked Up': 'Step 2/5: Garments picked up from your doorstep',
       'In Processing': 'Step 3/5: Cleaning & care in progress at Sakura',
       'Ready for Delivery': 'Step 4/5: Ready & packed for delivery',
@@ -1636,6 +1764,9 @@ function renderCustomerOrders() {
       'Cancelled': 'Order canceled'
     };
     var progText = progressMap[ord.status] || ord.status;
+    var mixedUphCornerNoteHtml = (uphModeOrd === 'mixed')
+      ? '<div class="upholstery-subtle-corner-note">*Upholstery onsite team (2 specialists) will be scheduled separately with a 1-hr prior alert.</div>'
+      : '';
     var progBannerHtml = (confirmLeftSec > 0)
       ? '<div class="order-confirm-bar"><span>⏳ Confirming order in <strong data-confirm-sec-for="' + esc(ord.orderId) + '">' + confirmLeftSec + 's</strong></span><span style="font-size:11px;font-weight:700;">Edit / Cancel available</span></div>'
       : '<div style="font-size:12px;font-weight:700;color:var(--royal-deep);background:var(--royal-soft);border:1px solid var(--royal-border);padding:6px 10px;border-radius:8px;margin-bottom:6px;">🔔 ' + esc(progText) + '</div>';
@@ -1652,6 +1783,7 @@ function renderCustomerOrders() {
         itemsHtml +
         totalHtml +
         approvedPhotosHtml +
+        mixedUphCornerNoteHtml +
         actionRowHtml +
         feedbackOrdHtml +
         deleteHistoryBtnHtml +
@@ -1779,6 +1911,16 @@ document.getElementById('instant-pickup-btn').addEventListener('click', function
     gpsCancelBtn.addEventListener('click', function () {
       pendingBookingGpsPayload = null;
       closeModal('modal-booking-gps-gate');
+    });
+  }
+  var gpsSettingsBtn = document.getElementById('booking-gps-settings-btn');
+  if (gpsSettingsBtn) {
+    gpsSettingsBtn.addEventListener('click', function () {
+      if (typeof openNativeAppSettings === 'function' && openNativeAppSettings('location')) {
+        showToast('Enable Location permission in App Settings, then tap Retry.');
+      } else {
+        showToast('Open your browser/phone Settings -> Location -> Allow for Sakura.');
+      }
     });
   }
 })();
@@ -2462,12 +2604,12 @@ if (custEditModalBody) {
         : 0;
       ord.expressRule = ord.deliveryType === 'Express' ? 'pct_or_min50' : 'none';
       ord.items = customerEditDraft.items;
+      ord.upholsteryMode = getOrderUpholsteryKind(ord.items);
       ord.note = noteVal;
       ord.editedAt = new Date().toISOString();
       writeJSON(KEYS.ORDERS, state.orders);
       pushOrderToCloud(ord);
       showRoleNotification('admin', '✏️ Order Edited (' + ord.orderId + ')', (ord.customerName || 'Customer') + ' updated order ' + ord.orderId + ' (' + ord.deliveryType + ').', { orderId: ord.orderId, eventType: 'order_edited' });
-      customerEditDraft = null;
       closeModal('modal-customer-edit-order');
       renderCustomerOrders();
       showToast('✅ Order ' + ord.orderId + ' updated!');

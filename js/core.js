@@ -236,7 +236,34 @@ var DEFAULT_PINS = {
    - First-Order Call-to-Confirm badge for Staff/Rider
    ========================================================= */
 var LAST_ORDER_COOLDOWN_KEY = 'sakura_last_order_ts_v1';
-var ORDER_COOLDOWN_MS = 90000;
+var ORDER_COOLDOWN_MS = 10000;        // 10s minimum gap between consecutive / instant orders
+var ORDER_CONFIRM_WINDOW_MS = 30000;  // 30s order confirmation window
+var ORDER_EDIT_WINDOW_MS = 30000;     // 30s customer edit order window (pauses while editing!)
+
+function isOnsiteUpholsteryItem(entry) {
+  if (!entry) return false;
+  var nm = String(entry.name || '');
+  if (/sofa\s*cover/i.test(nm)) return false;
+  if (/sofa|mattress|carpet/i.test(nm)) return true;
+  var cid = String(entry.categoryId || '');
+  var srv = String(entry.service || '').toLowerCase();
+  var cname = String(entry.categoryName || '').toLowerCase();
+  if (cid === 'cat_upholstery' || srv === 'upholstery' || cname.indexOf('upholstery') !== -1) return true;
+  return false;
+}
+
+function getOrderUpholsteryKind(itemsArr) {
+  if (!Array.isArray(itemsArr) || !itemsArr.length) return 'none';
+  var hasUph = false;
+  var hasNormal = false;
+  for (var i = 0; i < itemsArr.length; i++) {
+    if (isOnsiteUpholsteryItem(itemsArr[i])) hasUph = true;
+    else hasNormal = true;
+  }
+  if (hasUph && !hasNormal) return 'upholstery_only';
+  if (hasUph && hasNormal) return 'mixed';
+  return 'none';
+}
 
 function normalizeIndianPhone10(raw) {
   var d = String(raw || '').replace(/\D/g, '');
@@ -1478,6 +1505,31 @@ function pullAllFromCloud(showFeedback, onComplete) {
           return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
         });
         writeJSON(KEYS.ORDERS, state.orders);
+
+        // Single-event US English Customer notification when a Rider is assigned (never repeats!)
+        if (!state.staffRole && state.activePhone) {
+          var myNormPh = normalizeIndianPhone10(state.activePhone);
+          for (var ra = 0; ra < state.orders.length; ra++) {
+            var curO = state.orders[ra];
+            if (!curO || !curO.orderId || curO.status !== 'Pickup Requested') continue;
+            if (normalizeIndianPhone10(curO.customerPhone || '') !== myNormPh) continue;
+            var uphMode = curO.upholsteryMode || getOrderUpholsteryKind(curO.items);
+            if (uphMode === 'upholstery_only') continue;
+            var prevO = localById[curO.orderId];
+            if (prevO && !prevO.riderAppointed && curO.riderAppointed) {
+              fireSingleBeepDeviceNotification({
+                id: 'ntf_rider_assigned_' + curO.orderId,
+                targetRole: 'customer',
+                targetPhone: myNormPh,
+                orderId: curO.orderId,
+                eventType: 'rider_appointed',
+                title: 'Rider Assigned',
+                body: 'Your Sakura rider has been assigned and is on the way.',
+                forceWhenVisible: true
+              });
+            }
+          }
+        }
       }
 
       if (!needCustomers) {
@@ -2493,49 +2545,65 @@ function getNotifGateCopyForCurrentRole() {
   };
 }
 
+function openNativeAppSettings(kind) {
+  var k = String(kind || 'app').toLowerCase();
+  try {
+    var br = window.SakuraAndroid || window.Android || window.AndroidInterface;
+    if (br) {
+      if (k === 'notification' && typeof br.openNotificationSettings === 'function') {
+        br.openNotificationSettings();
+        return true;
+      }
+      if (k === 'location' && typeof br.openLocationSettings === 'function') {
+        br.openLocationSettings();
+        return true;
+      }
+      if (typeof br.openAppSettings === 'function') {
+        br.openAppSettings();
+        return true;
+      }
+      if (typeof br.openNotificationSettings === 'function') {
+        br.openNotificationSettings();
+        return true;
+      }
+    }
+  } catch (e) {}
+  return false;
+}
+
+function attachOneTimeWebNotifGestureFallback() {
+  if (window.__sakuraWebNotifGestureBound) return;
+  if (typeof Notification === 'undefined' || Notification.permission !== 'default') return;
+  window.__sakuraWebNotifGestureBound = true;
+  var onFirstTap = function () {
+    window.__sakuraWebNotifGestureBound = false;
+    try {
+      if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+        Notification.requestPermission().then(function (perm) {
+          if (perm === 'granted') showToast('Notifications enabled!');
+        }).catch(function () {});
+      }
+    } catch (e) {}
+  };
+  document.addEventListener('pointerdown', onFirstTap, { once: true, passive: true });
+}
+
+// Direct Native OS / Browser Notification Prompt (ZERO in-app modal popup!)
 function checkAndPromptNotificationPermission(forceShow) {
   syncNativeNotificationConfig();
   var modal = document.getElementById('modal-enable-notifications');
-  if (!modal) return;
-  if (!isNotificationPermissionSupportedHere() || isNotificationPermissionGrantedNow()) {
-    modal.classList.remove('open');
-    return;
-  }
-  var persistedDismiss = false;
-  try { persistedDismiss = localStorage.getItem(KEYS.NOTIF_GATE_DISMISSED) === '1'; } catch (e) {}
-  if (!forceShow && (window.__sakuraNotifDismissedThisSession || persistedDismiss)) return;
+  if (modal) modal.classList.remove('open');
+
+  // Clear legacy persisted dismiss flag so native OS prompt works reliably
+  try { localStorage.removeItem(KEYS.NOTIF_GATE_DISMISSED); } catch (e) {}
+
+  if (!isNotificationPermissionSupportedHere() || isNotificationPermissionGrantedNow()) return;
   var termsScr = document.getElementById('screen-terms');
   if (termsScr && termsScr.classList.contains('active')) return;
-  var locModal = document.getElementById('modal-mandatory-location');
-  if (locModal && locModal.classList.contains('open')) return;
+  if (!forceShow && window.__sakuraNativeNotifAskedThisSession) return;
+  window.__sakuraNativeNotifAskedThisSession = true;
 
-  var copy = getNotifGateCopyForCurrentRole();
-  var tEl = document.getElementById('notif-gate-title');
-  var dEl = document.getElementById('notif-gate-desc');
-  var aBtn = document.getElementById('enable-notif-allow-btn');
-  var sBtn = document.getElementById('enable-notif-settings-btn');
-  var lBtn = document.getElementById('enable-notif-later-btn');
-  var stEl = document.getElementById('notif-gate-status');
-  if (tEl) tEl.textContent = copy.title;
-  if (dEl) dEl.textContent = copy.desc;
-  if (aBtn) aBtn.textContent = copy.allow;
-  if (sBtn) {
-    sBtn.textContent = copy.settings;
-    var isNative = !!(window.SakuraAndroid && typeof window.SakuraAndroid.openNotificationSettings === 'function');
-    var isWebDenied = (!isNative && typeof Notification !== 'undefined' && Notification.permission === 'denied');
-    sBtn.style.display = isNative ? 'block' : 'none';
-    if (stEl) {
-      if (isWebDenied) { stEl.textContent = copy.blockedMsg; stEl.style.display = 'block'; }
-      else { stEl.style.display = 'none'; }
-    }
-  }
-  if (lBtn) lBtn.textContent = copy.later;
-  modal.classList.add('open');
-}
-
-function triggerAllowNotificationsAction() {
-  var copy = getNotifGateCopyForCurrentRole();
-  var stEl = document.getElementById('notif-gate-status');
+  // 1. Native Android APK -> Direct OS System Dialog (or direct App Settings if permanently blocked)
   try {
     var br = window.SakuraAndroid || window.Android || window.AndroidInterface;
     if (br && typeof br.requestNotificationPermissionPrompt === 'function') {
@@ -2548,34 +2616,55 @@ function triggerAllowNotificationsAction() {
     }
   } catch (e) {}
 
+  // 2. Web / PWA -> Direct Native Browser Notification Prompt
   try {
-    if (typeof Notification !== 'undefined' && typeof Notification.requestPermission === 'function') {
-      Notification.requestPermission().then(function (perm) {
-        if (perm === 'granted') {
-          var m = document.getElementById('modal-enable-notifications');
-          if (m) m.classList.remove('open');
-          showToast(copy.grantedToast);
-        } else if (stEl) {
-          stEl.textContent = copy.blockedMsg;
-          stEl.style.display = 'block';
+    if (typeof Notification !== 'undefined') {
+      if (Notification.permission === 'denied') {
+        if (forceShow) {
+          if (!openNativeAppSettings('notification')) {
+            showToast('Notifications are blocked. Please allow Notifications in your device/browser settings.');
+          }
         }
-      }).catch(function () {
-        if (stEl) { stEl.textContent = copy.blockedMsg; stEl.style.display = 'block'; }
-      });
+        return;
+      }
+      if (Notification.permission === 'default' && typeof Notification.requestPermission === 'function') {
+        var reqRes = Notification.requestPermission();
+        if (reqRes && typeof reqRes.then === 'function') {
+          reqRes.then(function (perm) {
+            if (perm === 'granted') {
+              showToast('Notifications enabled!');
+            } else if (perm === 'default') {
+              attachOneTimeWebNotifGestureFallback();
+            }
+          }).catch(function () {
+            attachOneTimeWebNotifGestureFallback();
+          });
+        }
+        // Also ensure first tap triggers prompt if browser blocked non-gesture call
+        setTimeout(function () {
+          if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+            attachOneTimeWebNotifGestureFallback();
+          }
+        }, 900);
+      }
     }
   } catch (e) {}
 }
 
-window.__sakuraOnNotifPermChanged = function (granted) {
+function triggerAllowNotificationsAction() {
+  window.__sakuraNativeNotifAskedThisSession = false;
+  checkAndPromptNotificationPermission(true);
+}
+
+window.__sakuraOnNotifPermChanged = function (granted, permanentlyDenied) {
   try {
     var modal = document.getElementById('modal-enable-notifications');
+    if (modal) modal.classList.remove('open');
     if (granted) {
-      if (modal) modal.classList.remove('open');
-      showToast(getNotifGateCopyForCurrentRole().grantedToast);
-    } else {
-      window.__sakuraNotifDismissedThisSession = true;
-      try { localStorage.setItem(KEYS.NOTIF_GATE_DISMISSED, '1'); } catch (e) {}
-      if (modal) modal.classList.remove('open');
+      showToast('Notifications enabled!');
+    } else if (permanentlyDenied && !window.__sakuraNotifSettingsOpenedThisSession) {
+      window.__sakuraNotifSettingsOpenedThisSession = true;
+      openNativeAppSettings('notification');
     }
   } catch (e) {}
 };
@@ -2585,21 +2674,41 @@ function requestNotificationPermissionSilent() {
   checkAndPromptNotificationPermission(false);
 }
 
+function normalizeNotifEventKey(nObj) {
+  if (!nObj) return '';
+  var ev = String(nObj.eventType || '').trim().toLowerCase();
+  if (ev) return ev;
+  // Infer eventType even if a legacy caller omitted it (zero duplicate spam!)
+  var t = String(nObj.title || '').toLowerCase();
+  var b = String(nObj.body || '').toLowerCase();
+  var comb = t + ' ' + b;
+  if (/order confirmed|upholstery booking confirmed|order booked|order placed/.test(comb)) return 'order_placed';
+  if (/rider assigned|rider appointed|rider is on the way|on the way for pickup/.test(comb)) return 'rider_appointed';
+  if (/delivered/.test(comb)) return 'delivered';
+  if (/ready for delivery/.test(comb)) return 'ready_delivery';
+  if (/bill updated|official.*bill/.test(comb)) return 'bill_updated';
+  if (/cancel/.test(comb)) return 'order_cancelled';
+  return t.replace(/[^a-z0-9]+/g, '_').slice(0, 32);
+}
+
 function buildNotifEventDedupeKey(nObj) {
   if (!nObj) return '';
   var role = String(nObj.targetRole || '').toLowerCase();
-  var oid = String(nObj.orderId || '');
-  var ev = String(nObj.eventType || '');
-  if (!oid || !ev) return '';
-  return role + '|' + oid + '|' + ev;
+  var oid = String(nObj.orderId || '').trim();
+  var ev = normalizeNotifEventKey(nObj);
+  if (!ev) return '';
+  return role + '|' + (oid || '__global__') + '|' + ev;
 }
+
+// Permanent 30-day single-event lock per (role | orderId | eventType) — ZERO repeat spam!
+var NOTIF_DEDUPE_TTL_MS = 30 * 24 * 3600000;
 
 function isNotifEventRecentlyFired(nObj) {
   var key = buildNotifEventDedupeKey(nObj);
   if (!key) return false;
   var map = readJSON(KEYS.NOTIF_EVENT_DEDUPE, {});
   var ts = Number(map[key] || 0);
-  return ts > 0 && (Date.now() - ts) < 600000;
+  return ts > 0 && (Date.now() - ts) < NOTIF_DEDUPE_TTL_MS;
 }
 
 function markNotifEventFired(nObj) {
@@ -2609,12 +2718,36 @@ function markNotifEventFired(nObj) {
   var now = Date.now();
   map[key] = now;
   var ks = Object.keys(map);
-  if (ks.length > 150) {
+  if (ks.length > 400) {
     for (var i = 0; i < ks.length; i++) {
-      if ((now - Number(map[ks[i]] || 0)) > 900000) delete map[ks[i]];
+      if ((now - Number(map[ks[i]] || 0)) > NOTIF_DEDUPE_TTL_MS) delete map[ks[i]];
     }
   }
   writeJSON(KEYS.NOTIF_EVENT_DEDUPE, map);
+}
+
+function normalizeCustomerNotifUsEnglish(nObj) {
+  if (!nObj || String(nObj.targetRole || '').toLowerCase() !== 'customer') return nObj;
+  var ev = normalizeNotifEventKey(nObj);
+  var copy = Object.assign({}, nObj, { eventType: ev });
+  if (ev === 'rider_appointed') {
+    copy.title = 'Rider Assigned';
+    copy.body = 'Your Sakura rider has been assigned and is on the way.';
+    copy.forceWhenVisible = true;
+  } else if (ev === 'order_placed') {
+    if (!/upholstery/i.test(String(copy.title || ''))) {
+      copy.title = 'Order Confirmed';
+      copy.body = 'Your pickup order (' + (copy.orderId || '') + ') has been scheduled.';
+    }
+    copy.forceWhenVisible = true;
+  } else if (ev === 'delivered') {
+    copy.title = 'Order Delivered';
+    copy.body = 'Your order ' + (copy.orderId ? ('(' + copy.orderId + ') ') : '') + 'has been delivered. Tap to rate your experience.';
+  } else if (ev === 'order_cancelled') {
+    copy.title = 'Order Canceled';
+    copy.body = 'Your order ' + (copy.orderId ? ('(' + copy.orderId + ') ') : '') + 'has been canceled.';
+  }
+  return copy;
 }
 
 function shouldCurrentDeviceReceiveNotif(nObj) {
@@ -2645,6 +2778,7 @@ function shouldCurrentDeviceReceiveNotif(nObj) {
 
 function fireSingleBeepDeviceNotification(nObj) {
   if (!nObj || !nObj.id) return;
+  nObj = normalizeCustomerNotifUsEnglish(nObj);
   if (isNotifAlreadySeen(nObj.id)) return;
   markNotifSeenEverywhere(nObj.id);
   if (isNotifEventRecentlyFired(nObj)) return;
@@ -2959,6 +3093,9 @@ function acquireDeviceGpsOnce(onSuccess, onFail, opts) {
     if (settled) return;
     settled = true;
     try { localStorage.setItem(LOC_PERM_GRANTED_KEY, 'true'); } catch (e) {}
+    if (fix && fix.lat != null && fix.lng != null && fix.source !== 'network' && (fix.accuracy == null || Number(fix.accuracy) <= 450)) {
+      window.__sakuraLastGpsFix = Object.assign({}, fix, { ts: Date.now() });
+    }
     onSuccess(fix);
   }
   function finishErr(err) {
@@ -3160,11 +3297,9 @@ function dismissMandatoryLocationModal() {
 var ONE_TIME_LOC_DONE_KEY = 'sakura_one_time_loc_prompt_done_v1';
 
 function ensureMandatoryLocationPermission(roleContext, onGranted) {
+  // Always hide legacy in-app location modal — use direct native OS / browser dialogs!
   var modal = document.getElementById('modal-mandatory-location');
-  var alreadyGranted = false;
-  try {
-    alreadyGranted = localStorage.getItem(LOC_PERM_GRANTED_KEY) === 'true';
-  } catch (e) {}
+  if (modal) modal.classList.remove('open');
 
   function applyFixToLoginMap(fix) {
     if (!fix || fix.lat == null || fix.lng == null) return;
@@ -3176,28 +3311,35 @@ function ensureMandatoryLocationPermission(roleContext, onGranted) {
     }
   }
 
-  function showMandatoryPromptModal() {
-    if (!modal) { if (onGranted) onGranted(); return; }
-    var stEl = document.getElementById('mandatory-loc-status');
-    if (stEl) {
-      stEl.className = 'pin-status-pill';
-      stEl.style.display = 'none';
+  // Trigger native Android OS location dialog directly if running in APK
+  try {
+    var br = window.SakuraAndroid || window.Android || window.AndroidInterface;
+    if (br && typeof br.requestLocationPermissionNative === 'function') {
+      if (!window.__sakuraNativeLocAskedThisSession) {
+        window.__sakuraNativeLocAskedThisSession = true;
+        br.requestLocationPermissionNative();
+      }
     }
-    modal.classList.add('open');
-  }
+  } catch (e) {}
 
-  if (alreadyGranted) {
-    if (modal) modal.classList.remove('open');
-    acquireDeviceGpsOnce(function (fix) {
+  acquireDeviceGpsOnce(
+    function (fix) {
       applyFixToLoginMap(fix);
+      setTimeout(function () { checkAndPromptNotificationPermission(false); }, 550);
       if (onGranted) onGranted(fix);
-    }, function () {
+    },
+    function (err) {
+      if (err && err.code === 1 && !window.__sakuraLocSettingsOpenedOnce) {
+        window.__sakuraLocSettingsOpenedOnce = true;
+        if (!openNativeAppSettings('location')) {
+          showToast('Location permission is blocked. Please allow Location in your phone settings.');
+        }
+      }
+      setTimeout(function () { checkAndPromptNotificationPermission(false); }, 650);
       if (onGranted) onGranted(null);
-    }, { allowNetworkFallback: true });
-    return;
-  }
-
-  showMandatoryPromptModal();
+    },
+    { allowNetworkFallback: false, userInitiated: true }
+  );
 }
 
 function publishRiderLiveCoords(lat, lng, extra) {
@@ -3681,6 +3823,9 @@ function openModal(id) {
 function closeModal(id) {
   var m = document.getElementById(id);
   if (m) m.classList.remove('open');
+  if (id === 'modal-customer-edit-order' && typeof resumeCustomerEditOrderTimer === 'function') {
+    resumeCustomerEditOrderTimer();
+  }
   if (id === 'modal-live-rider' && liveTrackerMapInst) {
     try { liveTrackerMapInst.destroy(); } catch (e) {}
     liveTrackerMapInst = null;
