@@ -33,14 +33,14 @@ function ensureStaffModuleLoaded(roleArg, onReadyArg) {
   var role = (typeof roleArg === 'string' && roleArg) ? roleArg.toLowerCase() : String(state.staffRole || 'admin').toLowerCase();
   var onReady = (typeof roleArg === 'function') ? roleArg : onReadyArg;
   var needed = [];
-  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=23-19');
+  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=23-20');
   if (role === 'rider') {
-    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=23-19');
+    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=23-20');
   } else if (role === 'employee') {
-    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=23-19');
+    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=23-20');
   } else {
-    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=23-19');
-    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=23-19');
+    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=23-20');
+    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=23-20');
   }
   if (!needed.length) {
     if (onReady) onReady();
@@ -223,11 +223,20 @@ document.addEventListener('click', function (e) {
 
   var closeBtn = e.target.closest('[data-close-modal]');
   if (closeBtn) {
-    closeModal(closeBtn.getAttribute('data-close-modal'));
+    var mTarget = closeBtn.getAttribute('data-close-modal');
+    closeModal(mTarget);
+    if (mTarget === 'modal-rider-flow') {
+      if (typeof clearRiderSwipeLocks === 'function') clearRiderSwipeLocks();
+      if (typeof stopRiderFlowGpsWatch === 'function') stopRiderFlowGpsWatch();
+    }
     return;
   }
   if (e.target.classList.contains('modal-backdrop') && e.target.id !== 'modal-mandatory-location' && e.target.id !== 'modal-enable-notifications' && e.target.id !== 'modal-booking-gps-gate' && e.target.id !== 'modal-customer-feedback') {
     e.target.classList.remove('open');
+    if (e.target.id === 'modal-rider-flow') {
+      if (typeof clearRiderSwipeLocks === 'function') clearRiderSwipeLocks();
+      if (typeof stopRiderFlowGpsWatch === 'function') stopRiderFlowGpsWatch();
+    }
   }
 });
 
@@ -371,7 +380,7 @@ function ensureChatbotModuleLoaded(onReady) {
     if (onReady) onReady();
     return;
   }
-  loadScriptsSequential(['./js/chatbot.js?v=23-19'], function () {
+  loadScriptsSequential(['./js/chatbot.js?v=23-20'], function () {
     if (onReady) { try { onReady(); } catch (err) {} }
   }, function () {
     showToast('Could not open support chat. Please check your connection.');
@@ -413,11 +422,46 @@ setInterval(function () {
 
 
 /* =========================================================
-   GLOBAL LEFT-EDGE SWIPE-RIGHT-TO-GO-BACK GESTURE + HARDWARE BACK HANDLER
-   Works smoothly across Customer, Admin, Rider & Vendor portals!
+   GLOBAL LEFT-EDGE SWIPE-RIGHT-TO-GO-BACK GESTURE (ZERO WHITE PAGE!)
+   - Checks canAppGoBack() FIRST!
+   - If user CANNOT go back (Home / Main Tab): strict 10% rubber-band peek & instant spring-back (NEVER opens a white page!)
+   - Blocks iOS Safari native blank white-page swipe completely.
    ========================================================= */
+function canAppGoBack() {
+  var openModals = document.querySelectorAll('.modal-backdrop.open');
+  if (openModals.length > 0) {
+    var topModal = openModals[openModals.length - 1];
+    var mId = topModal.id || '';
+    if (mId === 'modal-mandatory-location' || mId === 'modal-enable-notifications' || mId === 'modal-booking-gps-gate' || mId === 'modal-customer-feedback') {
+      return false;
+    }
+    return true;
+  }
+  var shSheet = document.getElementById('share-sheet-backdrop');
+  if (shSheet && shSheet.classList.contains('open')) return true;
+
+  var staffScreen = document.getElementById('screen-staff');
+  if (staffScreen && staffScreen.classList.contains('active')) {
+    if (window.staffAccountOpen) return true;
+    if (state.staffRole === 'admin') {
+      if (state.adminPage === 'controls' && state.adminTab === 'orders' && typeof adminActiveOrderId !== 'undefined' && adminActiveOrderId) return true;
+      if (state.adminPage === 'controls' && (state.adminTab === 'branding' || state.adminTab === 'cloud' || state.adminTab === 'security' || state.adminTab === 'roster')) return true;
+      if (state.adminPage === 'home' && state.adminHomeDetail) return true;
+      if (state.adminPage === 'notifications') return true;
+    }
+    return false;
+  }
+
+  var custScreen = document.getElementById('screen-customer');
+  if (custScreen && custScreen.classList.contains('active')) {
+    if (typeof currentCustomerTab !== 'undefined' && currentCustomerTab === 'home' && state.selectedCategoryId && state.selectedCategoryId !== 'ALL') {
+      return true;
+    }
+  }
+  return false;
+}
+
 function performAppSmartBack() {
-  // 1. Close open dismissible modal (except mandatory GPS / Notification / Locked Feedback modals)
   var openModals = document.querySelectorAll('.modal-backdrop.open');
   if (openModals.length > 0) {
     var topModal = openModals[openModals.length - 1];
@@ -426,18 +470,19 @@ function performAppSmartBack() {
       return false;
     }
     topModal.classList.remove('open');
-    if (mId === 'modal-rider-flow' && typeof stopRiderFlowGpsWatch === 'function') stopRiderFlowGpsWatch();
+    if (mId === 'modal-rider-flow') {
+      if (typeof clearRiderSwipeLocks === 'function') clearRiderSwipeLocks();
+      if (typeof stopRiderFlowGpsWatch === 'function') stopRiderFlowGpsWatch();
+    }
     return true;
   }
 
-  // 2. Close Share Sheet if open
   var shSheet = document.getElementById('share-sheet-backdrop');
   if (shSheet && shSheet.classList.contains('open')) {
     shSheet.classList.remove('open');
     return true;
   }
 
-  // 3. Staff Portal (Admin / Rider / Vendor) sub-pages
   var staffScreen = document.getElementById('screen-staff');
   if (staffScreen && staffScreen.classList.contains('active')) {
     if (window.staffAccountOpen && typeof closeStaffAccountView === 'function') {
@@ -479,7 +524,6 @@ function performAppSmartBack() {
     return false;
   }
 
-  // 4. Customer Portal: Step back from filtered category to Home All Categories
   var custScreen = document.getElementById('screen-customer');
   if (custScreen && custScreen.classList.contains('active')) {
     if (typeof currentCustomerTab !== 'undefined' && currentCustomerTab === 'home' && state.selectedCategoryId && state.selectedCategoryId !== 'ALL') {
@@ -496,27 +540,37 @@ function performAppSmartBack() {
 
 (function wireLeftEdgeSwipeBackGesture() {
   var pill = document.getElementById('edge-swipe-back-pill');
-  var EDGE_ZONE_PX = 28;
-  var TRIGGER_DX = 64;
+  var shell = document.getElementById('app-shell');
+  var EDGE_ZONE_PX = 30;
+  var TRIGGER_DX = 68;
   var active = false;
+  var canBack = false;
+  var lockedHorizontal = false;
   var startX = 0;
   var startY = 0;
   var curDx = 0;
 
-  function resetPill() {
-    if (!pill) return;
-    pill.classList.remove('dragging', 'ready');
-    pill.style.opacity = '0';
-    pill.style.transform = 'translate3d(0px, -50%, 0)';
+  function resetVisuals() {
+    if (pill) {
+      pill.classList.remove('dragging', 'ready', 'blocked');
+      pill.style.opacity = '0';
+      pill.style.transform = 'translate3d(0px, -50%, 0)';
+    }
+    if (shell) {
+      shell.classList.remove('edge-dragging');
+      shell.style.transform = '';
+    }
   }
 
   document.addEventListener('touchstart', function (ev) {
     if (ev.touches.length !== 1) return;
     var t = ev.touches[0];
     if (t.clientX > EDGE_ZONE_PX) return;
-    // Never fight swipe sliders or interactive maps!
-    if (ev.target && ev.target.closest && ev.target.closest('.bp-swipe-track, .sakura-map, .map-picker-box, .rider-fs-wrap')) return;
+    // Never interfere with swipe sliders, maps, or horizontal carousels!
+    if (ev.target && ev.target.closest && ev.target.closest('.bp-swipe-track, .sakura-map, .map-picker-box, .rider-fs-wrap, .staff-tabs, .filter-chips-bar')) return;
     active = true;
+    lockedHorizontal = false;
+    canBack = canAppGoBack();
     startX = t.clientX;
     startY = t.clientY;
     curDx = 0;
@@ -527,28 +581,73 @@ function performAppSmartBack() {
     var t = ev.touches[0];
     var dx = t.clientX - startX;
     var dy = t.clientY - startY;
-    if (dx <= 0 || Math.abs(dy) > Math.abs(dx) * 0.85) {
-      if (curDx === 0 && Math.abs(dy) > 14) active = false;
+
+    if (!lockedHorizontal) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
+        active = false;
+        resetVisuals();
+        return;
+      }
+      if (dx > 8 && dx > Math.abs(dy)) {
+        lockedHorizontal = true;
+      } else {
+        return;
+      }
+    }
+
+    // Block browser / iOS Safari native swipe-to-blank-white-page!
+    if (ev.cancelable) ev.preventDefault();
+    if (dx <= 0) {
+      curDx = 0;
+      resetVisuals();
       return;
     }
-    curDx = Math.min(96, dx);
-    if (curDx > 10 && pill) {
-      pill.classList.add('dragging');
-      pill.classList.toggle('ready', curDx >= TRIGGER_DX);
-      pill.style.opacity = String(Math.min(1, curDx / TRIGGER_DX));
-      pill.style.transform = 'translate3d(' + Math.round(curDx * 0.72) + 'px, -50%, 0)';
+
+    var vw = window.innerWidth || 360;
+    if (!canBack) {
+      // CANNOT go back from this root screen -> Strictly cap at 10% rubber-band peek and snap right back on release!
+      var maxBouncePx = Math.max(24, Math.round(vw * 0.10));
+      var rubberPx = Math.min(maxBouncePx, Math.round(dx * 0.26));
+      curDx = rubberPx;
+      if (shell) {
+        shell.classList.add('edge-dragging');
+        shell.style.transform = 'translate3d(' + rubberPx + 'px, 0, 0)';
+      }
+      if (pill) {
+        pill.classList.add('dragging', 'blocked');
+        pill.classList.remove('ready');
+        pill.style.opacity = String(Math.min(0.45, rubberPx / maxBouncePx * 0.45));
+        pill.style.transform = 'translate3d(' + Math.round(rubberPx * 0.65) + 'px, -50%, 0)';
+      }
+      return;
     }
-  }, { passive: true });
+
+    // CAN go back -> smooth glide up to 22% + active blue pill at threshold!
+    var maxSlidePx = Math.round(vw * 0.22);
+    curDx = Math.min(maxSlidePx, Math.round(dx * 0.55));
+    if (shell) {
+      shell.classList.add('edge-dragging');
+      shell.style.transform = 'translate3d(' + Math.round(curDx * 0.45) + 'px, 0, 0)';
+    }
+    if (pill) {
+      pill.classList.add('dragging');
+      pill.classList.remove('blocked');
+      pill.classList.toggle('ready', dx >= TRIGGER_DX);
+      pill.style.opacity = String(Math.min(1, dx / TRIGGER_DX));
+      pill.style.transform = 'translate3d(' + Math.min(72, Math.round(dx * 0.65)) + 'px, -50%, 0)';
+    }
+  }, { passive: false });
 
   function finishEdgeSwipe() {
     if (!active) return;
+    var shouldBack = canBack && lockedHorizontal && curDx >= Math.round(TRIGGER_DX * 0.50);
     active = false;
-    var didSwipe = curDx >= TRIGGER_DX;
+    lockedHorizontal = false;
     curDx = 0;
-    resetPill();
-    if (didSwipe) {
+    resetVisuals();
+    if (shouldBack) {
       if (performAppSmartBack()) {
-        try { if (navigator.vibrate) navigator.vibrate(25); } catch (e) {}
+        try { if (navigator.vibrate) navigator.vibrate(22); } catch (e) {}
       }
     }
   }
@@ -556,18 +655,17 @@ function performAppSmartBack() {
   document.addEventListener('touchend', finishEdgeSwipe, { passive: true });
   document.addEventListener('touchcancel', finishEdgeSwipe, { passive: true });
 
-  // Android System Back Gesture / Back Button support (keeps user inside app instead of exiting!)
+  // Android System Back Gesture / Back Button support ONLY on non-iOS devices!
+  // (Skipping pushState on iOS prevents Safari/iOS PWA from ever sliding to a blank white page!)
   try {
-    window.history.replaceState({ sakuraNav: 'root' }, '');
-    window.history.pushState({ sakuraNav: 'guard' }, '');
-    window.addEventListener('popstate', function () {
-      var handled = performAppSmartBack();
-      if (handled) {
+    var isIos = (typeof isIosDeviceUser === 'function') ? isIosDeviceUser() : /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    if (!isIos) {
+      window.history.replaceState({ sakuraNav: 'root' }, '');
+      window.history.pushState({ sakuraNav: 'guard' }, '');
+      window.addEventListener('popstate', function () {
+        performAppSmartBack();
         try { window.history.pushState({ sakuraNav: 'guard' }, ''); } catch (e) {}
-      } else {
-        // Re-arm guard so accidental single back doesn't abruptly close PWA/APK
-        try { window.history.pushState({ sakuraNav: 'guard' }, ''); } catch (e) {}
-      }
-    });
+      });
+    }
   } catch (e) {}
 })();

@@ -1555,6 +1555,50 @@ function getDiscountedPrice(price, discountPct) {
   return Math.round(p * (100 - d) / 100);
 }
 
+function getOrderEstimatedAmount(ord) {
+  if (!ord) return { min: 0, max: 0, hasRange: false, pieces: 0, surchargeMin: 0, deliveryFee: 0 };
+  var items = Array.isArray(ord.items) ? ord.items : [];
+  var pieces = 0;
+  var baseMin = 0, baseMax = 0, hasRange = false;
+  for (var i = 0; i < items.length; i++) {
+    var it = items[i];
+    if (!it) continue;
+    var q = Number(it.qty || 1);
+    pieces += q;
+    var dPct = Number(it.discountPct || 0);
+    var rawMin = Number(it.minPrice || 0);
+    var rawMax = (it.maxPrice != null && Number(it.maxPrice) > rawMin) ? Number(it.maxPrice) : rawMin;
+    var uMin = it.confirmedUnitPrice != null ? Number(it.confirmedUnitPrice) : getDiscountedPrice(rawMin, dPct);
+    var uMax = it.confirmedUnitPrice != null ? Number(it.confirmedUnitPrice) : getDiscountedPrice(rawMax, dPct);
+    if (it.confirmedUnitPrice == null && ((it.maxPrice != null && Number(it.maxPrice) > rawMin) || it.unitLabel)) {
+      hasRange = true;
+    }
+    baseMin += uMin * q;
+    baseMax += uMax * q;
+  }
+  var pct = ord.deliveryType === 'Express'
+    ? (ord.expressSurchargePct != null ? Number(ord.expressSurchargePct) : Number((state.settings && state.settings.expressSurchargePct) || 30))
+    : 0;
+  var calcExp = function (amt, p) {
+    if (typeof calcExpressChargeForAmount === 'function') return calcExpressChargeForAmount(amt, p);
+    var a = Number(amt || 0);
+    if (a <= 0) return 0;
+    var c = Math.round((a * Number(p || 30)) / 100);
+    return c < 50 ? 50 : c;
+  };
+  var surMin = ord.deliveryType === 'Express' ? calcExp(baseMin, pct) : 0;
+  var surMax = ord.deliveryType === 'Express' ? calcExp(baseMax, pct) : 0;
+  var delFee = Number(ord.deliveryFee || 0);
+  return {
+    min: baseMin + surMin + delFee,
+    max: baseMax + surMax + delFee,
+    hasRange: hasRange,
+    pieces: pieces,
+    surchargeMin: surMin,
+    deliveryFee: delFee
+  };
+}
+
 function formatPriceDisplay(minPrice, maxPrice, unitLabel, discountPct) {
   var d = Number(discountPct || 0);
   var suffix = unitLabel ? (' ' + unitLabel) : '';

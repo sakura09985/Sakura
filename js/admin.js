@@ -137,41 +137,7 @@ function getAdminDashboardCounts() {
   };
 }
 
-function getOrderEstimatedAmount(ord) {
-  if (!ord) return { min: 0, max: 0, hasRange: false, pieces: 0, surchargeMin: 0 };
-  var items = Array.isArray(ord.items) ? ord.items : [];
-  var pieces = 0;
-  var baseMin = 0, baseMax = 0, hasRange = false;
-  for (var i = 0; i < items.length; i++) {
-    var it = items[i];
-    var q = Number(it.qty || 1);
-    pieces += q;
-    var dPct = Number(it.discountPct || 0);
-    var uMin = it.confirmedUnitPrice != null ? Number(it.confirmedUnitPrice) : getDiscountedPrice(Number(it.minPrice || 0), dPct);
-    var uMax = it.confirmedUnitPrice != null
-      ? Number(it.confirmedUnitPrice)
-      : (it.maxPrice != null && Number(it.maxPrice) > Number(it.minPrice || 0) ? getDiscountedPrice(Number(it.maxPrice), dPct) : uMin);
-    if (it.confirmedUnitPrice == null && ((it.maxPrice != null && Number(it.maxPrice) > Number(it.minPrice || 0)) || it.unitLabel)) {
-      hasRange = true;
-    }
-    baseMin += uMin * q;
-    baseMax += uMax * q;
-  }
-  var pct = ord.deliveryType === 'Express'
-    ? (ord.expressSurchargePct != null ? Number(ord.expressSurchargePct) : Number(state.settings.expressSurchargePct || 30))
-    : 0;
-  var surMin = ord.deliveryType === 'Express' ? calcExpressChargeForAmount(baseMin, pct) : 0;
-  var surMax = ord.deliveryType === 'Express' ? calcExpressChargeForAmount(baseMax, pct) : 0;
-  var delFee = Number(ord.deliveryFee || 0);
-  return {
-    min: baseMin + surMin + delFee,
-    max: baseMax + surMax + delFee,
-    hasRange: hasRange,
-    pieces: pieces,
-    surchargeMin: surMin,
-    deliveryFee: delFee
-  };
-}
+/* getOrderEstimatedAmount(ord) is globally shared from ./js/core.js */
 
 function buildAdminHomeDetailHtml(categoryKey) {
   var all = state.orders || [];

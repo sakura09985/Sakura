@@ -486,7 +486,7 @@ function verifyRiderGeofenceLive(targetLat, targetLng, maxMeters, onAllowed, onB
   // Fast-path: match computeRiderGeofenceState's 90s freshness window so an unlocked slider ALWAYS passes cleanly!
   var rl = state.riderLive || {};
   var updMs = rl.updatedAt ? Date.parse(rl.updatedAt) : 0;
-  if (rl.lat != null && rl.lng != null && updMs > 0 && (Date.now() - updMs) <= 90000) {
+  if (rl.lat != null && rl.lng != null && updMs > 0 && (Date.now() - updMs) <= 120000) {
     var curDistM = Math.round(computeDistanceKm(Number(rl.lat), Number(rl.lng), Number(targetLat), Number(targetLng)) * 1000);
     if (curDistM <= maxM) {
       if (onAllowed) onAllowed({ lat: Number(rl.lat), lng: Number(rl.lng), accuracy: rl.accuracy || 15, distM: curDistM });
@@ -587,17 +587,19 @@ function stopRiderFlowGpsWatch() {
 
 function startRiderFlowGpsWatch() {
   stopRiderFlowGpsWatch();
-  // Immediately refresh hardware GPS once + poll every 4s while modal is open so geofence unlocks live!
-  acquireDeviceGpsOnce(function (fix) {
-    if (fix && fix.source !== 'network') {
-      publishRiderLiveCoords(fix.lat, fix.lng, { accuracy: fix.accuracy, speed: fix.speed });
-    }
-  }, function () {}, { allowNetworkFallback: false });
-
-  riderFlowGpsPollTimer = setInterval(function () {
+  function fetchIfNeeded(forceNow) {
+    if (window.__sakuraSwipeDragging || window.__sakuraSwipeBusy) return;
     var modal = document.getElementById('modal-rider-flow');
     if (!modal || !modal.classList.contains('open')) {
       stopRiderFlowGpsWatch();
+      return;
+    }
+    // Only poll GPS if this modal step actually shows a live geofence radar card!
+    if (!document.getElementById('bp-live-geo-card')) return;
+    var rl = state.riderLive || {};
+    var ageMs = rl.updatedAt ? (Date.now() - Date.parse(rl.updatedAt)) : 999999;
+    if (!forceNow && ageMs < 6000) {
+      updateRiderFlowGeofenceInPlace();
       return;
     }
     acquireDeviceGpsOnce(function (fix) {
@@ -605,7 +607,9 @@ function startRiderFlowGpsWatch() {
         publishRiderLiveCoords(fix.lat, fix.lng, { accuracy: fix.accuracy, speed: fix.speed });
       }
     }, function () {}, { allowNetworkFallback: false });
-  }, 4000);
+  }
+  fetchIfNeeded(true);
+  riderFlowGpsPollTimer = setInterval(function () { fetchIfNeeded(false); }, 6000);
 }
 
 function updateRiderFlowGeofenceInPlace() {
@@ -678,28 +682,38 @@ function openRiderFlowModal(orderId) {
     showToast('⏳ In Processing');
     return;
   }
-  window.__sakuraSwipeDragging = false;
-  window.__sakuraSwipeBusy = false;
+  clearRiderSwipeLocks();
   activeRiderFlowOrderId = orderId;
   if (!riderFlowDamageMode[orderId]) riderFlowDamageMode[orderId] = 'none';
-  renderRiderFlowModalContent();
+  try {
+    renderRiderFlowModalContent();
+  } catch (err) {
+    showToast('Refreshing order view...');
+  }
   openModal('modal-rider-flow');
   startRiderFlowGpsWatch();
+}
+
+function clearRiderSwipeLocks() {
+  window.__sakuraSwipeBusy = false;
+  window.__sakuraSwipeDragging = false;
+  if (window.__sakuraSwipeWatchdog) {
+    clearTimeout(window.__sakuraSwipeWatchdog);
+    window.__sakuraSwipeWatchdog = null;
+  }
 }
 
 function executeBlinkitSwipeAction(action, oid, extra) {
   var ord = state.orders.find(function (o) { return o && o.orderId === oid; });
   if (!ord) {
-    window.__sakuraSwipeBusy = false;
-    window.__sakuraSwipeDragging = false;
+    clearRiderSwipeLocks();
     return;
   }
 
   function finishSwipeUi() {
-    window.__sakuraSwipeBusy = false;
-    window.__sakuraSwipeDragging = false;
-    renderRiderFlowModalContent();
-    renderRiderPortal();
+    clearRiderSwipeLocks();
+    try { renderRiderFlowModalContent(); } catch (err1) {}
+    try { renderRiderPortal(); } catch (err2) {}
   }
 
   if (action === 'appoint') {
@@ -728,8 +742,7 @@ function executeBlinkitSwipeAction(action, oid, extra) {
       showRoleNotification('admin', 'Rider Reached (' + oid + ')', 'Rider reached doorstep (GPS verified) for ' + oid + '.', { orderId: oid });
       finishSwipeUi();
     }, function (_, errMsg) {
-      window.__sakuraSwipeBusy = false;
-      window.__sakuraSwipeDragging = false;
+      clearRiderSwipeLocks();
       showToast(errMsg || tRider('bp_geo_too_far_toast'));
       renderRiderFlowModalContent();
     });
@@ -776,8 +789,7 @@ function executeBlinkitSwipeAction(action, oid, extra) {
       finishSwipeUi();
       showToast(tRider('bp_del_arrived_toast'));
     }, function (_, errMsg) {
-      window.__sakuraSwipeBusy = false;
-      window.__sakuraSwipeDragging = false;
+      clearRiderSwipeLocks();
       showToast(errMsg || tRider('bp_geo_too_far_toast'));
       renderRiderFlowModalContent();
     });
@@ -788,8 +800,16 @@ function executeBlinkitSwipeAction(action, oid, extra) {
     // Arrival GPS geofence was already verified in Step 6A (delivery_arrived), so complete delivery immediately without indoor GPS glitches!
     ord.status = 'Delivered';
     ord.deliveredAt = new Date().toISOString();
+    ord.outForDelivery = false;
     writeJSON(KEYS.ORDERS, state.orders);
     pushOrderToCloud(ord);
+    if (state.riderLive && state.riderLive.orderId === oid) {
+      state.riderLive.orderId = '';
+      state.riderLive.updatedAt = new Date().toISOString();
+      writeJSON(RIDER_LIVE_KEY, state.riderLive);
+      fbRequest('PUT', 'riderLive', state.riderLive);
+    }
+    if (typeof updateFloatingRiderTrackerBar === 'function') updateFloatingRiderTrackerBar();
     showRoleNotification('customer', '✅ Order Delivered (' + oid + ')', 'Your order ' + oid + ' has been delivered. Thank you for choosing Sakura!', { orderId: oid, targetPhone: ord.customerPhone, eventType: 'status_changed' });
     showRoleNotification('customer', '⭐ Rate Your Sakura Order (' + oid + ')', 'How was your cleaning & delivery experience for ' + oid + '? Tap to share quick feedback!', { orderId: oid, targetPhone: ord.customerPhone, eventType: 'feedback_request' });
     showRoleNotification('admin', '✅ Order Delivered (' + oid + ')', 'Rider delivered order ' + oid + ' (GPS verified).', { orderId: oid });
@@ -799,8 +819,7 @@ function executeBlinkitSwipeAction(action, oid, extra) {
     return;
   }
 
-  window.__sakuraSwipeBusy = false;
-  window.__sakuraSwipeDragging = false;
+  clearRiderSwipeLocks();
 }
 
 function initBlinkitSwipeSliders(container) {
@@ -859,9 +878,16 @@ function initBlinkitSwipeSliders(container) {
         dragging = false;
         activePointerId = null;
         window.__sakuraSwipeDragging = false;
-        if (!triggered && maxDx > 0 && curDx >= maxDx * 0.60) {
+        if (!triggered && maxDx > 0 && curDx >= maxDx * 0.56) {
           triggered = true;
           window.__sakuraSwipeBusy = true;
+          if (window.__sakuraSwipeWatchdog) clearTimeout(window.__sakuraSwipeWatchdog);
+          window.__sakuraSwipeWatchdog = setTimeout(function () {
+            if (window.__sakuraSwipeBusy) {
+              clearRiderSwipeLocks();
+              try { renderRiderFlowModalContent(); } catch (e) {}
+            }
+          }, 5500);
           track.classList.add('busy');
           thumb.style.transition = 'transform 0.12s ease';
           thumb.style.transform = 'translate3d(' + maxDx + 'px, 0, 0)';
@@ -997,9 +1023,11 @@ function renderRiderFlowModalContent() {
   var stepHtml = '';
   if (isDelivered) {
     stepHtml =
-      '<div style="text-align:center;padding:24px 10px;">' +
-        '<div style="font-size:44px;margin-bottom:8px;">✅</div>' +
-        '<div style="font-size:17px;font-weight:900;color:var(--green);">' + esc(tRider('r_done_msg')) + '</div>' +
+      '<div class="bp-delivered-celebration">' +
+        '<div class="bp-deliv-check">✓</div>' +
+        '<div style="font-size:17px;font-weight:900;color:#15803D;margin-bottom:4px;">' + esc(tRider('r_done_msg')) + '</div>' +
+        '<div style="font-size:12px;color:var(--muted);margin-bottom:14px;">Customer has been notified &amp; live tracking stopped.</div>' +
+        '<button type="button" class="btn btn-royal rider-step-big-btn" style="background:#0C831F;border-color:#0C831F;" data-close-modal="modal-rider-flow">' + esc(tRider('r_with_vendor_close_btn')) + '</button>' +
       '</div>';
   } else if (!isAppointed) {
     stepHtml =
@@ -1240,14 +1268,31 @@ function renderRiderOrderCardsListHtml(list, isHistoryTab) {
         actionAreaHtml =
           '<div style="width:100%;padding:11px 12px;border-radius:10px;background:var(--pearl);border:1.5px solid var(--border);color:var(--royal-deep);font-size:13.5px;font-weight:900;text-align:center;">⏳ In Processing</div>';
       } else {
+        var isEnR = getPersonalPortalLang('rider') === 'en';
+        var smartCtaTxt = !ord.riderAppointed
+          ? tRider('r_start_btn')
+          : (!ord.riderArrivedAtLocation
+              ? (isEnR ? '📍 Arrived at Pickup? →' : '📍 पिकअप पते पर पहुँचे? →')
+              : ((ord.status === 'Pickup Requested')
+                  ? (isEnR ? '📦 Inspect & Pick Up →' : '📦 जांचें और कपड़े उठाएं →')
+                  : (!ord.handoverConfirmed
+                      ? (isEnR ? '🏭 Handover to Vendor →' : '🏭 वेंडर को सौंपें →')
+                      : (!ord.shopReturnConfirmed
+                          ? (isEnR ? '✅ Collect from Vendor →' : '✅ वेंडर से साफ कपड़े उठाएं →')
+                          : (!ord.outForDelivery && !ord.riderDeliveryArrived
+                              ? (isEnR ? '🛵 Start Customer Delivery →' : '🛵 डिलीवरी शुरू करें →')
+                              : (!ord.riderDeliveryArrived
+                                  ? (isEnR ? '📍 Arrived for Delivery? →' : '📍 डिलीवरी लोकेशन पर पहुँचे? →')
+                                  : (isEnR ? '🎉 Collect Payment & Deliver →' : '🎉 पेमेंट लें और डिलीवर करें →')))))));
+        var ctaBg = ord.riderDeliveryArrived ? '#15803D' : (ord.outForDelivery ? '#1D4ED8' : '#0C831F');
         actionAreaHtml =
           '<div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:6px;margin-bottom:9px;">' +
             '<a href="tel:+91' + esc(cleanPh) + '" class="btn btn-primary btn-sm">' + esc(tRider('r_call')) + '</a>' +
             '<a href="https://wa.me/' + esc(waPhone) + '" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm">' + esc(tRider('r_wa')) + '</a>' +
             '<a href="' + esc(cardMap.url) + '" target="_blank" rel="noopener" class="btn ' + (cardMap.isReturn ? 'btn-royal' : 'btn-outline') + ' btn-sm">' + esc(cardMap.label) + '</a>' +
           '</div>' +
-          '<button type="button" class="btn btn-royal rider-step-big-btn" style="padding:11px;background:#0C831F;border-color:#0C831F;" data-open-rider-flow="' + esc(ord.orderId) + '">' +
-            esc(started ? tRider('r_next_btn') : tRider('r_start_btn')) +
+          '<button type="button" class="btn btn-royal rider-step-big-btn bp-card-cta" style="padding:12px 14px;background:' + ctaBg + ';border-color:' + ctaBg + ';" data-open-rider-flow="' + esc(ord.orderId) + '">' +
+            esc(smartCtaTxt) +
           '</button>';
       }
 
