@@ -3448,14 +3448,7 @@
     }
 
 
-    /* Smooth Edge-Swipe Spring & Zero White Flash Backdrop */
-    #app-shell {
-      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-      will-change: transform;
-    }
-    #app-shell.edge-dragging {
-      transition: none;
-    }
+    /* Edge-swipe animates ONLY the floating pill so #app-shell NEVER breaks position:fixed navbars */
     .edge-swipe-back-pill.blocked {
       background: rgba(63, 63, 70, 0.78);
       border-color: rgba(161, 161, 170, 0.5);
