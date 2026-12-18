@@ -1,356 +1,342 @@
 'use strict';
-/* Sakura Dry Cleaners — Customer Support Chatbot (./js/chatbot.js v23.1)
-   - 99% bundled & cached inside app on install
-   - 1% STRICT ONLINE-ONLY execution (disabled offline — never fakes replies without internet)
-   - Real order status awareness (non-PII only: orderId, status, deliveryType, canCancel)
-   - Pre-pickup cancellation ONLY on explicit customer request + explicit Confirm tap */
+/* Sakura Dry Cleaners — Customer Support Chatbot (./js/chatbot.js v23.28)
+   - Live Gemini AI via Cloudflare Worker (with chat history & customer live order context)
+   - Smart Instant Fallback with Upholstery (Onsite Home Wash) & Bean Bag (Empty Beans) rules
+   - Pre-pickup 1-tap Order Cancellation card inside chat
+*/
+(function SakuraCustomerChatbotModule() {
+  var chatHistory = [];
+  var isSending = false;
 
-var sakuraChatHistory = [];
-var sakuraChatBusy = false;
+  function safeEsc(s) {
+    if (typeof esc === 'function') return esc(s);
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
 
-function getSakuraSupportPhone() {
-  return (state.settings && state.settings.displayPhone) ? String(state.settings.displayPhone).trim() : '9350726785';
-}
-
-function getSakuraSupportWaLink() {
-  var raw = (state.settings && state.settings.whatsappNumber) ? String(state.settings.whatsappNumber).replace(/\D/g, '') : '919350726785';
-  if (raw.length === 10) raw = '91' + raw;
-  return 'https://wa.me/' + raw;
-}
-
-function getCustomerNonPiiOrdersForChat() {
-  var cust = (typeof getCurrentCustomer === 'function') ? getCurrentCustomer() : null;
-  if (!cust || !cust.phone || !Array.isArray(state.orders)) return [];
-  var myPh = normalizeIndianPhone10(cust.phone);
-  return state.orders
-    .filter(function (o) {
-      return o && !o.hiddenForCustomer && normalizeIndianPhone10(o.customerPhone) === myPh;
-    })
-    .slice(0, 6)
-    .map(function (o) {
-      var st = String(o.status || 'Pickup Requested');
-      return {
-        orderId: String(o.orderId || ''),
-        status: st,
-        deliveryType: String(o.deliveryType || 'Standard'),
-        canCancel: st === 'Pickup Requested'
-      };
+  function getActiveCustomerOrders() {
+    if (typeof state === 'undefined' || !Array.isArray(state.orders)) return [];
+    var cust = typeof getCurrentCustomer === 'function' ? getCurrentCustomer() : null;
+    if (!cust || !cust.phone) return [];
+    var myPh = typeof normalizeIndianPhone10 === 'function' ? normalizeIndianPhone10(cust.phone) : String(cust.phone);
+    return state.orders.filter(function (o) {
+      if (!o || o.hiddenForCustomer) return false;
+      var oPh = typeof normalizeIndianPhone10 === 'function' ? normalizeIndianPhone10(o.customerPhone) : String(o.customerPhone || '');
+      return oPh === myPh;
+    }).sort(function (a, b) {
+      return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
     });
-}
-
-function isBotOnlineReady() {
-  return !isAppOffline();
-}
-
-function syncGeminiChatOnlineUI() {
-  var online = isBotOnlineReady();
-  var banner = document.getElementById('gemini-offline-banner');
-  var inp = document.getElementById('gemini-chat-input');
-  var sendBtn = document.getElementById('gemini-chat-send-btn');
-  var chipsWrap = document.getElementById('gemini-quick-chips');
-
-  if (banner) banner.style.display = online ? 'none' : 'block';
-  if (inp) {
-    inp.disabled = !online || sakuraChatBusy;
-    inp.placeholder = online
-      ? 'Ask about your order, cancellation, or garment care...'
-      : 'Connect to the internet to chat...';
-  }
-  if (sendBtn) sendBtn.disabled = !online || sakuraChatBusy;
-  if (chipsWrap) {
-    var btns = chipsWrap.querySelectorAll('button');
-    for (var i = 0; i < btns.length; i++) {
-      btns[i].disabled = !online || sakuraChatBusy;
-    }
-  }
-}
-
-function findMatchingCancellableOrders(userText, ordersList) {
-  var cancellable = (ordersList || []).filter(function (o) { return o && o.canCancel; });
-  if (!cancellable.length) return [];
-  var idMatch = String(userText || '').toUpperCase().match(/SKR-[0-9A-Z]+/);
-  if (idMatch) {
-    var exact = cancellable.filter(function (o) { return o.orderId.toUpperCase() === idMatch[0]; });
-    if (exact.length) return exact;
-  }
-  return cancellable.slice(0, 3);
-}
-
-function buildOnlineFallbackReply(userText, ordersList, cancelCandidates) {
-  var q = String(userText || '').toLowerCase();
-  var ph = getSakuraSupportPhone();
-  var activeOrds = (ordersList || []).filter(function (o) {
-    return o && o.status !== 'Delivered' && o.status !== 'Cancelled';
-  });
-
-  if (/\b(cancel|stop pickup|delete order|remove order)\b/.test(q)) {
-    if (cancelCandidates.length > 0) {
-      var ids = cancelCandidates.map(function (c) { return c.orderId; }).join(', ');
-      return 'I found your pending pickup order (' + ids + '). Since it has not been picked up yet, I will NOT cancel it automatically — tap the Confirm Cancel button below if you want me to cancel it now.';
-    }
-    if (activeOrds.length > 0) {
-      var first = activeOrds[0];
-      return 'Order ' + first.orderId + ' is currently "' + first.status + '". Orders can only be canceled before pickup is completed. Please contact our Sakura support team at ' + ph + ' if you need urgent assistance.';
-    }
-    return 'You currently have no pending pickup requests to cancel. If you need help with a past order, you can reach Sakura support at ' + ph + '.';
   }
 
-  if (/\b(where|status|track|rider|pickup|delivery|order)\b/.test(q)) {
-    if (activeOrds.length > 0) {
-      var listStr = activeOrds.slice(0, 3).map(function (o) {
-        return o.orderId + ' (' + o.status + ', ' + o.deliveryType + ')';
-      }).join(' • ');
-      return 'Here is your live order status: ' + listStr + '. You can track live rider updates anytime in the Orders tab, and our Sakura team is monitoring your order closely.';
-    }
-    return 'You have no active orders right now. Whenever you book a pickup, you can track every step live right here or in the Orders tab.';
+  function buildCustomerContextForAi() {
+    var cust = typeof getCurrentCustomer === 'function' ? getCurrentCustomer() : null;
+    var allOrds = getActiveCustomerOrders();
+    var activeOrds = allOrds.filter(function (o) { return o.status !== 'Delivered' && o.status !== 'Cancelled'; });
+    return {
+      customerName: cust ? (cust.name || 'Customer') : 'Guest',
+      activeOrdersCount: activeOrds.length,
+      activeOrders: activeOrds.slice(0, 3).map(function (o) {
+        return {
+          orderId: o.orderId,
+          status: o.status,
+          deliveryType: o.deliveryType || 'Standard',
+          outForDelivery: !!o.outForDelivery,
+          finalBillAmount: o.finalBillAmount || null,
+          paymentStatus: o.paymentStatus || 'Unpaid'
+        };
+      }),
+      expressSurchargePct: (typeof state !== 'undefined' && state.settings && state.settings.expressSurchargePct != null)
+        ? Number(state.settings.expressSurchargePct)
+        : 30,
+      supportPhone: (typeof state !== 'undefined' && state.settings && state.settings.displayPhone) || '9350726785'
+    };
   }
 
-  if (/\b(express|price|rate|cost|charge|bill|fee)\b/.test(q)) {
-    var pct = (state.settings && state.settings.expressSurchargePct != null) ? state.settings.expressSurchargePct : 30;
-    var freeKm = (state.settings && state.settings.freeDeliveryKm != null) ? state.settings.freeDeliveryKm : 1;
-    return 'Standard item rates are shown on the Home tab. Pickup & delivery is free within ' + freeKm + ' km of Sakura Dry Cleaners. Express 24-hour priority delivery adds ' + pct + '% (minimum ₹50), and your official bill appears in the Orders tab once garments are verified.';
+  function syncOfflineUiState() {
+    var banner = document.getElementById('gemini-offline-banner');
+    var inp = document.getElementById('gemini-chat-input');
+    var sendBtn = document.getElementById('gemini-chat-send-btn');
+    var chips = document.querySelectorAll('#gemini-quick-chips .gemini-chip');
+    var offline = (typeof isAppOffline === 'function') ? isAppOffline() : (navigator.onLine === false);
+    if (banner) banner.style.display = offline ? 'block' : 'none';
+    if (inp) inp.disabled = offline || isSending;
+    if (sendBtn) sendBtn.disabled = offline || isSending;
+    for (var i = 0; i < chips.length; i++) chips[i].disabled = offline || isSending;
   }
 
-  if (/\b(stain|wash|dry clean|iron|fabric|silk|wool|pack|bag|pocket)\b/.test(q)) {
-    return 'Please empty all pockets and pack or wrap your garments securely in a bag or cloth before pickup. Mention delicate fabrics or stubborn stains in your pickup note so our specialists take extra care.';
-  }
-
-  return 'Sakura Dry Cleaners Support is here to help! Ask me about your active order status, pre-pickup cancellation, Express 24h delivery, rates, or garment care — or contact our counter directly at ' + ph + '.';
-}
-
-function renderGeminiChatMessages() {
-  var box = document.getElementById('gemini-chat-messages');
-  if (!box) return;
-  var waUrl = getSakuraSupportWaLink();
-  var ph = getSakuraSupportPhone();
-
-  box.innerHTML = sakuraChatHistory.map(function (m) {
-    if (m.role === 'user') {
-      return '<div class="gemini-msg user">' + esc(m.text) + '</div>';
-    }
-
-    var cancelBtnsHtml = '';
-    if (Array.isArray(m.cancelOrders) && m.cancelOrders.length > 0) {
-      var btnRows = m.cancelOrders.map(function (co) {
-        var liveOrd = (state.orders || []).find(function (o) { return o && o.orderId === co.orderId; });
-        var stillCancellable = !!(liveOrd && liveOrd.status === 'Pickup Requested');
-        if (!stillCancellable) {
-          var doneLbl = (liveOrd && liveOrd.status === 'Cancelled')
-            ? ('✓ ' + co.orderId + ' Canceled')
-            : ('🔒 ' + co.orderId + ' (' + (liveOrd ? liveOrd.status : 'Unavailable') + ')');
-          return '<button type="button" class="btn btn-subtle btn-sm btn-block" disabled style="font-size:11.5px;opacity:0.7;">' + esc(doneLbl) + '</button>';
-        }
-        return '<button type="button" class="btn btn-danger btn-sm btn-block" style="font-size:12px;font-weight:800;" data-bot-confirm-cancel="' + esc(co.orderId) + '">✕ Confirm Cancel (' + esc(co.orderId) + ')</button>';
-      }).join('');
-      cancelBtnsHtml =
-        '<div class="gemini-cancel-box">' +
-          '<div style="font-size:11px;font-weight:800;color:var(--red);">Tap below ONLY if you want to cancel before pickup:</div>' +
-          btnRows +
-        '</div>';
-    }
-
-    var contactRow = m.showContact
-      ? '<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;">' +
-          '<a href="tel:+91' + esc(ph.replace(/\D/g, '').slice(-10)) + '" class="btn btn-primary btn-sm" style="padding:5px 10px;font-size:11px;text-decoration:none;">📞 Call Support</a>' +
-          '<a href="' + esc(waUrl) + '" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm" style="padding:5px 10px;font-size:11px;text-decoration:none;">💬 WhatsApp</a>' +
+  function renderChatMessages() {
+    var box = document.getElementById('gemini-chat-messages');
+    if (!box) return;
+    box.innerHTML = chatHistory.map(function (m) {
+      if (m.role === 'user') {
+        return '<div class="gemini-msg user">' + safeEsc(m.text) + '</div>';
+      }
+      var metaLbl = m.meta || '✨ Sakura Assistant • Gemini';
+      var extraHtml = m.extraHtml || '';
+      return (
+        '<div class="gemini-msg bot">' +
+          '<div class="gemini-msg-meta">' + safeEsc(metaLbl) + '</div>' +
+          '<div>' + safeEsc(m.text).replace(/\n/g, '<br/>') + '</div>' +
+          extraHtml +
         '</div>'
-      : '';
+      );
+    }).join('');
+    box.scrollTop = box.scrollHeight;
+  }
 
+  function buildCancelBoxHtmlIfEligible() {
+    var cancelable = getActiveCustomerOrders().filter(function (o) {
+      return o.status === 'Pickup Requested' && !o.cancelPendingUntil;
+    });
+    if (!cancelable.length) return '';
     return (
-      '<div class="gemini-msg bot">' +
-        '<div class="gemini-msg-meta">' + esc(m.viaGemini ? '✨ Sakura Assistant • Gemini' : '✨ Sakura Support') + '</div>' +
-        '<div>' + esc(m.text) + '</div>' +
-        cancelBtnsHtml +
-        contactRow +
+      '<div class="gemini-cancel-box">' +
+        '<div style="font-size:11.5px;font-weight:800;color:var(--red);">Cancelable Pickup Order(s):</div>' +
+        cancelable.slice(0, 3).map(function (o) {
+          return '<button type="button" class="btn btn-danger btn-sm btn-block" data-gemini-cancel-oid="' + safeEsc(o.orderId) + '">❌ Cancel ' + safeEsc(o.orderId) + '</button>';
+        }).join('') +
       '</div>'
     );
-  }).join('') + (sakuraChatBusy
-    ? '<div class="gemini-msg bot"><div class="gemini-msg-meta">✨ Sakura Assistant • Gemini</div><div style="color:var(--muted);font-weight:700;">Checking live status &amp; typing...</div></div>'
-    : '');
-
-  syncGeminiChatOnlineUI();
-  try { box.scrollTop = box.scrollHeight; } catch (e) {}
-}
-
-function sendGeminiSupportMessage(rawText) {
-  var text = String(rawText || '').trim();
-  if (!text || sakuraChatBusy) return;
-
-  // STRICT 1% ONLINE-ONLY RULE: Do NOT work offline!
-  if (!isBotOnlineReady()) {
-    syncGeminiChatOnlineUI();
-    showToast('Internet connection required to chat with Sakura Support.');
-    return;
   }
 
-  sakuraChatHistory.push({ role: 'user', text: text });
-  if (sakuraChatHistory.length > 24) sakuraChatHistory = sakuraChatHistory.slice(-24);
-  sakuraChatBusy = true;
-  renderGeminiChatMessages();
+  function computeSmartInstantFallback(userText) {
+    var q = String(userText || '').toLowerCase();
+    var phone = (typeof state !== 'undefined' && state.settings && state.settings.displayPhone) || '9350726785';
+    var expPct = (typeof state !== 'undefined' && state.settings && state.settings.expressSurchargePct != null) ? Number(state.settings.expressSurchargePct) : 30;
 
-  var ordersList = getCustomerNonPiiOrdersForChat();
-  var wantsCancel = /\b(cancel|stop pickup|delete order|remove order)\b/i.test(text);
-  var cancelCandidates = wantsCancel ? findMatchingCancellableOrders(text, ordersList) : [];
-  var wantsContact = /\b(refund|contact|call|phone|whatsapp|human|agent|support|complaint|damage|late|missing)\b/i.test(text) || (wantsCancel && !cancelCandidates.length);
-  var proxyUrl = (state.settings && state.settings.aiProxyUrl) ? String(state.settings.aiProxyUrl).trim() : '';
+    // 1. Bean Bag rule MUST be checked BEFORE generic "bag" / "pack" keywords!
+    if (/bean\s*bag|beans|thermocol|thermacol/.test(q)) {
+      return {
+        text: 'Bean Bag wash ke liye pickup se pehle saari beans nikaal kar sirf khaali outer bag/cover dena customer ki responsibility hai. Bhara hua bean bag pickup nahi hota.',
+        extraHtml: ''
+      };
+    }
 
-  function finishReply(replyText, viaGemini) {
-    sakuraChatBusy = false;
-    sakuraChatHistory.push({
-      role: 'bot',
-      text: String(replyText || '').trim() || buildOnlineFallbackReply(text, ordersList, cancelCandidates),
-      viaGemini: !!viaGemini,
-      cancelOrders: cancelCandidates,
-      showContact: wantsContact
-    });
-    renderGeminiChatMessages();
-  }
+    // 2. Upholstery (Sofa / Mattress / Carpet) Onsite Home Wash rules
+    if (/upholstery|sofa|mattress|carpet|gadda|couch/.test(q)) {
+      return {
+        text: 'Upholstery (Sofa, Mattress, Carpet) hamari Onsite Home Service hai — team aapke ghar aakar wash karti hai.\n• Wash ke baad jaldi nahi sookhta (drying mein time lagta hai).\n• Pehle se ghar mein jagah bana kar rakhein; staff sirf wall/saaman se thoda door karke wash karenge.\n• Agar bahar ya dhoop mein rakhwa kar wash karwana hai toh shift karwana customer ki responsibility hogi.',
+        extraHtml: ''
+      };
+    }
 
-  if (!proxyUrl) {
-    // Still requires internet (checked above), uses real live order status + pre-pickup cancel buttons until Gemini Worker URL is saved
-    setTimeout(function () {
-      if (!isBotOnlineReady()) {
-        sakuraChatBusy = false;
-        renderGeminiChatMessages();
-        showToast('Connection lost. Please reconnect to the internet.');
-        return;
+    // 3. Cancel order request
+    if (/cancel|radd|hatana/.test(q)) {
+      var cHtml = buildCancelBoxHtmlIfEligible();
+      if (cHtml) {
+        return {
+          text: 'Orders can be canceled only before rider pickup. Tap the button below to cancel your pending pickup (with 30s Undo safety):',
+          extraHtml: cHtml
+        };
       }
-      finishReply(buildOnlineFallbackReply(text, ordersList, cancelCandidates), false);
-    }, 350);
-    return;
-  }
+      return {
+        text: 'You do not have any pending pre-pickup order to cancel right now. Orders already picked up cannot be canceled in-app — please call/WhatsApp ' + phone + ' for help.',
+        extraHtml: ''
+      };
+    }
 
-  var shortHistory = sakuraChatHistory.slice(-6).map(function (m) {
-    return { role: m.role === 'user' ? 'user' : 'model', text: String(m.text || '').slice(0, 260) };
-  });
-
-  var controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-  var timer = setTimeout(function () {
-    if (controller) { try { controller.abort(); } catch (e) {} }
-  }, 12000);
-
-  fetch(proxyUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      message: text,
-      history: shortHistory,
-      shopPhone: getSakuraSupportPhone(),
-      activeOrders: ordersList
-    }),
-    signal: controller ? controller.signal : undefined
-  })
-    .then(function (res) {
-      clearTimeout(timer);
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return res.json();
-    })
-    .then(function (data) {
-      if (data && data.reply && String(data.reply).trim()) {
-        finishReply(String(data.reply).trim(), true);
-      } else {
-        finishReply(buildOnlineFallbackReply(text, ordersList, cancelCandidates), false);
+    // 4. Order status / tracking
+    if (/where|status|track|order|rider|kab|deliver/.test(q)) {
+      var activeOrds = getActiveCustomerOrders().filter(function (o) { return o.status !== 'Delivered' && o.status !== 'Cancelled'; });
+      if (!activeOrds.length) {
+        return {
+          text: 'You have no active orders right now. Whenever you book a pickup, you can track every live step right here or in the Orders tab.',
+          extraHtml: ''
+        };
       }
-    })
-    .catch(function () {
-      clearTimeout(timer);
-      if (!isBotOnlineReady()) {
-        sakuraChatBusy = false;
-        renderGeminiChatMessages();
-        showToast('No internet connection. Please reconnect and try again.');
-        return;
-      }
-      finishReply(buildOnlineFallbackReply(text, ordersList, cancelCandidates), false);
-    });
-}
+      var lines = activeOrds.slice(0, 3).map(function (o) {
+        return '• ' + o.orderId + ' (' + (o.deliveryType || 'Standard') + '): ' + o.status + (o.outForDelivery ? ' — Rider Out for Delivery!' : '');
+      });
+      return {
+        text: 'Your active Sakura order(s):\n' + lines.join('\n'),
+        extraHtml: ''
+      };
+    }
 
-function handleBotConfirmCancelOrder(orderId) {
-  if (!orderId) return;
-  if (!isBotOnlineReady()) {
-    syncGeminiChatOnlineUI();
-    showToast('Connect to the internet to cancel your pickup.');
-    return;
+    // 5. Express delivery & rates
+    if (/express|price|rate|cost|charge|kitna|fee|delivery/.test(q)) {
+      return {
+        text: 'Express 24-hour delivery carries a +' + expPct + '% surcharge (min ₹50). Exact item-wise rates and live discounts are listed on the Home tab — final bill is confirmed after garment inspection.',
+        extraHtml: ''
+      };
+    }
+
+    // 6. Packing / pockets / stains
+    if (/pocket|pack|wrap|stain|tear|damage|handover/.test(q)) {
+      return {
+        text: 'Before garment handover: empty all pockets (zero liability for cash/valuables), check pre-existing wear/stains, and pack or wrap all clothes securely in a bag or cloth.',
+        extraHtml: ''
+      };
+    }
+
+    // 7. Contact / support
+    if (/contact|phone|call|whatsapp|number|address|shop|talk|human/.test(q)) {
+      return {
+        text: 'You can reach Sakura Dry Cleaners (Virat Nagar Phase 2, Panipat) directly on Call / WhatsApp at ' + phone + ' or Instagram @sakuradrycleaner.',
+        extraHtml: ''
+      };
+    }
+
+    return {
+      text: 'Sakura Dry Cleaners Support is here to help! Ask about your order status, Upholstery onsite wash, Bean Bag rules, Express 24h delivery, or contact us on WhatsApp at ' + phone + '.',
+      extraHtml: ''
+    };
   }
-  var cust = (typeof getCurrentCustomer === 'function') ? getCurrentCustomer() : null;
-  if (!cust) return;
-  var myPh = normalizeIndianPhone10(cust.phone);
-  var ord = (state.orders || []).find(function (o) {
-    return o && o.orderId === orderId && normalizeIndianPhone10(o.customerPhone) === myPh;
-  });
-  if (!ord) {
-    showToast('Order not found.');
-    return;
-  }
-  if (ord.status !== 'Pickup Requested') {
-    sakuraChatHistory.push({
+
+  function handleUserQuestion(rawText) {
+    var text = String(rawText || '').trim();
+    if (!text || isSending) return;
+
+    var offline = (typeof isAppOffline === 'function') ? isAppOffline() : (navigator.onLine === false);
+    if (offline) {
+      syncOfflineUiState();
+      return;
+    }
+
+    // Snapshot recent history before pushing current turn
+    var recentHist = chatHistory.slice(-6).map(function (m) {
+      return { role: m.role === 'user' ? 'user' : 'model', text: m.text };
+    });
+
+    chatHistory.push({ role: 'user', text: text });
+    isSending = true;
+    syncOfflineUiState();
+
+    var proxyUrl = String((typeof state !== 'undefined' && state.settings && state.settings.aiProxyUrl) || '').trim();
+    var wantCancelBtns = /cancel|radd/.test(text.toLowerCase());
+    var cancelExtra = wantCancelBtns ? buildCancelBoxHtmlIfEligible() : '';
+
+    if (proxyUrl) {
+      var thinkingIdx = chatHistory.length;
+      chatHistory.push({ role: 'bot', meta: '✨ Sakura Assistant • Gemini', text: 'Typing...' });
+      renderChatMessages();
+
+      fetch(proxyUrl.replace(/\/+$/, ''), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: text,
+          history: recentHist,
+          context: buildCustomerContextForAi()
+        })
+      })
+        .then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        })
+        .then(function (data) {
+          var aiReply = String((data && (data.reply || data.text || data.answer)) || '').trim();
+          if (aiReply && data.ok !== false && data.source !== 'error') {
+            chatHistory[thinkingIdx] = {
+              role: 'bot',
+              meta: '✨ Sakura Assistant • Gemini',
+              text: aiReply,
+              extraHtml: cancelExtra
+            };
+          } else {
+            var fb = computeSmartInstantFallback(text);
+            chatHistory[thinkingIdx] = {
+              role: 'bot',
+              meta: '✨ Sakura Support',
+              text: fb.text,
+              extraHtml: fb.extraHtml || cancelExtra
+            };
+          }
+          isSending = false;
+          renderChatMessages();
+          syncOfflineUiState();
+        })
+        .catch(function () {
+          var fb = computeSmartInstantFallback(text);
+          chatHistory[thinkingIdx] = {
+            role: 'bot',
+            meta: '✨ Sakura Support',
+            text: fb.text,
+            extraHtml: fb.extraHtml || cancelExtra
+          };
+          isSending = false;
+          renderChatMessages();
+          syncOfflineUiState();
+        });
+      return;
+    }
+
+    // No Worker URL configured yet -> instant smart reply
+    var localAns = computeSmartInstantFallback(text);
+    chatHistory.push({
       role: 'bot',
-      text: 'Order ' + orderId + ' is already "' + ord.status + '", so it can no longer be canceled. Please contact Sakura support at ' + getSakuraSupportPhone() + ' if you need help.',
-      viaGemini: false,
-      showContact: true
+      meta: '✨ Sakura Support',
+      text: localAns.text,
+      extraHtml: localAns.extraHtml || cancelExtra
     });
-    renderGeminiChatMessages();
-    return;
+    isSending = false;
+    renderChatMessages();
+    syncOfflineUiState();
   }
-  if (typeof cancelOrderById === 'function' && cancelOrderById(orderId, 'Customer')) {
-    if (typeof renderCustomerOrders === 'function') renderCustomerOrders();
-    sakuraChatHistory.push({
-      role: 'bot',
-      text: '✅ Done! Your pickup order ' + orderId + ' has been canceled as requested. You can book a fresh pickup anytime.',
-      viaGemini: false,
-      showContact: false
-    });
-    renderGeminiChatMessages();
-    showToast('Order ' + orderId + ' canceled.');
+
+  function openGeminiSupportChat() {
+    if (!chatHistory.length) {
+      chatHistory.push({
+        role: 'bot',
+        meta: '✨ Sakura Assistant • Gemini',
+        text: 'Hi! Welcome to Sakura Dry Cleaners Support, powered by Google Gemini. Ask me about your order status, Upholstery & Bean Bag rules, pre-pickup cancellation, or Express 24h delivery.'
+      });
+    }
+    renderChatMessages();
+    syncOfflineUiState();
+    if (typeof openModal === 'function') openModal('modal-gemini-support');
+    else {
+      var m = document.getElementById('modal-gemini-support');
+      if (m) m.classList.add('open');
+    }
   }
-}
 
-function openGeminiSupportChat() {
-  if (!sakuraChatHistory.length) {
-    sakuraChatHistory.push({
-      role: 'bot',
-      text: 'Hi! Welcome to Sakura Dry Cleaners Support, powered by Google Gemini. Ask me about your order status, cancel a pending pickup (before rider pickup), or get help with Express delivery & garment care.',
-      viaGemini: true,
-      showContact: false
-    });
-  }
-  renderGeminiChatMessages();
-  openModal('modal-gemini-support');
-}
-
-(function bindGeminiChatEvents() {
-  var form = document.getElementById('gemini-chat-form');
-  var inp = document.getElementById('gemini-chat-input');
-  var chips = document.getElementById('gemini-quick-chips');
-  var msgBox = document.getElementById('gemini-chat-messages');
-
-  if (form && inp) {
-    form.addEventListener('submit', function (e) {
+  // Wire form, quick chips & cancel buttons cleanly once
+  var formEl = document.getElementById('gemini-chat-form');
+  if (formEl) {
+    formEl.addEventListener('submit', function (e) {
       e.preventDefault();
-      var val = inp.value.trim();
+      var inp = document.getElementById('gemini-chat-input');
+      var val = inp ? inp.value.trim() : '';
       if (!val) return;
-      inp.value = '';
-      sendGeminiSupportMessage(val);
+      if (inp) inp.value = '';
+      handleUserQuestion(val);
     });
   }
 
-  if (chips) {
-    chips.addEventListener('click', function (e) {
-      var btn = e.target.closest('[data-gemini-q]');
-      if (!btn || btn.disabled) return;
-      sendGeminiSupportMessage(btn.getAttribute('data-gemini-q'));
+  var chipsWrap = document.getElementById('gemini-quick-chips');
+  if (chipsWrap) {
+    chipsWrap.addEventListener('click', function (e) {
+      var chip = e.target.closest('[data-gemini-q]');
+      if (!chip || chip.disabled) return;
+      handleUserQuestion(chip.getAttribute('data-gemini-q') || chip.textContent);
     });
   }
 
-  if (msgBox) {
-    msgBox.addEventListener('click', function (e) {
-      var cBtn = e.target.closest('[data-bot-confirm-cancel]');
-      if (!cBtn || cBtn.disabled) return;
-      handleBotConfirmCancelOrder(cBtn.getAttribute('data-bot-confirm-cancel'));
+  var msgsWrap = document.getElementById('gemini-chat-messages');
+  if (msgsWrap) {
+    msgsWrap.addEventListener('click', function (e) {
+      var cBtn = e.target.closest('[data-gemini-cancel-oid]');
+      if (!cBtn) return;
+      var oid = cBtn.getAttribute('data-gemini-cancel-oid');
+      if (!oid) return;
+      if (typeof startUndoableCustomerCancel === 'function') {
+        startUndoableCustomerCancel(oid);
+        chatHistory.push({
+          role: 'bot',
+          meta: '✨ Sakura Support',
+          text: 'Cancel timer started for ' + oid + ' (30 seconds). You can tap Undo Cancel in the Orders tab if you change your mind.'
+        });
+        renderChatMessages();
+      }
     });
   }
 
-  window.addEventListener('online', syncGeminiChatOnlineUI);
-  window.addEventListener('offline', syncGeminiChatOnlineUI);
+  window.addEventListener('online', syncOfflineUiState);
+  window.addEventListener('offline', syncOfflineUiState);
+
+  window.openGeminiSupportChat = openGeminiSupportChat;
+  window.__SAKURA_CHATBOT_LOADED = true;
 })();
-
-window.__SAKURA_CHATBOT_LOADED = true;
