@@ -1,5 +1,5 @@
 'use strict';
-/* Sakura Dry Cleaners — Customer Support Chatbot (./js/chatbot.js v23.28)
+/* Sakura Dry Cleaners — Customer Support Chatbot (./js/chatbot.js v23.31 — Strict US English Replies)
    - Live Gemini AI via Cloudflare Worker (with chat history & customer live order context)
    - Smart Instant Fallback with Upholstery (Onsite Home Wash) & Bean Bag (Empty Beans) rules
    - Pre-pickup 1-tap Order Cancellation card inside chat
@@ -107,38 +107,38 @@
     var expPct = (typeof state !== 'undefined' && state.settings && state.settings.expressSurchargePct != null) ? Number(state.settings.expressSurchargePct) : 30;
 
     // 1. Bean Bag rule MUST be checked BEFORE generic "bag" / "pack" keywords!
-    if (/bean\s*bag|beans|thermocol|thermacol/.test(q)) {
+    if (/bean\s*bag|beans|thermocol|thermacol|बीन\s*बैग|बीन्स/.test(q)) {
       return {
-        text: 'Bean Bag wash ke liye pickup se pehle saari beans nikaal kar sirf khaali outer bag/cover dena customer ki responsibility hai. Bhara hua bean bag pickup nahi hota.',
+        text: 'Before pickup, please remove all beans and fillings from the bean bag and hand over only the empty outer cover. Filled bean bags cannot be picked up.',
         extraHtml: ''
       };
     }
 
     // 2. Upholstery (Sofa / Mattress / Carpet) Onsite Home Wash rules
-    if (/upholstery|sofa|mattress|carpet|gadda|couch/.test(q)) {
+    if (/upholstery|sofa|mattress|carpet|gadda|kaleen|couch|अपहोल्स्ट्री|सोफा|गद्दा|कालीन/.test(q)) {
       return {
-        text: 'Upholstery (Sofa, Mattress, Carpet) hamari Onsite Home Service hai — team aapke ghar aakar wash karti hai.\n• Wash ke baad jaldi nahi sookhta (drying mein time lagta hai).\n• Pehle se ghar mein jagah bana kar rakhein; staff sirf wall/saaman se thoda door karke wash karenge.\n• Agar bahar ya dhoop mein rakhwa kar wash karwana hai toh shift karwana customer ki responsibility hogi.',
+        text: 'Upholstery cleaning (Sofa, Mattress, Carpet) is an onsite home service performed by our 2-member specialist team (not a rider pickup).\n• Once booked, a slot is assigned as soon as available, and you will receive a message 1 hour prior to arrival.\n• Drying takes time after washing—please clear space in advance.\n• Our team moves items slightly away from walls to clean; shifting items outdoors, to a balcony, or into sunlight is the customer\'s responsibility.',
         extraHtml: ''
       };
     }
 
     // 3. Cancel order request
-    if (/cancel|radd|hatana/.test(q)) {
+    if (/cancel|radd|hatana|कैंसल|रद्द/.test(q)) {
       var cHtml = buildCancelBoxHtmlIfEligible();
       if (cHtml) {
         return {
-          text: 'Orders can be canceled only before rider pickup. Tap the button below to cancel your pending pickup (with 30s Undo safety):',
+          text: 'Orders can only be canceled before rider pickup. Tap the button below to cancel your pending pickup (includes a 30-second Undo window):',
           extraHtml: cHtml
         };
       }
       return {
-        text: 'You do not have any pending pre-pickup order to cancel right now. Orders already picked up cannot be canceled in-app — please call/WhatsApp ' + phone + ' for help.',
+        text: 'You do not have any pending pre-pickup orders eligible for cancellation right now. Orders already picked up cannot be canceled in-app—please call or WhatsApp us at ' + phone + ' for assistance.',
         extraHtml: ''
       };
     }
 
     // 4. Order status / tracking
-    if (/where|status|track|order|rider|kab|deliver/.test(q)) {
+    if (/where|status|track|order|rider|kab|kahan|deliver|ऑर्डर|कहां|कब|राइडर/.test(q)) {
       var activeOrds = getActiveCustomerOrders().filter(function (o) { return o.status !== 'Delivered' && o.status !== 'Cancelled'; });
       if (!activeOrds.length) {
         return {
@@ -156,7 +156,7 @@
     }
 
     // 5. Express delivery & rates
-    if (/express|price|rate|cost|charge|kitna|fee|delivery/.test(q)) {
+    if (/express|price|rate|cost|charge|kitna|fee|delivery|रेट|कीमत|चार्ज|कितना|एक्सप्रेस/.test(q)) {
       return {
         text: 'Express 24-hour delivery carries a +' + expPct + '% surcharge (min ₹50). Exact item-wise rates and live discounts are listed on the Home tab — final bill is confirmed after garment inspection.',
         extraHtml: ''
@@ -172,7 +172,7 @@
     }
 
     // 7. Contact / support
-    if (/contact|phone|call|whatsapp|number|address|shop|talk|human/.test(q)) {
+    if (/contact|phone|call|whatsapp|number|address|shop|talk|human|नंबर|पता|कॉल|दुकान/.test(q)) {
       return {
         text: 'You can reach Sakura Dry Cleaners (Virat Nagar Phase 2, Panipat) directly on Call / WhatsApp at ' + phone + ' or Instagram @sakuradrycleaner.',
         extraHtml: ''
