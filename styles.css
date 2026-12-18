@@ -3535,10 +3535,9 @@
     /* Professional Big App Bottom Brand Watermark (No Logo — Pure Typography) */
     .acc-brand-watermark {
       margin-top: 18px;
-      padding: 18px 10px 14px;
+      padding: 16px 10px 14px;
       text-align: center;
       user-select: none;
-      border-top: 1px dashed var(--border);
     }
     .acc-wm-wordmark {
       font-size: 38px;
@@ -3558,12 +3557,6 @@
       vertical-align: super;
       margin-left: 2px;
       opacity: 0.9;
-    }
-    .acc-wm-tm-sm {
-      font-size: 8.5px;
-      font-weight: 800;
-      vertical-align: super;
-      margin-left: 1px;
     }
     .acc-wm-enterprise {
       margin-top: 5px;
