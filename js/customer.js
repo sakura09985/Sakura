@@ -287,14 +287,8 @@ function syncCustomerTopbarHeader() {
   if (!titleEl) return;
 
   var isHome = currentCustomerTab === 'home';
-  var isCatOpen = isHome && state.selectedCategoryId && state.selectedCategoryId !== 'ALL';
 
-  if (isCatOpen) {
-    var catObj = (state.catalog || []).find(function (c) { return c && c.id === state.selectedCategoryId; });
-    if (logoEl) logoEl.style.display = 'none';
-    titleEl.textContent = (catObj && catObj.name) ? catObj.name : 'Category';
-    if (addrSub) addrSub.style.display = '';
-  } else if (isHome) {
+  if (isHome) {
     if (logoEl) logoEl.style.display = '';
     titleEl.textContent = 'Sakura Dry Cleaners';
     if (addrSub) addrSub.style.display = '';
@@ -431,17 +425,31 @@ function renderQuickCategoryGrid() {
       '</button>'
     );
   }).join('');
+  var showAllBtn = document.getElementById('toggle-show-all-cat-btn');
+  if (showAllBtn) {
+    var isShowingAll = state.selectedCategoryId === 'SHOW_ALL';
+    showAllBtn.textContent = isShowingAll ? 'Hide All' : 'Show All';
+    showAllBtn.classList.toggle('btn-royal', isShowingAll);
+    showAllBtn.classList.toggle('btn-outline', !isShowingAll);
+  }
 }
 
 function renderCatalog() {
   var container = document.getElementById('catalog-container');
-  var catFilter = state.selectedCategoryId;
+  if (!container) return;
+  var catFilter = state.selectedCategoryId || 'ALL';
+
+  // Keep Home clean: when no category is selected (ALL), hide the full price list until user taps a category or "Show All"
+  if (catFilter === 'ALL') {
+    container.innerHTML = '';
+    return;
+  }
 
   var htmlParts = [];
   for (var c = 0; c < state.catalog.length; c++) {
     var cat = state.catalog[c];
     if (cat.visible === false) continue;
-    if (catFilter !== 'ALL' && cat.id !== catFilter) continue;
+    if (catFilter !== 'SHOW_ALL' && cat.id !== catFilter) continue;
 
     var matchedItems = [];
     for (var i = 0; i < cat.items.length; i++) {
@@ -1775,6 +1783,28 @@ document.getElementById('instant-pickup-btn').addEventListener('click', function
   }
 })();
 
+var showAllCatBtn = document.getElementById('toggle-show-all-cat-btn');
+if (showAllCatBtn) {
+  showAllCatBtn.addEventListener('click', function () {
+    state.selectedCategoryId = (state.selectedCategoryId === 'SHOW_ALL') ? 'ALL' : 'SHOW_ALL';
+    syncCustomerTopbarHeader();
+    renderQuickCategoryGrid();
+    renderCatalog();
+    var catBox = document.getElementById('catalog-container');
+    if (catBox && state.selectedCategoryId === 'SHOW_ALL') {
+      requestAnimationFrame(function () {
+        var targetEl = catBox.firstElementChild || catBox;
+        var topbar = document.querySelector('#screen-customer .app-topbar');
+        var topbarH = topbar ? Math.ceil(topbar.getBoundingClientRect().height) : 68;
+        var rect = targetEl.getBoundingClientRect();
+        var currentY = window.pageYOffset || document.documentElement.scrollTop || document.body.scrollTop || 0;
+        var destY = Math.max(0, Math.round(currentY + rect.top - topbarH - 12));
+        window.scrollTo({ top: destY, behavior: 'smooth' });
+      });
+    }
+  });
+}
+
 document.getElementById('quick-category-grid').addEventListener('click', function (e) {
   var btn = e.target.closest('[data-select-cat]');
   if (!btn) return;
@@ -1784,7 +1814,7 @@ document.getElementById('quick-category-grid').addEventListener('click', functio
   renderQuickCategoryGrid();
   renderCatalog();
   var catBox = document.getElementById('catalog-container');
-  if (catBox) {
+  if (catBox && state.selectedCategoryId !== 'ALL') {
     requestAnimationFrame(function () {
       var targetEl = catBox.firstElementChild || catBox;
       var topbar = document.querySelector('#screen-customer .app-topbar');
