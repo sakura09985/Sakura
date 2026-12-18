@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sakura-dry-cleaners-v23-26';
+const CACHE_NAME = 'sakura-dry-cleaners-v23-27';
 const ASSETS = [
   './',
   './index.html',
@@ -13,7 +13,9 @@ const ASSETS = [
   './js/weather.js',
   './js/customer.js',
   './js/chatbot.js',
-  './js/boot.js'
+  './js/boot.js',
+  './js/ai-ops-bot.js',
+  './js/ai-ops-config.json'
 ];
 
 self.addEventListener('install', (event) => {

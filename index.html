@@ -12,7 +12,7 @@
   <link id="sakura-favicon" rel="icon" type="image/png" href="./icon-192.png" />
   <link id="sakura-apple-icon" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="sakura-manifest" rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css?v=23-26" />
+  <link rel="stylesheet" href="./styles.css?v=23-27" />
 
   <script>
     (function () {
@@ -258,7 +258,6 @@
       <header class="app-topbar">
         <div class="topbar-inner">
           <div class="topbar-brand">
-            <button type="button" id="cust-topbar-back-btn" class="cust-topbar-back-btn" style="display:none;" aria-label="Go Back">←</button>
             <img id="cust-topbar-logo" data-sakura-logo src="./icon-192.png" alt="Sakura Dry Cleaners" class="sakura-logo-img" style="width:38px;height:38px;flex-shrink:0;" />
             <div style="min-width:0;flex:1;">
               <div id="cust-topbar-title" class="topbar-title">Sakura Dry Cleaners</div>
@@ -810,56 +809,121 @@
     </div>
   </div>
 
-  <!-- 4a. Mandatory Pre-Pickup Instructions & Handover Checklist (Shown on Every Booking) -->
+  <!-- 4a. Mandatory Pre-Pickup Instructions & Handover Checklist (Big Visual Icons + Dynamic Upholstery/Bean Bag Rules) -->
   <div id="modal-pickup-instructions" class="modal-backdrop" style="z-index:972;">
-    <div class="modal-card" style="max-width:460px;padding:18px 16px;">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
-        <div style="font-size:17px;font-weight:900;color:var(--black);">📋 Before You Hand Over Garments</div>
-        <button type="button" class="btn btn-subtle btn-sm" data-close-modal="modal-pickup-instructions">✕</button>
+    <div class="modal-card" style="max-width:470px;padding:18px 15px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+        <div id="pickup-inst-modal-title" style="font-size:17px;font-weight:900;color:var(--black);">📋 Important Service Guidelines</div>
+        <button type="button" class="btn btn-subtle btn-sm" data-close-modal="modal-pickup-instructions" aria-label="Close">✕</button>
       </div>
-      <div style="font-size:12.5px;color:var(--muted);margin-bottom:12px;line-height:1.45;">
-        Please review these important handover guidelines before confirming your pickup with Sakura Dry Cleaners:
+      <div style="font-size:12px;color:var(--muted);margin-bottom:12px;line-height:1.4;">
+        Quick visual check before confirming your booking with Sakura Dry Cleaners:
       </div>
 
-      <div style="display:flex;flex-direction:column;gap:9px;margin-bottom:14px;">
-        <div style="padding:10px 12px;border-radius:11px;background:var(--pearl);border:1.5px solid var(--border);display:flex;gap:10px;align-items:flex-start;">
-          <div style="font-size:19px;line-height:1.2;flex-shrink:0;">🔍</div>
-          <div style="font-size:12.5px;line-height:1.48;color:var(--text-secondary);">
-            <strong style="color:var(--black);display:block;margin-bottom:2px;">1. Check Pre-Existing Damage &amp; Wear</strong>
-            Inspect all garments for existing tears, holes, loose buttons, color bleed, or stubborn stains before handover.
+      <div class="inst-visual-list">
+        <!-- 1. Check Pre-Existing Damage (Big Amber SVG) -->
+        <div id="inst-card-damage" class="inst-vis-card tone-amber">
+          <div class="inst-big-icon tone-amber" aria-hidden="true">
+            <svg viewBox="0 0 56 56" width="54" height="54" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M16 14L22 10H34L40 14L44 21L38 25V44H18V25L12 21L16 14Z" fill="#FEF3C7" stroke="#D97706" stroke-width="2.4" stroke-linejoin="round"/>
+              <path d="M23 10C23 13 25 15 28 15C31 15 33 13 33 10" stroke="#D97706" stroke-width="2.2"/>
+              <circle cx="34" cy="33" r="9.5" fill="#FFFFFF" stroke="#B45309" stroke-width="2.6"/>
+              <path d="M31 31L37 35M37 31L31 35" stroke="#DC2626" stroke-width="2.2" stroke-linecap="round"/>
+              <line x1="41" y1="40" x2="48" y2="47" stroke="#B45309" stroke-width="3.6" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div class="inst-vis-copy">
+            <div class="inst-vis-title" style="color:#92400E;">Check Tears, Stains &amp; Wear</div>
+            <div class="inst-vis-desc">Inspect existing holes, loose buttons, color bleed, or tough stains before handover.</div>
           </div>
         </div>
 
-        <div style="padding:10px 12px;border-radius:11px;background:var(--danger-soft);border:1.5px solid var(--danger-border);display:flex;gap:10px;align-items:flex-start;">
-          <div style="font-size:19px;line-height:1.2;flex-shrink:0;">👛</div>
-          <div style="font-size:12.5px;line-height:1.48;color:var(--text-secondary);">
-            <strong style="color:var(--red);display:block;margin-bottom:2px;">2. Empty All Pockets (Zero Liability)</strong>
-            Double-check every pocket for cash, jewelry, keys, cards, earbuds, or valuables. <strong>Sakura Dry Cleaners and its staff are NOT responsible for any personal or expensive items left inside garments.</strong>
+        <!-- 2. Empty All Pockets (Big Red SVG) -->
+        <div id="inst-card-pockets" class="inst-vis-card tone-red">
+          <div class="inst-big-icon tone-red" aria-hidden="true">
+            <svg viewBox="0 0 56 56" width="54" height="54" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M13 18H43V33C43 40.5 36.3 46 28 46C19.7 46 13 40.5 13 33V18Z" fill="#FEE2E2" stroke="#DC2626" stroke-width="2.4" stroke-linejoin="round"/>
+              <path d="M13 24H43" stroke="#DC2626" stroke-width="2" stroke-dasharray="3 3"/>
+              <rect x="20" y="9" width="16" height="11" rx="2.5" fill="#22C55E" stroke="#15803D" stroke-width="2"/>
+              <circle cx="28" cy="14.5" r="2.2" fill="#DCFCE7"/>
+              <circle cx="38" cy="14" r="5" fill="#FACC15" stroke="#CA8A04" stroke-width="1.8"/>
+              <line x1="11" y1="45" x2="45" y2="11" stroke="#DC2626" stroke-width="3.6" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div class="inst-vis-copy">
+            <div class="inst-vis-title" style="color:#B91C1C;">Empty All Pockets — Zero Liability</div>
+            <div class="inst-vis-desc">Remove cash, jewelry, keys, cards &amp; earbuds. <strong>Sakura is NOT responsible for items left in pockets.</strong></div>
           </div>
         </div>
 
-        <div style="padding:10px 12px;border-radius:11px;background:var(--royal-soft);border:1.5px solid var(--royal-border);display:flex;gap:10px;align-items:flex-start;">
-          <div style="font-size:19px;line-height:1.2;flex-shrink:0;">🛍️</div>
-          <div style="font-size:12.5px;line-height:1.48;color:var(--text-secondary);">
-            <strong style="color:var(--royal-deep);display:block;margin-bottom:2px;">3. Pack or Wrap Your Clothes Properly</strong>
-            Regardless of the number of garments, <strong>it is your responsibility to pack or wrap all clothes in a bag or cloth before pickup</strong> — whether or not the rider brings a bag. Our rider will simply collect the packed bundle.
+        <!-- 3. Pack Clothes Properly (Big Royal Blue SVG) -->
+        <div id="inst-card-pack" class="inst-vis-card tone-blue">
+          <div class="inst-big-icon tone-blue" aria-hidden="true">
+            <svg viewBox="0 0 56 56" width="54" height="54" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M21 19V15C21 11.1 24.1 8 28 8C31.9 8 35 11.1 35 15V19" stroke="#1D4ED8" stroke-width="2.8" stroke-linecap="round"/>
+              <path d="M14 19H42L45 45C45 47.2 43.2 49 41 49H15C12.8 49 11 47.2 11 45L14 19Z" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="2.5" stroke-linejoin="round"/>
+              <path d="M21 33L26 38L36 28" stroke="#16A34A" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="inst-vis-copy">
+            <div class="inst-vis-title" style="color:#1E3A8A;">Pack or Wrap Clothes in a Bag</div>
+            <div class="inst-vis-desc"><strong>Customer must pack/wrap all garments in a bag or cloth</strong> before pickup. Rider collects the packed bundle.</div>
+          </div>
+        </div>
+
+        <!-- 4. Onsite Upholstery Guidelines (Auto-shown for Sofa / Mattress / Carpet — Big Teal SVG) -->
+        <div id="inst-card-upholstery" class="inst-vis-card tone-teal" style="display:none;">
+          <div class="inst-big-icon tone-teal" aria-hidden="true">
+            <svg viewBox="0 0 56 56" width="54" height="54" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M8 21L28 7L48 21" stroke="#0F766E" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+              <rect x="13" y="25" width="30" height="12" rx="4" fill="#CCFBF1" stroke="#0F766E" stroke-width="2.4"/>
+              <path d="M10 31C10 28.8 11.8 27 14 27H16V42H10V31Z" fill="#99F6E4" stroke="#0F766E" stroke-width="2.2"/>
+              <path d="M40 27H42C44.2 27 46 28.8 46 31V42H40V27Z" fill="#99F6E4" stroke="#0F766E" stroke-width="2.2"/>
+              <rect x="16" y="34" width="24" height="8" fill="#5EEAD4" stroke="#0F766E" stroke-width="2.2"/>
+              <line x1="15" y1="42" x2="15" y2="47" stroke="#0F766E" stroke-width="2.8" stroke-linecap="round"/>
+              <line x1="41" y1="42" x2="41" y2="47" stroke="#0F766E" stroke-width="2.8" stroke-linecap="round"/>
+              <path d="M28 15C28 15 24.5 19 24.5 21.2C24.5 23.1 26.1 24.5 28 24.5C29.9 24.5 31.5 23.1 31.5 21.2C31.5 19 28 15 28 15Z" fill="#0284C7"/>
+            </svg>
+          </div>
+          <div class="inst-vis-copy">
+            <div class="inst-vis-title" style="color:#115E59;">Upholstery — Onsite Home Wash</div>
+            <div class="inst-vis-desc">
+              • <strong>Home Service:</strong> Hamari team aapke ghar aakar wash karegi.<br/>
+              • <strong>Slow Drying:</strong> Wash ke baad jaldi nahi sookhega — drying mein time lagta hai.<br/>
+              • <strong>Space &amp; Shifting:</strong> Pehle se jagah bana kar rakhein. Staff sirf wall/saaman se thoda door karke wash karenge. <strong>Bahar ya dhoop mein shift karwana customer ki responsibility hogi.</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5. Bean Bag Guidelines (Auto-shown for Bean Bag Orders — Big Purple SVG) -->
+        <div id="inst-card-beanbag" class="inst-vis-card tone-purple" style="display:none;">
+          <div class="inst-big-icon tone-purple" aria-hidden="true">
+            <svg viewBox="0 0 56 56" width="54" height="54" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M20 14C20 11 23 9 28 9C33 9 36 11 36 14L42 36C43 41.5 37.5 46 28 46C18.5 46 13 41.5 14 36L20 14Z" fill="#F3E8FF" stroke="#7E22CE" stroke-width="2.5" stroke-linejoin="round"/>
+              <path d="M21 15H35" stroke="#7E22CE" stroke-width="2.2" stroke-dasharray="3 2"/>
+              <circle cx="44" cy="18" r="2.6" fill="#A855F7"/>
+              <circle cx="48" cy="24" r="2.4" fill="#C084FC"/>
+              <circle cx="46" cy="31" r="2.2" fill="#A855F7"/>
+              <path d="M22 31L26.5 35.5L34.5 27.5" stroke="#16A34A" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="inst-vis-copy">
+            <div class="inst-vis-title" style="color:#6B21A8;">Bean Bag — Empty Beans First</div>
+            <div class="inst-vis-desc">Pickup se pehle <strong>saari beans nikaal kar sirf khaali outer bag dena customer ki responsibility hai</strong>. Bhara hua bean bag pickup nahi hoga.</div>
           </div>
         </div>
       </div>
 
       <label style="display:flex;align-items:flex-start;gap:9px;padding:10px 11px;border-radius:10px;background:var(--pearl);border:1.5px solid var(--royal-border);cursor:pointer;margin-bottom:12px;">
         <input type="checkbox" id="pickup-instructions-agree-cb" style="width:19px;height:19px;margin-top:1px;flex-shrink:0;accent-color:var(--royal);" />
-        <span style="font-size:12.5px;font-weight:800;color:var(--black);line-height:1.4;">
+        <span id="pickup-instructions-agree-text" style="font-size:12.5px;font-weight:800;color:var(--black);line-height:1.4;">
           I have checked all pockets, inspected existing wear &amp; tear, and packed my garments securely.
         </span>
       </label>
 
-      <div style="display:grid;grid-template-columns:1fr 1.7fr;gap:8px;">
-        <button type="button" class="btn btn-subtle btn-sm" data-close-modal="modal-pickup-instructions">Go Back</button>
-        <button type="button" id="confirm-pickup-instructions-btn" class="btn btn-royal btn-sm" style="padding:11px 10px;font-size:13.5px;font-weight:800;" disabled>
-          ✓ Confirm Pickup
-        </button>
-      </div>
+      <button type="button" id="confirm-pickup-instructions-btn" class="btn btn-royal btn-block" style="padding:12px 14px;font-size:14px;font-weight:900;" disabled>
+        ✓ Confirm Booking
+      </button>
     </div>
   </div>
 
@@ -890,7 +954,7 @@
       <div class="live-track-map-wrap">
         <div id="live-rider-map-box" style="width:100%;height:100%;"></div>
         <div class="live-track-floating-top">
-          <button type="button" class="live-track-circle-btn" data-close-modal="modal-live-rider" aria-label="Back">←</button>
+          <div style="width:40px;flex-shrink:0;" aria-hidden="true"></div>
           <div id="live-rider-live-badge" class="live-track-status-pill">
             <span class="live-track-dot"></span>
             <span id="live-rider-modal-title">LIVE TRACKING</span>
@@ -1085,7 +1149,6 @@
   <div id="modal-gemini-support" class="modal-backdrop fullpage-modal" style="z-index:982;">
     <div class="modal-card gemini-chat-card fullpage-card">
       <div class="gemini-chat-header">
-        <button type="button" class="fullpage-back-btn" data-close-modal="modal-gemini-support" aria-label="Back">←</button>
         <div style="min-width:0;flex:1;">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <strong style="font-size:16px;color:#FFFFFF;">✨ Sakura Support</strong>
@@ -1115,13 +1178,14 @@
   <div id="edge-swipe-back-pill" class="edge-swipe-back-pill" aria-hidden="true">←</div>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/catalog-data.js?v=23-26"></script>
-  <script src="./js/core.js?v=23-26"></script>
-  <script src="./js/map.js?v=23-26"></script>
-  <script src="./js/weather.js?v=23-26"></script>
-  <script src="./js/customer.js?v=23-26"></script>
-  <script src="./js/chatbot.js?v=23-26"></script>
-  <script src="./js/boot.js?v=23-26"></script>
+  <script src="./js/catalog-data.js?v=23-27"></script>
+  <script src="./js/core.js?v=23-27"></script>
+  <script src="./js/map.js?v=23-27"></script>
+  <script src="./js/weather.js?v=23-27"></script>
+  <script src="./js/customer.js?v=23-27"></script>
+  <script src="./js/chatbot.js?v=23-27"></script>
+  <script src="./js/boot.js?v=23-27"></script>
+  <script src="./js/ai-ops-bot.js?v=23-27" defer></script>
   <script>
     (function () {
       function forceHideSplashFallback() {
