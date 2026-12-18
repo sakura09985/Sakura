@@ -12,7 +12,7 @@
   <link id="sakura-favicon" rel="icon" type="image/png" href="./icon-192.png" />
   <link id="sakura-apple-icon" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="sakura-manifest" rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css?v=23-29" />
+  <link rel="stylesheet" href="./styles.css?v=23-30" />
 
   <script>
     (function () {
@@ -692,7 +692,7 @@
       </svg>
     </div>
     <div id="confirm-overlay-pill" class="confirm-order-pill">SKR-00000 • Standard • Free Delivery</div>
-    <div style="font-size:26px;font-weight:900;letter-spacing:-0.02em;margin-bottom:10px;">Pickup Confirmed!</div>
+    <div id="confirm-overlay-headline" style="font-size:26px;font-weight:900;letter-spacing:-0.02em;margin-bottom:10px;">Pickup Confirmed!</div>
     <div id="confirm-overlay-tagline" style="font-size:15px;font-weight:600;color:rgba(255,255,255,0.92);max-width:320px;line-height:1.5;">
       Sit back &amp; relax — our Sakura rider is getting ready for your doorstep pickup.
     </div>
@@ -802,7 +802,10 @@
       </div>
       <div id="booking-gps-status" class="pin-status-pill" style="margin-bottom:14px;">Checking your live GPS location...</div>
       <button type="button" id="booking-gps-retry-btn" class="btn btn-royal btn-block" style="font-size:14px;margin-bottom:8px;">
-        📍 Turn ON GPS &amp; Verify Location
+        📍 Turn ON GPS &amp; Retry
+      </button>
+      <button type="button" id="booking-gps-settings-btn" class="btn btn-outline btn-block btn-sm" style="display:none;margin-bottom:8px;">
+        ⚙️ Open App Location Settings
       </button>
       <button type="button" id="booking-gps-cancel-btn" class="btn btn-subtle btn-block btn-sm">
         Cancel Booking
@@ -1179,14 +1182,15 @@
   <div id="edge-swipe-back-pill" class="edge-swipe-back-pill" aria-hidden="true">←</div>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/catalog-data.js?v=23-29"></script>
-  <script src="./js/core.js?v=23-29"></script>
-  <script src="./js/map.js?v=23-29"></script>
-  <script src="./js/weather.js?v=23-29"></script>
-  <script src="./js/customer.js?v=23-29"></script>
-  <script src="./js/chatbot.js?v=23-29"></script>
-  <script src="./js/boot.js?v=23-29"></script>
-  <script src="./js/ai-ops-bot.js?v=23-29" defer></script>
+  <script src="./js/catalog-data.js?v=23-30"></script>
+  <script src="./js/core.js?v=23-30"></script>
+  <script src="./js/map.js?v=23-30"></script>
+  <script src="./js/map-satellite.js?v=23-30"></script>
+  <script src="./js/weather.js?v=23-30"></script>
+  <script src="./js/customer.js?v=23-30"></script>
+  <script src="./js/chatbot.js?v=23-30"></script>
+  <script src="./js/boot.js?v=23-30"></script>
+  <script src="./js/ai-ops-bot.js?v=23-30" defer></script>
   <script>
     (function () {
       function forceHideSplashFallback() {
