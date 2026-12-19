@@ -726,6 +726,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        permRequestInFlight = false;
         notifyJsNotifPermission(SakuraNotificationHelper.hasNotificationPermission(getApplicationContext()), false);
         SakuraNotificationHelper.syncServiceState(getApplicationContext());
     }
@@ -1032,7 +1033,10 @@ public class MainActivity extends BridgeActivity {
             SettingsClient client = LocationServices.getSettingsClient(this);
             Task<LocationSettingsResponse> task = client.checkLocationSettings(settingsReq);
 
-            task.addOnSuccessListener(this, response -> fetchNativeLocationAndNotify());
+            task.addOnSuccessListener(this, response -> {
+                fetchNativeLocationAndNotify();
+                maybeRequestQueuedNotificationPerm();
+            });
             task.addOnFailureListener(this, e -> {
                 if (e instanceof ResolvableApiException) {
                     try {
@@ -1060,23 +1064,24 @@ public class MainActivity extends BridgeActivity {
     private void maybeRequestQueuedNotificationPerm() {
         if (!pendingNotifPermQueued || permRequestInFlight) return;
         pendingNotifPermQueued = false;
+        if (SakuraNotificationHelper.hasNotificationPermission(getApplicationContext())) return;
         if (Build.VERSION.SDK_INT >= 33) {
-            if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                SharedPreferences sp = getSharedPreferences(SakuraNotificationHelper.PREFS_NAME, MODE_PRIVATE);
-                int askedCount = sp.getInt("notif_asked_count", 0);
-                boolean showRat = ActivityCompat.shouldShowRequestPermissionRationale(MainActivity.this, Manifest.permission.POST_NOTIFICATIONS);
-                if (askedCount >= 1 && !showRat) {
-                    openAppNotificationSettingsInternal();
-                    return;
-                }
-                sp.edit().putInt("notif_asked_count", askedCount + 1).apply();
-                permRequestInFlight = true;
-                ActivityCompat.requestPermissions(
-                    MainActivity.this,
-                    new String[]{ Manifest.permission.POST_NOTIFICATIONS },
-                    REQ_NOTIF_PERM
-                );
+            SharedPreferences sp = getSharedPreferences(SakuraNotificationHelper.PREFS_NAME, MODE_PRIVATE);
+            int askedCount = sp.getInt("notif_asked_count", 0);
+            boolean showRat = ActivityCompat.shouldShowRequestPermissionRationale(MainActivity.this, Manifest.permission.POST_NOTIFICATIONS);
+            if (askedCount >= 1 && !showRat) {
+                openAppNotificationSettingsInternal();
+                return;
             }
+            sp.edit().putInt("notif_asked_count", askedCount + 1).apply();
+            permRequestInFlight = true;
+            ActivityCompat.requestPermissions(
+                MainActivity.this,
+                new String[]{ Manifest.permission.POST_NOTIFICATIONS },
+                REQ_NOTIF_PERM
+            );
+        } else {
+            openAppNotificationSettingsInternal();
         }
     }
 
