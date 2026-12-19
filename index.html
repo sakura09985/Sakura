@@ -12,7 +12,7 @@
   <link id="sakura-favicon" rel="icon" type="image/png" href="./icon-192.png" />
   <link id="sakura-apple-icon" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="sakura-manifest" rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css?v=23-31" />
+  <link rel="stylesheet" href="./styles.css?v=23-32" />
 
   <script>
     (function () {
@@ -238,7 +238,7 @@
             </div>
 
             <div class="form-group">
-              <label class="form-label" for="login-ref">Referral Code (Optional)</label>
+              <label class="form-label" for="login-ref">Sakura Referral / Code (Optional)</label>
               <input class="form-input" id="login-ref" type="text" placeholder="SAKURA-XXXX" style="text-transform:uppercase;" />
             </div>
 
@@ -428,7 +428,7 @@
                 <div><strong>Address:</strong> <span id="contact-addr-val">Virat Nagar Phase 2, Panipat, Haryana, India</span></div>
                 <div><strong>WhatsApp / Phone:</strong> <a id="contact-phone-link" href="https://wa.me/919350726785" target="_blank" rel="noopener" style="color:var(--royal-deep);font-weight:700;text-decoration:none !important;">9350726785 (@sakuradrycleaners)</a></div>
                 <div><strong>Instagram:</strong> <a id="contact-ig-link" href="https://instagram.com/sakuradrycleaner" target="_blank" rel="noopener" style="color:var(--royal-deep);font-weight:700;text-decoration:none !important;">@sakuradrycleaner</a></div>
-                <div><strong>Gmail:</strong> <a id="contact-email-link" href="mailto:sakuradrycleaner@gmail.com" style="color:var(--royal-deep);font-weight:700;text-decoration:none !important;">sakuradrycleaner@gmail.com</a></div>
+                <div><strong>Gmail:</strong> <a id="contact-email-link" href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=sakuradrycleaner@gmail.com&amp;su=Sakura%20Dry%20Cleaners%20Support" target="_blank" rel="noopener" style="color:var(--royal-deep);font-weight:700;text-decoration:none !important;">sakuradrycleaner@gmail.com</a></div>
               </div>
               <button type="button" id="open-gemini-support-btn" class="btn btn-royal btn-block btn-sm" style="margin-top:10px;padding:10px 12px;display:flex;align-items:center;justify-content:center;gap:6px;">
                 <span>✨ Chat with Support</span>
@@ -607,18 +607,19 @@
   <!-- 1. Hidden 6-Digit Staff PIN Modal -->
   <div id="modal-staff-pin" class="modal-backdrop">
     <div class="modal-card">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-        <div style="font-size:16px;font-weight:800;">Staff Portal Access</div>
-        <button type="button" class="btn btn-subtle btn-sm" data-close-modal="modal-staff-pin">✕</button>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+        <div id="pin-modal-title" style="font-size:16px;font-weight:800;">Admin Portal Access</div>
+        <button type="button" id="pin-modal-close-btn" class="btn btn-subtle btn-sm" data-close-modal="modal-staff-pin">✕</button>
       </div>
+      <div id="pin-modal-sub" style="font-size:12px;color:var(--muted);margin-bottom:8px;">Enter your 6-digit Admin PIN.</div>
 
-      <div class="delivery-toggle" id="pin-role-tabs" style="background:var(--surface);border-color:var(--border);">
+      <div class="delivery-toggle" id="pin-role-tabs" style="display:none;background:var(--surface);border-color:var(--border);">
         <button type="button" class="delivery-opt active" data-pin-role="admin">Admin</button>
         <button type="button" class="delivery-opt" data-pin-role="employee">Employee</button>
         <button type="button" class="delivery-opt" data-pin-role="rider">Rider</button>
       </div>
 
-      <div id="pin-error-msg" style="text-align:center;color:var(--red);font-size:12.5px;font-weight:700;min-height:18px;margin-top:8px;"></div>
+      <div id="pin-error-msg" style="text-align:center;color:var(--red);font-size:12.5px;font-weight:700;min-height:18px;margin-top:6px;"></div>
 
       <div class="pin-dots" id="pin-dots">
         <span class="pin-dot"></span>
@@ -643,6 +644,7 @@
         <button type="button" class="pin-key" data-digit="0">0</button>
         <button type="button" class="pin-key" data-digit="back" style="font-size:15px;">⌫</button>
       </div>
+      <button type="button" id="pin-switch-customer-btn" class="btn btn-subtle btn-block btn-sm" style="display:none;margin-top:12px;font-size:12px;">Switch to Customer Login</button>
     </div>
   </div>
 
@@ -1182,15 +1184,15 @@
   <div id="edge-swipe-back-pill" class="edge-swipe-back-pill" aria-hidden="true">←</div>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/catalog-data.js?v=23-31"></script>
-  <script src="./js/core.js?v=23-31"></script>
-  <script src="./js/map.js?v=23-31"></script>
-  <script src="./js/map-satellite.js?v=23-31"></script>
-  <script src="./js/weather.js?v=23-31"></script>
-  <script src="./js/customer.js?v=23-31"></script>
-  <script src="./js/chatbot.js?v=23-31"></script>
-  <script src="./js/boot.js?v=23-31"></script>
-  <script src="./js/ai-ops-bot.js?v=23-31" defer></script>
+  <script src="./js/catalog-data.js?v=23-32"></script>
+  <script src="./js/core.js?v=23-32"></script>
+  <script src="./js/map.js?v=23-32"></script>
+  <script src="./js/map-satellite.js?v=23-32"></script>
+  <script src="./js/weather.js?v=23-32"></script>
+  <script src="./js/customer.js?v=23-32"></script>
+  <script src="./js/chatbot.js?v=23-32"></script>
+  <script src="./js/boot.js?v=23-32"></script>
+  <script src="./js/ai-ops-bot.js?v=23-32" defer></script>
   <script>
     (function () {
       function forceHideSplashFallback() {

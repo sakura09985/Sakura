@@ -3785,3 +3785,23 @@
       font-size: 11.5px;
       font-weight: 800;
     }
+
+
+    /* Disable iOS Copy / Look Up / Translate callout on buttons & interactive controls */
+    button, .btn, .nav-btn, .pin-key, .theme-seg-btn, .delivery-opt,
+    .cat-grid-card, .bottom-nav, .modal-card, .order-confirm-overlay, .royal-badge, .status-pill {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    input, textarea, select, [contenteditable="true"] {
+      -webkit-user-select: text !important;
+      user-select: text !important;
+      -webkit-touch-callout: default !important;
+    }
+
+    /* Right-Edge Swipe-Left Back Pill Support (Dual-Edge Swipe-to-Back) */
+    .edge-swipe-back-pill.from-right {
+      left: auto;
+      right: -52px;
+    }
