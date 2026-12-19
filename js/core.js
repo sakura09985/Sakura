@@ -2901,21 +2901,27 @@ function attachOneTimeWebNotifGestureFallback() {
 }
 
 // Direct Native OS / Browser Notification Prompt (ZERO in-app modal popup!)
+// Repeats on EVERY app open and EVERY login until user Allows Notifications!
 function checkAndPromptNotificationPermission(forceShow) {
   syncNativeNotificationConfig();
   var modal = document.getElementById('modal-enable-notifications');
   if (modal) modal.classList.remove('open');
 
-  // Clear legacy persisted dismiss flag so native OS prompt works reliably
+  // Clear legacy persisted dismiss flag so native OS prompt / Android Settings works every time until granted
   try { localStorage.removeItem(KEYS.NOTIF_GATE_DISMISSED); } catch (e) {}
 
   if (!isNotificationPermissionSupportedHere() || isNotificationPermissionGrantedNow()) return;
   var termsScr = document.getElementById('screen-terms');
   if (termsScr && termsScr.classList.contains('active')) return;
-  if (!forceShow && window.__sakuraNativeNotifAskedThisSession) return;
-  window.__sakuraNativeNotifAskedThisSession = true;
 
-  // 1. Native Android APK -> Direct OS System Dialog (or direct App Settings if permanently blocked)
+  // Short 2.5s burst guard prevents double-firing on the same screen, while still prompting on EVERY login & app open!
+  var nowTs = Date.now();
+  if (!forceShow && window.__sakuraLastNotifPromptAt && (nowTs - window.__sakuraLastNotifPromptAt) < 2500) {
+    return;
+  }
+  window.__sakuraLastNotifPromptAt = nowTs;
+
+  // 1. Native Android APK -> Direct OS System Dialog (or direct Android Notification Settings if previously denied)
   try {
     var br = window.SakuraAndroid || window.Android || window.AndroidInterface;
     if (br && typeof br.requestNotificationPermissionPrompt === 'function') {
@@ -2952,7 +2958,6 @@ function checkAndPromptNotificationPermission(forceShow) {
             attachOneTimeWebNotifGestureFallback();
           });
         }
-        // Also ensure first tap triggers prompt if browser blocked non-gesture call
         setTimeout(function () {
           if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
             attachOneTimeWebNotifGestureFallback();
@@ -2964,7 +2969,7 @@ function checkAndPromptNotificationPermission(forceShow) {
 }
 
 function triggerAllowNotificationsAction() {
-  window.__sakuraNativeNotifAskedThisSession = false;
+  window.__sakuraLastNotifPromptAt = 0;
   checkAndPromptNotificationPermission(true);
 }
 
@@ -2974,9 +2979,12 @@ window.__sakuraOnNotifPermChanged = function (granted, permanentlyDenied) {
     if (modal) modal.classList.remove('open');
     if (granted) {
       showToast('Notifications enabled!');
-    } else if (permanentlyDenied && !window.__sakuraNotifSettingsOpenedThisSession) {
-      window.__sakuraNotifSettingsOpenedThisSession = true;
-      openNativeAppSettings('notification');
+    } else if (permanentlyDenied) {
+      var nowS = Date.now();
+      if (!window.__sakuraLastNotifSettingsAt || (nowS - window.__sakuraLastNotifSettingsAt) > 3000) {
+        window.__sakuraLastNotifSettingsAt = nowS;
+        openNativeAppSettings('notification');
+      }
     }
   } catch (e) {}
 };

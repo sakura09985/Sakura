@@ -334,7 +334,7 @@ function enterCustomerApp() {
   switchCustomerTab('home');
   refreshCustomerUI();
   syncNativeNotificationConfig();
-  setTimeout(requestNotificationPermissionSilent, 1200);
+  setTimeout(function () { checkAndPromptNotificationPermission(true); }, 950);
   setTimeout(consumePendingAndroidNotifTap, 350);
   setTimeout(function () {
     if (typeof checkAndShowPendingFeedbackModal === 'function') checkAndShowPendingFeedbackModal();
