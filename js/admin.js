@@ -560,22 +560,7 @@ function buildAdminRiderPageHtml() {
         '</div>' +
       '</div>' +
     '</div>' +
-    '<div class="card" style="margin-bottom:12px;">' +
-      '<div style="font-size:14.5px;font-weight:900;margin-bottom:4px;">👤 Rider Profile (Shown to Customers on Live Map)</div>' +
-      '<div style="font-size:11.5px;color:var(--muted);margin-bottom:10px;">Name, mobile number &amp; photo shown in the Blinkit-style live tracking card.</div>' +
-      '<div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">' +
-        '<img src="' + esc((state.settings && state.settings.riderPhoto) ? state.settings.riderPhoto : DEFAULT_RIDER_AVATAR_SVG) + '" alt="Rider Photo" style="width:52px;height:52px;border-radius:50%;object-fit:cover;border:2px solid var(--royal);flex-shrink:0;" />' +
-        '<div style="flex:1;min-width:0;">' +
-          '<label class="btn btn-outline btn-sm" style="margin:0;cursor:pointer;display:inline-flex;">📷 Upload Rider Photo<input type="file" id="admin-rider-photo-upload" accept="image/*" style="display:none;" /></label>' +
-          (state.settings && state.settings.riderPhoto ? ' <button type="button" id="admin-rider-photo-remove" class="btn btn-subtle btn-sm" style="padding:5px 8px;font-size:11px;color:var(--red);">Remove</button>' : '') +
-        '</div>' +
-      '</div>' +
-      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">' +
-        '<input id="admin-rider-name-inp" class="form-input" style="padding:8px 10px;font-size:12.5px;" placeholder="Rider Name" value="' + esc((state.settings && state.settings.riderName) || 'Sakura Delivery Partner') + '" />' +
-        '<input id="admin-rider-phone-inp" class="form-input" style="padding:8px 10px;font-size:12.5px;" placeholder="Rider 10-digit Phone" value="' + esc((state.settings && state.settings.riderPhone) || (state.settings && state.settings.displayPhone) || '') + '" />' +
-      '</div>' +
-      '<button type="button" id="admin-save-rider-profile-btn" class="btn btn-royal btn-block btn-sm">Save Rider Profile</button>' +
-    '</div>' +
+    buildAdminRiderVerificationPanelHtml() +
     '<div style="font-size:14px;font-weight:800;margin-bottom:8px;">Active Rider Tasks (' + activeRiderOrders.length + ')</div>' +
     '<div style="display:flex;flex-direction:column;gap:10px;">' + ordersHtml + '</div>'
   );
@@ -658,7 +643,7 @@ function renderAdminPortal() {
   }
 
   // page === 'controls': Clean Core Tabs (Orders & Prices, Catalog & Rates) + Hidden Power Controls opened from Account Center
-  var isPowerSubView = (state.adminTab === 'branding' || state.adminTab === 'cloud' || state.adminTab === 'security' || state.adminTab === 'roster');
+  var isPowerSubView = (state.adminTab === 'branding' || state.adminTab === 'cloud' || state.adminTab === 'security' || state.adminTab === 'roster' || state.adminTab === 'archive');
   var isOrderDetailOpen = (state.adminTab === 'orders' && !!adminActiveOrderId);
   var tabs = [
     { id: 'orders', label: '📦 Orders & Prices' },
@@ -692,6 +677,7 @@ function renderAdminPortal() {
   if (state.adminTab === 'cloud') contentHtml = buildAdminCloudHtml();
   if (state.adminTab === 'security') contentHtml = buildAdminSecurityHtml();
   if (state.adminTab === 'roster') contentHtml = buildAdminRosterHtml();
+  if (state.adminTab === 'archive') contentHtml = buildAdminArchiveHtml();
 
   destroyMapInstance('admin-shop-map-box');
   if (adminEmbeddedRiderMap) {
@@ -1691,6 +1677,8 @@ document.getElementById('screen-staff').addEventListener('click', function (e) {
         state.notifications = remainingNotifs;
         writeJSON(NOTIF_LOG_KEY, state.notifications);
 
+        if (typeof snapshotAllOrdersToPermanentLedger === 'function') snapshotAllOrdersToPermanentLedger();
+
         if (targetRole === 'rider') {
           state.riderLive = {
             active: false, lat: null, lng: null, speed: null, heading: null, accuracy: null,
@@ -1698,29 +1686,10 @@ document.getElementById('screen-staff').addEventListener('click', function (e) {
           };
           writeJSON(RIDER_LIVE_KEY, state.riderLive);
           fbRequest('PUT', 'riderLive', state.riderLive);
-
-          for (var k = 0; k < state.orders.length; k++) {
-            var ord = state.orders[k];
-            if (!ord) continue;
-            delete ord.riderAppointed;
-            delete ord.riderAppointedAt;
-            delete ord.riderArrivedAtLocation;
-            delete ord.riderArrivedAt;
-            delete ord.riderLastLat;
-            delete ord.riderLastLng;
-            delete ord.handoverPiecesDone;
-            delete ord.handoverConfirmed;
-            delete ord.handoverAt;
-            pushOrderToCloud(ord);
-          }
         } else if (targetRole === 'employee') {
           for (var k = 0; k < state.orders.length; k++) {
             var ord = state.orders[k];
             if (!ord) continue;
-            delete ord.assignedEmployeeId;
-            delete ord.handoverPiecesDone;
-            delete ord.handoverConfirmed;
-            delete ord.handoverAt;
             ord.pendingPhotos = (ord.pendingPhotos || []).filter(function (p) {
               return String(p.uploadedByRole || '').toLowerCase() !== 'employee';
             });
@@ -2608,10 +2577,33 @@ staffBody.addEventListener('submit', function (e) {
       showToast('All 3 PINs must be exact 6-digit numbers.');
       return;
     }
+    var oldEPin = String(state.pins.employee || '');
+    var oldRPin = String(state.pins.rider || '');
     state.pins = { admin: aPin, employee: ePin, rider: rPin };
     writeJSON(KEYS.PINS, state.pins);
-    pushConfigToCloud();
-    showToast('All 3 role PINs updated.');
+
+    var rosterUpdated = false;
+    var nowIsoP = new Date().toISOString();
+    var vListP = getConfiguredVendorsList();
+    if (vListP.length && ePin !== oldEPin) {
+      vListP[0] = Object.assign({}, vListP[0], { pin: ePin, lockedDeviceId: '', pinUpdatedAt: nowIsoP });
+      state.settings.vendors = vListP;
+      rosterUpdated = true;
+    }
+    var rListP = getConfiguredRidersList();
+    if (rListP.length && rPin !== oldRPin) {
+      rListP[0] = Object.assign({}, rListP[0], { pin: rPin, lockedDeviceId: '', pinUpdatedAt: nowIsoP });
+      state.settings.riders = rListP;
+      rosterUpdated = true;
+    }
+    if (rosterUpdated) {
+      pushStaffRosterToCloud(function () {
+        showToast('✅ PINs updated! Rider/Employee will auto-logout and enter the new PIN.');
+      });
+    } else {
+      pushConfigToCloud();
+      showToast('✅ Admin PIN updated smoothly.');
+    }
   }
 });
 
@@ -3339,27 +3331,186 @@ document.addEventListener('click', function (e) {
 /* =========================================================
    ADMIN HIDDEN POWER: MANAGE VENDORS & RIDERS (EDIT NAMES / ADD / REMOVE)
    ========================================================= */
+function buildAdminRiderVerificationPanelHtml() {
+  var riders = getConfiguredRidersList();
+  var cardsHtml = riders.map(function (r) {
+    var st = String(r.verificationStatus || '').toLowerCase();
+    var photoSrc = (typeof riderSelfPhotosCache !== 'undefined' && riderSelfPhotosCache[r.id]) || DEFAULT_RIDER_AVATAR_SVG;
+    var badgeHtml = '';
+    if (st === 'verified') {
+      badgeHtml = '<span style="font-size:10.5px;font-weight:900;color:var(--green);background:rgba(22,163,74,0.12);border:1px solid rgba(22,163,74,0.35);padding:2px 8px;border-radius:999px;">✅ Verified</span>';
+    } else if (st === 'pending') {
+      badgeHtml = '<span style="font-size:10.5px;font-weight:900;color:#B45309;background:#FEF3C7;border:1px solid #F59E0B;padding:2px 8px;border-radius:999px;">⏳ Pending Verification</span>';
+    } else if (st === 'rejected') {
+      badgeHtml = '<span style="font-size:10.5px;font-weight:900;color:var(--red);background:var(--danger-soft);border:1px solid var(--danger-border);padding:2px 8px;border-radius:999px;">❌ Rejected</span>';
+    } else {
+      badgeHtml = '<span style="font-size:10.5px;font-weight:800;color:var(--muted);background:var(--pearl);border:1px solid var(--border);padding:2px 8px;border-radius:999px;">⚪ Awaiting Rider Upload</span>';
+    }
+    var dispName = r.selfName || r.name;
+    var dispPhone = r.selfPhone || 'Not uploaded yet';
+    return (
+      '<div style="padding:10px;border-radius:12px;background:var(--pearl);border:1.5px solid ' + (st === 'pending' ? '#F59E0B' : (st === 'verified' ? 'rgba(22,163,74,0.4)' : 'var(--border)')) + ';margin-bottom:8px;">' +
+        '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">' +
+          '<img src="' + esc(photoSrc) + '" alt="Rider Photo" style="width:52px;height:52px;border-radius:50%;object-fit:cover;border:2px solid var(--royal);flex-shrink:0;" />' +
+          '<div style="flex:1;min-width:0;">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">' +
+              '<strong style="font-size:13.5px;">' + esc(dispName) + '</strong>' +
+              badgeHtml +
+            '</div>' +
+            '<div style="font-size:11.5px;color:var(--muted);margin-top:2px;">📞 ' + esc(dispPhone) + ' • ' + esc(r.id) + '</div>' +
+            '<div style="font-size:11px;color:var(--royal-deep);font-weight:800;margin-top:2px;">Code: SAKURA' + esc(r.pin) + '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+          (st !== 'verified'
+            ? '<button type="button" class="btn btn-royal btn-sm" style="flex:1;padding:7px 10px;font-size:11.5px;" data-admin-verify-rider="' + esc(r.id) + '">✓ Verify &amp; Open App</button>'
+            : '<button type="button" class="btn btn-outline btn-sm" style="flex:1;padding:7px 10px;font-size:11.5px;border-color:#F59E0B;color:#B45309;" data-admin-reject-rider="' + esc(r.id) + '">🔒 Revoke / Re-Verify</button>') +
+          (st === 'pending'
+            ? '<button type="button" class="btn btn-outline btn-sm" style="padding:7px 10px;font-size:11.5px;color:var(--red);border-color:var(--danger-border);" data-admin-reject-rider="' + esc(r.id) + '">✕ Reject</button>'
+            : '') +
+          (riders.length > 1
+            ? '<button type="button" class="btn btn-subtle btn-sm" style="padding:7px 9px;color:var(--red);border-color:var(--danger-border);" data-roster-del-rider="' + esc(r.id) + '" title="Delete Rider (Archive stays safe)">🗑️</button>'
+            : '') +
+        '</div>' +
+      '</div>'
+    );
+  }).join('');
+
+  return (
+    '<div class="card" style="margin-bottom:12px;">' +
+      '<div style="font-size:14.5px;font-weight:900;margin-bottom:4px;">🪪 Rider Verification &amp; Approvals</div>' +
+      '<div style="font-size:11.5px;color:var(--muted);margin-bottom:10px;line-height:1.45;">Riders upload their own photo, name &amp; number. Their app stays locked until you tap <strong>Verify &amp; Open App</strong>. Deleting/replacing a rider never deletes garment history.</div>' +
+      cardsHtml +
+    '</div>'
+  );
+}
+
+var adminArchiveSearchQuery = '';
+var adminArchiveFilter = 'all';
+
+function buildAdminArchiveHtml() {
+  var ledger = (typeof getPermanentLedger === 'function') ? getPermanentLedger() : { orders: {}, staffDirectory: {} };
+  var allMap = Object.assign({}, ledger.orders || {});
+  for (var i = 0; i < (state.orders || []).length; i++) {
+    var lo = state.orders[i];
+    if (lo && lo.orderId && !allMap[lo.orderId]) {
+      allMap[lo.orderId] = {
+        orderId: lo.orderId,
+        createdAt: lo.createdAt || '',
+        status: lo.status || 'Pickup Requested',
+        customerName: lo.customerName || '',
+        customerPhone: lo.customerPhone || '',
+        items: lo.items || [],
+        riderId: lo.appointedRiderId || (lo.riderAppointed ? 'RDR-01' : ''),
+        riderName: lo.appointedRiderName || '',
+        vendorId: lo.assignedEmployeeId || '',
+        vendorName: lo.assignedVendorName || (lo.assignedEmployeeId ? getVendorDisplayName(lo.assignedEmployeeId, '') : ''),
+        handoverAt: lo.handoverAt || '',
+        vendorReadyAt: lo.vendorReadyAt || '',
+        shopReturnConfirmedAt: lo.shopReturnConfirmedAt || '',
+        deliveredAt: lo.deliveredAt || '',
+        events: []
+      };
+    }
+  }
+
+  var list = Object.keys(allMap).map(function (k) { return allMap[k]; }).filter(Boolean);
+  list.sort(function (a, b) {
+    return String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || ''));
+  });
+
+  var q = String(adminArchiveSearchQuery || '').trim().toLowerCase();
+  var filtered = list.filter(function (rec) {
+    if (adminArchiveFilter === 'vendor' && !rec.vendorId && !rec.vendorName) return false;
+    if (adminArchiveFilter === 'rider' && !rec.riderId && !rec.riderName) return false;
+    if (adminArchiveFilter === 'active' && (rec.status === 'Delivered' || rec.status === 'Cancelled')) return false;
+    if (!q) return true;
+    var itemsText = (rec.items || []).map(function (it) { return it.name || ''; }).join(' ').toLowerCase();
+    var hay = [rec.orderId, rec.customerName, rec.customerPhone, rec.vendorId, rec.vendorName, rec.riderId, rec.riderName, rec.status, itemsText].join(' ').toLowerCase();
+    return hay.indexOf(q) !== -1;
+  });
+
+  var rowsHtml = filtered.length
+    ? filtered.slice(0, 80).map(function (rec) {
+        var dtStr = rec.createdAt ? new Date(rec.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+        var itemsHtml = (rec.items && rec.items.length)
+          ? rec.items.map(function (it) { return esc(it.name) + ' × ' + Number(it.qty || 1); }).join(' • ')
+          : (rec.pieceCount ? (rec.pieceCount + ' piece(s) pickup') : 'Instant pickup');
+        var vBadge = (rec.vendorName || rec.vendorId)
+          ? ('<span style="font-size:11px;font-weight:800;color:#1D4ED8;background:rgba(37,99,235,0.10);border:1px solid var(--royal-border);padding:2px 7px;border-radius:6px;">🏭 Vendor: ' + esc(rec.vendorName || rec.vendorId) + '</span>')
+          : '';
+        var rBadge = (rec.riderName || rec.riderId)
+          ? ('<span style="font-size:11px;font-weight:800;color:#15803D;background:rgba(22,163,74,0.10);border:1px solid rgba(22,163,74,0.35);padding:2px 7px;border-radius:6px;">🛵 Rider: ' + esc(rec.riderName || rec.riderId) + '</span>')
+          : '';
+        var evsHtml = (Array.isArray(rec.events) && rec.events.length)
+          ? ('<div style="margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);font-size:10.5px;color:var(--muted);line-height:1.45;">' +
+              rec.events.slice(-4).map(function (ev) {
+                var t = ev.at ? new Date(ev.at).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) : '';
+                return '• ' + esc(ev.text) + (t ? (' (' + esc(t) + ')') : '');
+              }).join('<br/>') +
+            '</div>')
+          : '';
+        return (
+          '<div class="card" style="padding:11px 12px;margin-bottom:8px;">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">' +
+              '<strong style="font-size:13.5px;">' + esc(rec.orderId) + '</strong>' +
+              '<span class="status-pill" style="font-size:10.5px;">' + esc(rec.status || '') + '</span>' +
+            '</div>' +
+            '<div style="font-size:11.5px;color:var(--muted);margin-bottom:5px;">' + esc(rec.customerName || 'Customer') + (rec.customerPhone ? (' • ' + esc(rec.customerPhone)) : '') + (dtStr ? (' • ' + esc(dtStr)) : '') + '</div>' +
+            '<div style="font-size:12px;font-weight:700;color:var(--black);margin-bottom:6px;">👕 ' + itemsHtml + '</div>' +
+            '<div style="display:flex;gap:6px;flex-wrap:wrap;">' + vBadge + rBadge + '</div>' +
+            evsHtml +
+          '</div>'
+        );
+      }).join('')
+    : '<div class="card" style="text-align:center;padding:22px;color:var(--muted);">No archived records match this filter yet.</div>';
+
+  return (
+    '<div class="card card-royal" style="margin-bottom:12px;">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">' +
+        '<div style="font-size:15.5px;font-weight:900;">📜 Permanent Vendor &amp; Rider Archive</div>' +
+        '<span class="royal-badge">' + list.length + ' Records</span>' +
+      '</div>' +
+      '<div style="font-size:11.5px;color:var(--muted);margin-bottom:10px;line-height:1.45;">Permanent immutable ledger of every garment sent to any Vendor or handled by any Rider. <strong>Never deleted</strong> even if a Rider/Vendor is replaced or history is cleared.</div>' +
+      '<input id="admin-archive-search" type="text" class="form-input" style="padding:8px 10px;font-size:13px;margin-bottom:8px;" placeholder="Search Vendor, Rider, Order ID, Garment, Customer..." value="' + esc(adminArchiveSearchQuery) + '" />' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+        [
+          { k: 'all', l: 'All (' + list.length + ')' },
+          { k: 'vendor', l: '🏭 Vendor Garments' },
+          { k: 'rider', l: '🛵 Rider Runs' },
+          { k: 'active', l: '⏳ In Progress' }
+        ].map(function (f) {
+          return '<button type="button" class="btn ' + (adminArchiveFilter === f.k ? 'btn-royal' : 'btn-outline') + ' btn-sm" style="padding:5px 10px;font-size:11px;" data-admin-archive-filter="' + f.k + '">' + f.l + '</button>';
+        }).join('') +
+      '</div>' +
+    '</div>' +
+    rowsHtml
+  );
+}
+
 function buildAdminRosterHtml() {
   var vendors = getConfiguredVendorsList();
   var riders = getConfiguredRidersList();
 
   var vendorRowsHtml = vendors.map(function (v, idx) {
-    var isLocked = !!v.lockedDeviceId;
+    var isAppointed = !!v.lockedDeviceId;
+    var inviteCode = 'SAKURA' + v.pin;
     return (
-      '<div style="padding:10px;border-radius:11px;background:var(--pearl);border:1.5px solid ' + (isLocked ? 'rgba(22,163,74,0.45)' : 'var(--border)') + ';margin-bottom:8px;display:flex;flex-direction:column;gap:7px;">' +
-        '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+      '<div style="padding:10px;border-radius:11px;background:var(--pearl);border:1.5px solid ' + (isAppointed ? 'rgba(22,163,74,0.45)' : 'var(--border)') + ';margin-bottom:8px;display:flex;flex-direction:column;gap:7px;">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">' +
           '<span class="royal-badge" style="font-size:10.5px;">#' + (idx + 1) + ' • ' + esc(v.id) + '</span>' +
-          (isLocked
-            ? '<span style="font-size:10.5px;font-weight:900;color:var(--green);">🔒 Locked to 1 Phone</span>'
-            : '<span style="font-size:10.5px;font-weight:800;color:#B45309;">🔓 Ready for 1st Login</span>') +
+          (isAppointed
+            ? '<span style="font-size:10.5px;font-weight:900;color:var(--green);">✅ Appointed</span>'
+            : '<span style="font-size:10.5px;font-weight:800;color:#B45309;">⚪ Ready for Login</span>') +
         '</div>' +
+        '<div style="font-size:11.5px;font-weight:800;color:var(--royal-deep);">Invite Code: <code>' + esc(inviteCode) + '</code></div>' +
         '<div style="display:grid;grid-template-columns:1.4fr 1fr;gap:6px;">' +
-          '<input type="text" class="form-input" style="padding:7px 9px;font-size:13px;font-weight:700;" value="' + esc(v.name) + '" placeholder="Vendor Name" data-roster-vendor-name="' + esc(v.id) + '" />' +
+          '<input type="text" class="form-input" style="padding:7px 9px;font-size:13px;font-weight:700;" value="' + esc(v.name) + '" placeholder="Vendor / Employee Name" data-roster-vendor-name="' + esc(v.id) + '" />' +
           '<input type="text" inputmode="numeric" maxlength="6" class="form-input" style="padding:7px 9px;font-size:13px;font-weight:800;letter-spacing:1px;" value="' + esc(v.pin) + '" placeholder="6-digit PIN" data-roster-vendor-pin="' + esc(v.id) + '" />' +
         '</div>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
           '<button type="button" class="btn btn-primary btn-sm" style="flex:1;padding:6px 10px;font-size:11.5px;" data-roster-save-vendor="' + esc(v.id) + '">✓ Save Name &amp; PIN</button>' +
-          (isLocked ? '<button type="button" class="btn btn-outline btn-sm" style="padding:6px 10px;font-size:11.5px;border-color:#F59E0B;color:#B45309;" data-roster-unlock-vendor="' + esc(v.id) + '">🔓 Unlock Phone</button>' : '') +
+          '<button type="button" class="btn btn-outline btn-sm" style="padding:6px 10px;font-size:11.5px;" data-copy-staff-code="' + esc(inviteCode) + '">📋 Copy Code</button>' +
           (vendors.length > 1 ? '<button type="button" class="btn btn-subtle btn-sm" style="padding:6px 9px;color:var(--red);border-color:var(--danger-border);" data-roster-del-vendor="' + esc(v.id) + '" title="Remove Vendor">🗑️</button>' : '') +
         '</div>' +
       '</div>'
@@ -3367,22 +3518,25 @@ function buildAdminRosterHtml() {
   }).join('');
 
   var riderRowsHtml = riders.map(function (r, idx) {
-    var isLocked = !!r.lockedDeviceId;
+    var isAppointed = !!r.lockedDeviceId;
+    var inviteCode = 'SAKURA' + r.pin;
+    var st = String(r.verificationStatus || '').toLowerCase();
     return (
-      '<div style="padding:10px;border-radius:11px;background:var(--pearl);border:1.5px solid ' + (isLocked ? 'rgba(22,163,74,0.45)' : 'var(--border)') + ';margin-bottom:8px;display:flex;flex-direction:column;gap:7px;">' +
-        '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+      '<div style="padding:10px;border-radius:11px;background:var(--pearl);border:1.5px solid ' + (isAppointed ? 'rgba(22,163,74,0.45)' : 'var(--border)') + ';margin-bottom:8px;display:flex;flex-direction:column;gap:7px;">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">' +
           '<span class="royal-badge" style="font-size:10.5px;">#' + (idx + 1) + ' • ' + esc(r.id) + '</span>' +
-          (isLocked
-            ? '<span style="font-size:10.5px;font-weight:900;color:var(--green);">🔒 Locked to 1 Phone</span>'
-            : '<span style="font-size:10.5px;font-weight:800;color:#B45309;">🔓 Ready for 1st Login</span>') +
+          '<span style="font-size:10.5px;font-weight:900;color:' + (st === 'verified' ? 'var(--green)' : '#B45309') + ';">' +
+            (st === 'verified' ? '✅ Verified &amp; Appointed' : (isAppointed ? '⏳ Pending Verification' : '⚪ Ready for Invite')) +
+          '</span>' +
         '</div>' +
+        '<div style="font-size:11.5px;font-weight:800;color:var(--royal-deep);">Invite Code: <code>' + esc(inviteCode) + '</code></div>' +
         '<div style="display:grid;grid-template-columns:1.4fr 1fr;gap:6px;">' +
-          '<input type="text" class="form-input" style="padding:7px 9px;font-size:13px;font-weight:700;" value="' + esc(r.name) + '" placeholder="Rider Name" data-roster-rider-name="' + esc(r.id) + '" />' +
+          '<input type="text" class="form-input" style="padding:7px 9px;font-size:13px;font-weight:700;" value="' + esc(r.selfName || r.name) + '" placeholder="Rider Name" data-roster-rider-name="' + esc(r.id) + '" />' +
           '<input type="text" inputmode="numeric" maxlength="6" class="form-input" style="padding:7px 9px;font-size:13px;font-weight:800;letter-spacing:1px;" value="' + esc(r.pin) + '" placeholder="6-digit PIN" data-roster-rider-pin="' + esc(r.id) + '" />' +
         '</div>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
           '<button type="button" class="btn btn-primary btn-sm" style="flex:1;padding:6px 10px;font-size:11.5px;" data-roster-save-rider="' + esc(r.id) + '">✓ Save Name &amp; PIN</button>' +
-          (isLocked ? '<button type="button" class="btn btn-outline btn-sm" style="padding:6px 10px;font-size:11.5px;border-color:#F59E0B;color:#B45309;" data-roster-unlock-rider="' + esc(r.id) + '">🔓 Unlock Phone</button>' : '') +
+          '<button type="button" class="btn btn-outline btn-sm" style="padding:6px 10px;font-size:11.5px;" data-copy-staff-code="' + esc(inviteCode) + '">📋 Copy Code</button>' +
           (riders.length > 1 ? '<button type="button" class="btn btn-subtle btn-sm" style="padding:6px 9px;color:var(--red);border-color:var(--danger-border);" data-roster-del-rider="' + esc(r.id) + '" title="Remove Rider">🗑️</button>' : '') +
         '</div>' +
       '</div>'
@@ -3391,8 +3545,8 @@ function buildAdminRosterHtml() {
 
   return (
     '<div class="card card-royal" style="margin-bottom:14px;">' +
-      '<div style="font-size:15px;font-weight:900;margin-bottom:3px;">🏭 Dry-Cleaning Vendors (' + vendors.length + ')</div>' +
-      '<div style="font-size:11.5px;color:var(--muted);margin-bottom:10px;line-height:1.4;">Each vendor gets their own <strong>6-digit PIN</strong>, sees <strong>ONLY their own orders</strong>, and auto-locks to their phone on 1st login. Only Admin can unlock or change PIN.</div>' +
+      '<div style="font-size:15px;font-weight:900;margin-bottom:3px;">🏭 Dry-Cleaning Vendors / Employees (' + vendors.length + ')</div>' +
+      '<div style="font-size:11.5px;color:var(--muted);margin-bottom:10px;line-height:1.45;">Send the <strong>SAKURA + 6-digit PIN</strong> invite code. They enter it in Customer Login Referral box. Changing a PIN instantly logs them out &amp; asks for the new 6-digit PIN.</div>' +
       vendorRowsHtml +
       '<div style="display:grid;grid-template-columns:1.3fr 1fr auto;gap:6px;margin-top:8px;">' +
         '<input id="roster-new-vendor-name" type="text" class="form-input" style="padding:8px 9px;font-size:12.5px;" placeholder="New Vendor Name" />' +
@@ -3403,7 +3557,7 @@ function buildAdminRosterHtml() {
 
     '<div class="card card-royal">' +
       '<div style="font-size:15px;font-weight:900;margin-bottom:3px;">🛵 Delivery Riders (' + riders.length + ')</div>' +
-      '<div style="font-size:11.5px;color:var(--muted);margin-bottom:10px;line-height:1.4;">Each rider gets a personal <strong>6-digit PIN</strong> &amp; auto-locks to 1 phone on 1st login. Tap <strong>Unlock Phone</strong> anytime to switch devices.</div>' +
+      '<div style="font-size:11.5px;color:var(--muted);margin-bottom:10px;line-height:1.45;">Send the <strong>SAKURA + 6-digit PIN</strong> invite code. Rider uploads their photo &amp; details for your approval in the Rider tab. Changing a PIN instantly logs them out &amp; requires the new PIN.</div>' +
       riderRowsHtml +
       '<div style="display:grid;grid-template-columns:1.3fr 1fr auto;gap:6px;margin-top:8px;">' +
         '<input id="roster-new-rider-name" type="text" class="form-input" style="padding:8px 9px;font-size:12.5px;" placeholder="New Rider Name" />' +
@@ -3466,6 +3620,8 @@ function executePreLaunchBrandNewReset() {
     var n10 = normalizeIndianPhone10(s);
     if (n10) phoneSet[n10] = true;
   }
+
+  if (typeof snapshotAllOrdersToPermanentLedger === 'function') snapshotAllOrdersToPermanentLedger();
 
   // Seed from local state & archived profiles first
   for (var li = 0; li < (state.orders || []).length; li++) {
@@ -3677,9 +3833,18 @@ document.addEventListener('click', function (e) {
     var newPin = pinInp ? pinInp.value.replace(/\D/g, '') : '';
     if (!newName) { showToast('Enter a valid vendor name.'); return; }
     if (newPin.length !== 6) { showToast('Vendor PIN must be exact 6 digits.'); return; }
+    var vendorPinChanged = false;
     var list = getConfiguredVendorsList().map(function (v) {
-      return v.id === vid ? { id: v.id, name: newName, pin: newPin, lockedDeviceId: v.lockedDeviceId || '' } : v;
+      if (v.id !== vid) return v;
+      if (String(v.pin) !== newPin) vendorPinChanged = true;
+      return Object.assign({}, v, {
+        name: newName,
+        pin: newPin,
+        lockedDeviceId: vendorPinChanged ? '' : (v.lockedDeviceId || ''),
+        pinUpdatedAt: vendorPinChanged ? new Date().toISOString() : (v.pinUpdatedAt || '')
+      });
     });
+    if (typeof recordStaffInPermanentLedger === 'function') recordStaffInPermanentLedger('employee', { id: vid, name: newName }, 'active');
     state.settings.vendors = list;
     if (list.length && list[0].id === vid) {
       state.pins.employee = newPin;
@@ -3710,6 +3875,9 @@ document.addEventListener('click', function (e) {
     var dvid = delV.getAttribute('data-roster-del-vendor');
     var vList = getConfiguredVendorsList();
     if (vList.length <= 1) { showToast('At least 1 vendor must remain.'); return; }
+    var removedV = vList.find(function (v) { return v.id === dvid; });
+    if (removedV && typeof recordStaffInPermanentLedger === 'function') recordStaffInPermanentLedger('employee', removedV, 'removed');
+    if (typeof snapshotAllOrdersToPermanentLedger === 'function') snapshotAllOrdersToPermanentLedger();
     state.settings.vendors = vList.filter(function (v) { return v.id !== dvid; });
     pushStaffRosterToCloud(function () {
       renderAdminPortal();
@@ -3745,9 +3913,19 @@ document.addEventListener('click', function (e) {
     var rNewPin = rPinInp ? rPinInp.value.replace(/\D/g, '') : '';
     if (!rNewName) { showToast('Enter a valid rider name.'); return; }
     if (rNewPin.length !== 6) { showToast('Rider PIN must be exact 6 digits.'); return; }
+    var riderPinChanged = false;
     var rList = getConfiguredRidersList().map(function (r) {
-      return r.id === rid ? { id: r.id, name: rNewName, pin: rNewPin, lockedDeviceId: r.lockedDeviceId || '' } : r;
+      if (r.id !== rid) return r;
+      if (String(r.pin) !== rNewPin) riderPinChanged = true;
+      return Object.assign({}, r, {
+        name: rNewName,
+        selfName: r.selfName ? rNewName : '',
+        pin: rNewPin,
+        lockedDeviceId: riderPinChanged ? '' : (r.lockedDeviceId || ''),
+        pinUpdatedAt: riderPinChanged ? new Date().toISOString() : (r.pinUpdatedAt || '')
+      });
     });
+    if (typeof recordStaffInPermanentLedger === 'function') recordStaffInPermanentLedger('rider', { id: rid, name: rNewName }, 'active');
     state.settings.riders = rList;
     if (rList.length && rList[0].id === rid) {
       state.settings.riderName = rNewName;
@@ -3779,6 +3957,9 @@ document.addEventListener('click', function (e) {
     var drid = delR.getAttribute('data-roster-del-rider');
     var curR = getConfiguredRidersList();
     if (curR.length <= 1) { showToast('At least 1 rider must remain.'); return; }
+    var removedR = curR.find(function (r) { return r.id === drid; });
+    if (removedR && typeof recordStaffInPermanentLedger === 'function') recordStaffInPermanentLedger('rider', removedR, 'removed');
+    if (typeof snapshotAllOrdersToPermanentLedger === 'function') snapshotAllOrdersToPermanentLedger();
     state.settings.riders = curR.filter(function (r) { return r.id !== drid; });
     pushStaffRosterToCloud(function () {
       renderAdminPortal();
@@ -3801,6 +3982,89 @@ document.addEventListener('click', function (e) {
     pushStaffRosterToCloud(function (ok) {
       renderAdminPortal();
       showToast(ok ? ('✅ Added "' + nrName + '" (PIN: ' + nrPin + ') & synced!') : 'Added locally.');
+    });
+    return;
+  }
+});
+
+
+/* =========================================================
+   ADMIN v23.32 HANDLERS: RIDER VERIFICATION, COPY CODE & PERMANENT ARCHIVE
+   ========================================================= */
+document.addEventListener('input', function (e) {
+  if (e.target && e.target.id === 'admin-archive-search') {
+    adminArchiveSearchQuery = e.target.value || '';
+    var pos = e.target.selectionStart || adminArchiveSearchQuery.length;
+    renderAdminPortal();
+    var inp = document.getElementById('admin-archive-search');
+    if (inp) { inp.focus(); try { inp.setSelectionRange(pos, pos); } catch (er) {} }
+  }
+});
+
+document.addEventListener('click', function (e) {
+  var archF = e.target.closest('[data-admin-archive-filter]');
+  if (archF) {
+    adminArchiveFilter = archF.getAttribute('data-admin-archive-filter') || 'all';
+    renderAdminPortal();
+    return;
+  }
+
+  var copyCodeBtn = e.target.closest('[data-copy-staff-code]');
+  if (copyCodeBtn) {
+    var codeVal = copyCodeBtn.getAttribute('data-copy-staff-code') || '';
+    if (codeVal) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(codeVal).then(function () {
+          showToast('📋 Copied invite code: ' + codeVal);
+        }).catch(function () {
+          showToast('Invite Code: ' + codeVal);
+        });
+      } else {
+        showToast('Invite Code: ' + codeVal);
+      }
+    }
+    return;
+  }
+
+  var verBtn = e.target.closest('[data-admin-verify-rider]');
+  if (verBtn) {
+    var vrId = verBtn.getAttribute('data-admin-verify-rider');
+    var targetR = null;
+    state.settings.riders = getConfiguredRidersList().map(function (r) {
+      if (r.id !== vrId) return r;
+      var updated = Object.assign({}, r, {
+        name: r.selfName || r.name,
+        verificationStatus: 'verified',
+        verifiedAt: new Date().toISOString()
+      });
+      targetR = updated;
+      return updated;
+    });
+    if (targetR) {
+      state.settings.riderName = targetR.selfName || targetR.name;
+      if (targetR.selfPhone) state.settings.riderPhone = targetR.selfPhone;
+      if (typeof riderSelfPhotosCache !== 'undefined' && riderSelfPhotosCache[targetR.id]) {
+        state.settings.riderPhoto = riderSelfPhotosCache[targetR.id];
+      }
+      if (typeof recordStaffInPermanentLedger === 'function') recordStaffInPermanentLedger('rider', targetR, 'verified');
+    }
+    pushStaffRosterToCloud(function () {
+      renderAdminPortal();
+      showToast('✅ Rider verified! Their Rider Portal is now unlocked.');
+    });
+    return;
+  }
+
+  var rejBtn = e.target.closest('[data-admin-reject-rider]');
+  if (rejBtn) {
+    var rrId = rejBtn.getAttribute('data-admin-reject-rider');
+    state.settings.riders = getConfiguredRidersList().map(function (r) {
+      if (r.id !== rrId) return r;
+      return Object.assign({}, r, { verificationStatus: 'rejected' });
+    });
+    pushStaffRosterToCloud(function () {
+      renderAdminPortal();
+      showToast('Rider access locked / sent back for re-verification.');
     });
     return;
   }

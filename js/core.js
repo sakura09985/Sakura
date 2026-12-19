@@ -42,7 +42,12 @@ var KEYS = {
   DELETED_ORDERS: 'sakura_deleted_orders_v1',
   SEASONAL_PRESET: 'sakura_seasonal_preset_v1',
   REFERRALS: 'sakura_referrals_v1',
-  THEME: 'sakura_theme_mode_v1'
+  THEME: 'sakura_theme_mode_v1',
+  STAFF_SESSION_PIN: 'sakura_staff_session_pin_v1',
+  STAFF_PIN_RELOGIN: 'sakura_staff_pin_relogin_v1',
+  ADMIN_LOGOUT_UNLOCKED: 'sakura_admin_logout_unlocked_v1',
+  PERMANENT_LEDGER: 'sakura_permanent_ledger_v1',
+  RIDER_PROFILES_CACHE: 'sakura_rider_profiles_cache_v1'
 };
 
 // Exact Sakura Dry Cleaners coordinates: 29.3854421, 76.9487159
@@ -141,7 +146,8 @@ function getConfiguredVendorsList() {
       id: String(v.id),
       name: String(v.name),
       pin: p,
-      lockedDeviceId: String(v.lockedDeviceId || '')
+      lockedDeviceId: String(v.lockedDeviceId || ''),
+      pinUpdatedAt: String(v.pinUpdatedAt || '')
     });
   }
   return out;
@@ -162,24 +168,88 @@ function getConfiguredRidersList() {
       id: String(r.id),
       name: String(r.name),
       pin: p,
-      lockedDeviceId: String(r.lockedDeviceId || '')
+      lockedDeviceId: String(r.lockedDeviceId || ''),
+      pinUpdatedAt: String(r.pinUpdatedAt || ''),
+      selfName: String(r.selfName || ''),
+      selfPhone: String(r.selfPhone || ''),
+      hasSelfPhoto: !!r.hasSelfPhoto,
+      verificationStatus: String(r.verificationStatus || ''),
+      verifiedAt: String(r.verifiedAt || ''),
+      submittedAt: String(r.submittedAt || '')
     });
   }
   return out;
 }
 
+function getStaffPinReloginHint() {
+  try {
+    var raw = localStorage.getItem(KEYS.STAFF_PIN_RELOGIN);
+    if (!raw) return null;
+    var parsed = JSON.parse(raw);
+    if (parsed && (parsed.role === 'rider' || parsed.role === 'employee')) return parsed;
+  } catch (e) {}
+  return null;
+}
+
+function setStaffPinReloginHint(role, memberId, name) {
+  try {
+    localStorage.setItem(KEYS.STAFF_PIN_RELOGIN, JSON.stringify({
+      role: String(role || ''),
+      memberId: String(memberId || ''),
+      name: String(name || ''),
+      at: new Date().toISOString()
+    }));
+  } catch (e) {}
+}
+
+function clearStaffPinReloginHint() {
+  try { localStorage.removeItem(KEYS.STAFF_PIN_RELOGIN); } catch (e) {}
+}
+
+function openSakuraGmailSupport(emailRaw) {
+  var toEmail = String(emailRaw || (state && state.settings && state.settings.gmail) || 'sakuradrycleaner@gmail.com').trim();
+  var subj = 'Sakura Dry Cleaners Support';
+  var webGmailUrl = 'https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(toEmail) + '&su=' + encodeURIComponent(subj);
+  var ua = String(navigator.userAgent || '');
+  var isIos = /iPhone|iPad|iPod/i.test(ua);
+  if (isIos) {
+    var iosGmailUrl = 'googlegmail:///co?to=' + encodeURIComponent(toEmail) + '&subject=' + encodeURIComponent(subj);
+    var leftPage = false;
+    var onVis = function () { if (document.hidden) leftPage = true; };
+    document.addEventListener('visibilitychange', onVis, { once: true });
+    window.location.href = iosGmailUrl;
+    setTimeout(function () {
+      document.removeEventListener('visibilitychange', onVis);
+      if (!leftPage && document.visibilityState === 'visible') {
+        window.open(webGmailUrl, '_blank', 'noopener');
+      }
+    }, 750);
+    return;
+  }
+  window.open(webGmailUrl, '_blank', 'noopener');
+}
+
 function enforceStaffDeviceLockSession() {
   if (typeof state === 'undefined') return;
   if (state.staffRole !== 'employee' && state.staffRole !== 'rider') return;
+  var prevRole = state.staffRole;
   var myMemberId = String(state.staffMemberId || '').trim();
   if (!myMemberId) return;
   var myDev = typeof getDeviceNotifId === 'function' ? getDeviceNotifId() : '';
-  var roster = state.staffRole === 'employee' ? getConfiguredVendorsList() : getConfiguredRidersList();
+  var savedSessionPin = '';
+  try { savedSessionPin = String(localStorage.getItem(KEYS.STAFF_SESSION_PIN) || '').trim(); } catch (e) {}
+
+  var roster = prevRole === 'employee' ? getConfiguredVendorsList() : getConfiguredRidersList();
   var found = null;
   for (var i = 0; i < roster.length; i++) {
     if (roster[i].id === myMemberId) { found = roster[i]; break; }
   }
-  if (!found || (found.lockedDeviceId && myDev && found.lockedDeviceId !== myDev)) {
+
+  var pinChanged = !!(found && savedSessionPin && String(found.pin) !== savedSessionPin);
+  var deviceMismatch = !!(found && found.lockedDeviceId && myDev && found.lockedDeviceId !== myDev);
+  var adminClearedLock = !!(found && !found.lockedDeviceId && savedSessionPin && String(found.pin) !== savedSessionPin);
+
+  if (!found || pinChanged || deviceMismatch || adminClearedLock) {
     if (typeof destroyRiderFullMap === 'function') destroyRiderFullMap();
     if (typeof stopRiderFlowGpsWatch === 'function') stopRiderFlowGpsWatch();
     if (typeof closeStaffAccountView === 'function') closeStaffAccountView();
@@ -190,24 +260,42 @@ function enforceStaffDeviceLockSession() {
       localStorage.removeItem(KEYS.STAFF_ROLE);
       localStorage.removeItem(KEYS.STAFF_MEMBER_ID);
       localStorage.removeItem(KEYS.STAFF_MEMBER_NAME);
+      localStorage.removeItem(KEYS.STAFF_SESSION_PIN);
     } catch (e) {}
     if (typeof syncNativeNotificationConfig === 'function') syncNativeNotificationConfig();
     var rNav = document.getElementById('rider-bottom-nav');
     if (rNav) rNav.style.display = 'none';
     var eNav = document.getElementById('employee-bottom-nav');
     if (eNav) eNav.style.display = 'none';
+
+    if (found && (pinChanged || adminClearedLock)) {
+      setStaffPinReloginHint(prevRole, found.id, found.selfName || found.name);
+      if (typeof renderLoginScreen === 'function') {
+        renderLoginScreen();
+        showScreen('screen-login');
+      }
+      if (typeof openStaffPinReloginModal === 'function') {
+        openStaffPinReloginModal(prevRole, found.selfName || found.name);
+      }
+      showToast('🔐 PIN updated by Admin. Enter your new 6-digit PIN to continue.');
+      return;
+    }
+
+    clearStaffPinReloginHint();
     if (typeof getCurrentCustomer === 'function' && getCurrentCustomer()) {
       if (typeof enterCustomerApp === 'function') enterCustomerApp();
     } else if (typeof renderLoginScreen === 'function') {
       renderLoginScreen();
       showScreen('screen-login');
     }
-    showToast('🔒 Access reset by Admin. Please contact Admin.');
+    showToast(!found ? '🔒 Access removed by Admin.' : '🔒 Session ended because another device took over.');
     return;
   }
-  if (found.name && found.name !== state.staffMemberName) {
-    state.staffMemberName = found.name;
-    try { localStorage.setItem(KEYS.STAFF_MEMBER_NAME, found.name); } catch (e) {}
+
+  var dispName = (prevRole === 'rider' && found.selfName) ? found.selfName : found.name;
+  if (dispName && dispName !== state.staffMemberName) {
+    state.staffMemberName = dispName;
+    try { localStorage.setItem(KEYS.STAFF_MEMBER_NAME, dispName); } catch (e) {}
   }
 }
 
@@ -862,6 +950,218 @@ var CATALOG_MIRROR_PATH = 'orderPhotos/__sakura_catalog_mirror__';
 var CATALOG_VER_PATH = 'orderPhotos/__sakura_catalog_ver__';
 var CACHE_BUST_PATH = 'orderPhotos/__sakura_cache_bust__';
 var STAFF_ROSTER_PATH = 'orderPhotos/__sakura_staff_roster__';
+var PERMANENT_LEDGER_PATH = 'orderPhotos/__sakura_permanent_ledger__';
+var RIDER_PROFILES_PATH = 'orderPhotos/__sakura_rider_profiles__';
+
+var permanentLedgerCache = readJSON(KEYS.PERMANENT_LEDGER, { orders: {}, staffDirectory: {} });
+if (!permanentLedgerCache || typeof permanentLedgerCache !== 'object') permanentLedgerCache = { orders: {}, staffDirectory: {} };
+if (!permanentLedgerCache.orders || typeof permanentLedgerCache.orders !== 'object') permanentLedgerCache.orders = {};
+if (!permanentLedgerCache.staffDirectory || typeof permanentLedgerCache.staffDirectory !== 'object') permanentLedgerCache.staffDirectory = {};
+
+var riderSelfPhotosCache = readJSON(KEYS.RIDER_PROFILES_CACHE, {});
+if (!riderSelfPhotosCache || typeof riderSelfPhotosCache !== 'object') riderSelfPhotosCache = {};
+
+function getPermanentLedger() {
+  return permanentLedgerCache;
+}
+
+function savePermanentLedgerLocal() {
+  writeJSON(KEYS.PERMANENT_LEDGER, permanentLedgerCache);
+}
+
+function recordStaffInPermanentLedger(role, memberObj, statusTag) {
+  if (!memberObj || !memberObj.id) return;
+  var key = String(memberObj.id);
+  var prev = permanentLedgerCache.staffDirectory[key] || {};
+  var entry = {
+    id: key,
+    role: String(role || prev.role || 'rider'),
+    name: String(memberObj.selfName || memberObj.name || prev.name || key),
+    phone: String(memberObj.selfPhone || memberObj.phone || prev.phone || ''),
+    status: String(statusTag || prev.status || 'active'),
+    firstSeenAt: prev.firstSeenAt || new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  };
+  permanentLedgerCache.staffDirectory[key] = entry;
+  savePermanentLedgerLocal();
+  if (getFirebaseBaseUrl()) {
+    var p = PERMANENT_LEDGER_PATH + '/staffDirectory/' + encodeURIComponent(key);
+    sendDirectFirebase('PUT', p, entry, function (_, ok) {
+      if (!ok) enqueueCloudWrite('PUT', p, entry);
+    });
+  }
+}
+
+function recordOrderInPermanentLedger(ord, extraEventText) {
+  if (!ord || !ord.orderId) return;
+  var oid = String(ord.orderId);
+  var prev = permanentLedgerCache.orders[oid] || {};
+  var nowIso = new Date().toISOString();
+
+  var itemsCompact = (Array.isArray(ord.items) && ord.items.length)
+    ? ord.items.map(function (it) {
+        return {
+          name: String(it.name || ''),
+          service: String(it.service || ''),
+          qty: Number(it.qty || 1)
+        };
+      })
+    : (Array.isArray(prev.items) ? prev.items : []);
+
+  var curVendorId = String(ord.assignedEmployeeId || prev.vendorId || '');
+  var curVendorName = String(ord.assignedVendorName || (curVendorId ? getVendorDisplayName(curVendorId, '') : '') || prev.vendorName || '');
+  var curRiderId = String(ord.appointedRiderId || ord.riderId || ((ord.riderAppointed || ord.pickedUpAt || ord.deliveredAt) ? ((state.riderLive && state.riderLive.riderId) || (state.staffRole === 'rider' && state.staffMemberId) || 'RDR-01') : '') || prev.riderId || '');
+  var curRiderName = String(ord.appointedRiderName || (curRiderId ? getRiderDisplayName(curRiderId, '') : '') || prev.riderName || '');
+
+  var events = Array.isArray(prev.events) ? prev.events.slice(-24) : [];
+  function appendEventOnce(tag, label) {
+    if (!label) return;
+    for (var i = 0; i < events.length; i++) {
+      if (events[i] && events[i].tag === tag) return;
+    }
+    events.push({ tag: tag, text: label, at: nowIso });
+  }
+
+  if (curRiderId && (ord.riderAppointed || ord.riderAppointedAt)) {
+    appendEventOnce('rider_app_' + curRiderId, 'Rider appointed: ' + (curRiderName || curRiderId));
+  }
+  if (ord.status === 'Picked Up' || ord.pickedUpAt) {
+    appendEventOnce('picked_' + curRiderId, 'Picked up by ' + (curRiderName || curRiderId || 'Rider') + (itemsCompact.length ? (' (' + itemsCompact.length + ' item types)') : ''));
+  }
+  if (curVendorId && (ord.handoverConfirmed || ord.handoverAt || ord.assignedEmployeeId)) {
+    appendEventOnce('vendor_hand_' + curVendorId, 'Sent to Vendor: ' + (curVendorName || curVendorId));
+  }
+  if (ord.vendorReceived || ord.vendorReceivedAt) {
+    appendEventOnce('vendor_recv_' + curVendorId, 'Confirmed received by Vendor: ' + (curVendorName || curVendorId || 'Vendor'));
+  }
+  if (ord.vendorReadyAt) {
+    appendEventOnce('vendor_ready_' + curVendorId, 'Marked Ready by Vendor: ' + (curVendorName || curVendorId));
+  }
+  if (ord.shopReturnConfirmed || ord.shopReturnConfirmedAt) {
+    appendEventOnce('shop_return_' + curVendorId, 'Returned to Sakura Shop from ' + (curVendorName || curVendorId || 'Vendor'));
+  }
+  if (ord.status === 'Delivered' || ord.deliveredAt) {
+    appendEventOnce('delivered_' + curRiderId, 'Delivered to customer by ' + (curRiderName || curRiderId || 'Rider'));
+  }
+  if (ord.status === 'Cancelled') {
+    appendEventOnce('cancelled', 'Order canceled');
+  }
+  if (extraEventText) {
+    events.push({ tag: 'note_' + Date.now(), text: String(extraEventText), at: nowIso });
+  }
+
+  var entry = {
+    orderId: oid,
+    createdAt: ord.createdAt || prev.createdAt || nowIso,
+    updatedAt: nowIso,
+    status: ord.status || prev.status || 'Pickup Requested',
+    deliveryType: ord.deliveryType || prev.deliveryType || 'Standard',
+    customerName: ord.customerName || prev.customerName || '',
+    customerPhone: ord.customerPhone || prev.customerPhone || '',
+    addressText: ord.addressText || prev.addressText || '',
+    pieceCount: Number(ord.pieceCount || prev.pieceCount || 0),
+    finalBillAmount: ord.finalBillAmount != null ? Number(ord.finalBillAmount) : (prev.finalBillAmount != null ? prev.finalBillAmount : null),
+    paymentStatus: ord.paymentStatus || prev.paymentStatus || '',
+    items: itemsCompact,
+    riderId: curRiderId,
+    riderName: curRiderName,
+    vendorId: curVendorId,
+    vendorName: curVendorName,
+    handoverAt: ord.handoverAt || prev.handoverAt || '',
+    vendorReceivedAt: ord.vendorReceivedAt || prev.vendorReceivedAt || '',
+    vendorReadyAt: ord.vendorReadyAt || prev.vendorReadyAt || '',
+    shopReturnConfirmedAt: ord.shopReturnConfirmedAt || prev.shopReturnConfirmedAt || '',
+    deliveredAt: ord.deliveredAt || prev.deliveredAt || '',
+    events: events
+  };
+
+  permanentLedgerCache.orders[oid] = entry;
+  savePermanentLedgerLocal();
+
+  if (getFirebaseBaseUrl()) {
+    var path = PERMANENT_LEDGER_PATH + '/orders/' + encodeURIComponent(oid);
+    sendDirectFirebase('PUT', path, entry, function (_, ok) {
+      if (!ok) enqueueCloudWrite('PUT', path, entry);
+    });
+  }
+}
+
+function snapshotAllOrdersToPermanentLedger() {
+  var list = Array.isArray(state.orders) ? state.orders : [];
+  for (var i = 0; i < list.length; i++) {
+    if (list[i] && list[i].orderId) recordOrderInPermanentLedger(list[i]);
+  }
+  var rList = getConfiguredRidersList();
+  for (var r = 0; r < rList.length; r++) recordStaffInPermanentLedger('rider', rList[r], 'active');
+  var vList = getConfiguredVendorsList();
+  for (var v = 0; v < vList.length; v++) recordStaffInPermanentLedger('employee', vList[v], 'active');
+}
+
+function getRiderDisplayName(riderId, fallbackName) {
+  if (fallbackName && String(fallbackName).trim()) return String(fallbackName).trim();
+  var cleanId = String(riderId || '').trim().toUpperCase();
+  if (!cleanId) return 'Rider';
+  var list = getConfiguredRidersList();
+  for (var i = 0; i < list.length; i++) {
+    if (String(list[i].id || '').toUpperCase() === cleanId) return list[i].selfName || list[i].name;
+  }
+  var arch = permanentLedgerCache.staffDirectory && permanentLedgerCache.staffDirectory[cleanId];
+  if (arch && arch.name) return arch.name;
+  return cleanId;
+}
+
+function saveRiderSelfPhotoToCloud(riderId, dataUrl, onDone) {
+  if (!riderId) { if (onDone) onDone(false); return; }
+  riderSelfPhotosCache[riderId] = dataUrl || '';
+  writeJSON(KEYS.RIDER_PROFILES_CACHE, riderSelfPhotosCache);
+  if (!getFirebaseBaseUrl()) { if (onDone) onDone(false); return; }
+  var path = RIDER_PROFILES_PATH + '/' + encodeURIComponent(riderId);
+  sendDirectFirebase('PUT', path, { photo: dataUrl || '', updatedAt: new Date().toISOString() }, function (_, ok) {
+    if (!ok) enqueueCloudWrite('PUT', path, { photo: dataUrl || '', updatedAt: new Date().toISOString() });
+    if (onDone) onDone(ok);
+  });
+}
+
+function pullRiderSelfPhotosFromCloud(onDone) {
+  if (!getFirebaseBaseUrl()) { if (onDone) onDone(false); return; }
+  sendDirectFirebase('GET', RIDER_PROFILES_PATH, null, function (doc, ok) {
+    if (ok && doc && typeof doc === 'object') {
+      var ks = Object.keys(doc);
+      for (var i = 0; i < ks.length; i++) {
+        var entry = doc[ks[i]];
+        if (entry && typeof entry.photo === 'string') {
+          riderSelfPhotosCache[ks[i]] = entry.photo;
+        }
+      }
+      writeJSON(KEYS.RIDER_PROFILES_CACHE, riderSelfPhotosCache);
+    }
+    if (onDone) onDone(ok);
+  });
+}
+
+function pullPermanentLedgerFromCloud(onDone) {
+  if (!getFirebaseBaseUrl()) { if (onDone) onDone(false); return; }
+  sendDirectFirebase('GET', PERMANENT_LEDGER_PATH, null, function (doc, ok) {
+    if (ok && doc && typeof doc === 'object') {
+      if (doc.orders && typeof doc.orders === 'object') {
+        var oKs = Object.keys(doc.orders);
+        for (var i = 0; i < oKs.length; i++) {
+          var ro = doc.orders[oKs[i]];
+          if (ro && ro.orderId) permanentLedgerCache.orders[ro.orderId] = ro;
+        }
+      }
+      if (doc.staffDirectory && typeof doc.staffDirectory === 'object') {
+        var sKs = Object.keys(doc.staffDirectory);
+        for (var j = 0; j < sKs.length; j++) {
+          var rs = doc.staffDirectory[sKs[j]];
+          if (rs && rs.id) permanentLedgerCache.staffDirectory[rs.id] = rs;
+        }
+      }
+      savePermanentLedgerLocal();
+    }
+    if (onDone) onDone(ok);
+  });
+}
 var FULL_RESET_PATH = 'orderPhotos/__sakura_full_reset__';
 
 function getLocalFullResetVer() {
@@ -1282,7 +1582,9 @@ function openBillLightboxForOrder(orderId, forceFresh) {
   });
 }
 function pushOrderToCloud(orderObj, onDone) {
-  if (!orderObj || !orderObj.orderId || !getFirebaseBaseUrl()) { if (onDone) onDone(false); return; }
+  if (!orderObj || !orderObj.orderId) { if (onDone) onDone(false); return; }
+  try { recordOrderInPermanentLedger(orderObj); } catch (e) {}
+  if (!getFirebaseBaseUrl()) { if (onDone) onDone(false); return; }
   markOrderUpdatedLocally(orderObj.orderId);
   orderObj.updatedAt = new Date().toISOString();
   var lightObj = stripHeavyPhotosForOrderNode(orderObj);
@@ -1390,7 +1692,7 @@ function pullAllFromCloud(showFeedback, onComplete) {
   var catalogProtected = hasDirtyCatalog || ((nowMs - lastLocalCatalogWriteAt) < 15000);
   var activeRole = getCurrentActiveRoleForNotif();
 
-  var needConfig = !!showFeedback || (nowMs - lastConfigPullAt) > 30000;
+  var needConfig = !!showFeedback || (nowMs - lastConfigPullAt) > ((activeRole === 'rider' || activeRole === 'employee') ? 8000 : 30000);
   var needLogo = !!showFeedback || (nowMs - lastLogoPullAt) > 300000;
   var needCustomers = (activeRole === 'admin') && (!!showFeedback || (nowMs - lastCustomersPullAt) > 45000);
   var needRiderLive = (activeRole === 'admin') || (activeRole === 'customer' && (state.orders || []).some(function (o) {
@@ -1624,9 +1926,19 @@ function pullAllFromCloud(showFeedback, onComplete) {
             writeJSON(KEYS.SETTINGS, state.settings);
             enforceStaffDeviceLockSession();
             rerenderActiveViews();
+          } else {
+            enforceStaffDeviceLockSession();
           }
         }
       });
+      if (activeRole === 'admin') {
+        pullRiderSelfPhotosFromCloud(function () {
+          if (state.staffRole === 'admin' && state.adminPage === 'rider' && typeof renderAdminPortal === 'function') renderAdminPortal();
+        });
+        pullPermanentLedgerFromCloud(function () {
+          if (state.staffRole === 'admin' && state.adminTab === 'archive' && typeof renderAdminPortal === 'function') renderAdminPortal();
+        });
+      }
     }
 
     // Check Admin Global Neutral-Reset Signal FIRST (wipes all test logins, saved profiles & orders on every phone!)

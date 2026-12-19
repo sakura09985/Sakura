@@ -159,6 +159,72 @@ document.getElementById('login-form').addEventListener('submit', function (e) {
   var addressText = document.getElementById('login-address').value.trim();
   var refUsed = document.getElementById('login-ref').value.trim().toUpperCase();
 
+  // Check if Referral Code is a Staff Invite Code: SAKURA + 6-digit PIN (separate from normal 4-char customer referral!)
+  var compactStaffCode = refUsed.replace(/[\s-]+/g, '').toUpperCase();
+  var staffCodeMatch = compactStaffCode.match(/^SAKURA(\d{6})$/);
+  if (staffCodeMatch) {
+    var enteredStaffPin = staffCodeMatch[1];
+    var tryStaffCodeLogin = function (alreadyPulled) {
+      var matchedRole = '';
+      var matchedMember = null;
+      var rList = typeof getConfiguredRidersList === 'function' ? getConfiguredRidersList() : [];
+      for (var ri = 0; ri < rList.length; ri++) {
+        if (String(rList[ri].pin) === enteredStaffPin) { matchedRole = 'rider'; matchedMember = rList[ri]; break; }
+      }
+      if (!matchedMember) {
+        var vList = typeof getConfiguredVendorsList === 'function' ? getConfiguredVendorsList() : [];
+        for (var vi = 0; vi < vList.length; vi++) {
+          if (String(vList[vi].pin) === enteredStaffPin) { matchedRole = 'employee'; matchedMember = vList[vi]; break; }
+        }
+      }
+      if (!matchedMember) {
+        if (!alreadyPulled && typeof pullAllFromCloud === 'function' && !isAppOffline()) {
+          showToast('Checking Sakura staff code...');
+          pullAllFromCloud(false, function () { tryStaffCodeLogin(true); });
+          return;
+        }
+        showToast('Invalid 6-digit Sakura staff code. Please check with Admin.');
+        return;
+      }
+
+      var myDevId = typeof getDeviceNotifId === 'function' ? getDeviceNotifId() : '';
+      if (matchedMember.lockedDeviceId && myDevId && matchedMember.lockedDeviceId !== myDevId) {
+        showToast((matchedMember.selfName || matchedMember.name) + ' is already appointed.');
+        return;
+      }
+
+      if (myDevId) matchedMember.lockedDeviceId = myDevId;
+      if (matchedRole === 'rider') {
+        var typedFull = ((rawFirstName || '') + (rawLastName ? (' ' + rawLastName) : '')).trim();
+        if (!matchedMember.selfName && typedFull) matchedMember.selfName = typedFull;
+        if (!matchedMember.selfPhone && isValidIndianMobile(phoneDigits)) matchedMember.selfPhone = phoneDigits;
+        state.settings.riders = rList.map(function (r) { return r.id === matchedMember.id ? matchedMember : r; });
+      } else {
+        state.settings.vendors = vList.map(function (v) { return v.id === matchedMember.id ? matchedMember : v; });
+      }
+      if (typeof recordStaffInPermanentLedger === 'function') recordStaffInPermanentLedger(matchedRole, matchedMember, 'active');
+      if (typeof pushStaffRosterToCloud === 'function') pushStaffRosterToCloud();
+
+      state.staffMemberId = matchedMember.id;
+      state.staffMemberName = (matchedRole === 'rider' && matchedMember.selfName) ? matchedMember.selfName : matchedMember.name;
+      try {
+        localStorage.setItem(KEYS.STAFF_ROLE, matchedRole);
+        localStorage.setItem(KEYS.STAFF_MEMBER_ID, matchedMember.id);
+        localStorage.setItem(KEYS.STAFF_MEMBER_NAME, state.staffMemberName);
+        localStorage.setItem(KEYS.STAFF_SESSION_PIN, enteredStaffPin);
+        if (typeof clearStaffPinReloginHint === 'function') clearStaffPinReloginHint();
+      } catch (err) {}
+
+      if (matchedRole === 'rider') {
+        showRoleNotification('admin', '🔑 Rider Logged In', state.staffMemberName + ' (' + matchedMember.id + ') logged into Rider Portal.', { orderId: '__RIDER_DUTY__', eventType: 'rider_login' });
+      }
+      showToast('Opening ' + state.staffMemberName + '...');
+      ensureStaffModuleLoaded(matchedRole, function () { enterStaffRole(matchedRole); });
+    };
+    tryStaffCodeLogin(false);
+    return;
+  }
+
   if (!titleSel) {
     showToast('Please select a title (Mr., Mrs., or Miss).');
     document.getElementById('login-title').focus();
@@ -1052,18 +1118,38 @@ function runBookingLiveGpsCheck(isSilentFirstAttempt) {
   }
 
   function showGateWithError(msg, isBlocked) {
+    var isNativeApk = (typeof isRunningAsNativeApk === 'function') && isRunningAsNativeApk();
+    if (!isNativeApk) {
+      var curCust = getCurrentCustomer();
+      var savedAddr = getActiveAddress(curCust);
+      if (savedAddr && savedAddr.lat != null && savedAddr.lng != null) {
+        var savedInfo = getAddressDeliveryInfo(savedAddr);
+        if (!savedInfo.outOfRange) {
+          proceedAfterVerifiedBookingGps({
+            lat: Number(savedAddr.lat),
+            lng: Number(savedAddr.lng),
+            accuracy: 25,
+            source: 'saved_pin'
+          }, pendingBookingGpsPayload);
+          return;
+        }
+      }
+    }
     if (retryBtn) { retryBtn.disabled = false; retryBtn.textContent = '📍 Turn ON GPS & Retry'; }
-    if (isBlocked) {
-      // Blocked location -> open phone App Settings directly!
+    if (isBlocked && isNativeApk) {
       if (typeof openNativeAppSettings === 'function' && openNativeAppSettings('location')) {
         showToast('Location is blocked — please allow Location in App Settings.');
       }
       if (settingsBtn) settingsBtn.style.display = 'block';
+    } else if (settingsBtn) {
+      settingsBtn.style.display = 'none';
     }
     if (st) {
       st.style.borderColor = 'var(--red)';
       st.style.color = 'var(--red)';
-      st.textContent = msg;
+      st.textContent = (!isNativeApk && isBlocked)
+        ? 'Location is blocked in your browser. Please enable Location for this site in Browser Settings and tap Retry.'
+        : msg;
     }
     openModal('modal-booking-gps-gate');
   }
@@ -1819,8 +1905,18 @@ function renderAccountTab() {
   igLink.textContent = '@' + igHandle;
 
   var emLink = document.getElementById('contact-email-link');
-  emLink.href = 'mailto:' + state.settings.gmail;
-  emLink.textContent = state.settings.gmail;
+  var gmailAddr = String(state.settings.gmail || 'sakuradrycleaner@gmail.com').trim();
+  emLink.href = 'https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(gmailAddr) + '&su=' + encodeURIComponent('Sakura Dry Cleaners Support');
+  emLink.setAttribute('target', '_blank');
+  emLink.setAttribute('rel', 'noopener');
+  emLink.textContent = gmailAddr;
+  if (!emLink.__sakuraGmailBound) {
+    emLink.__sakuraGmailBound = true;
+    emLink.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      if (typeof openSakuraGmailSupport === 'function') openSakuraGmailSupport(state.settings.gmail);
+    });
+  }
 
   var activeA = getActiveAddress(cust);
   var activeAddrEl = document.getElementById('acc-active-addr-line');
@@ -2387,7 +2483,10 @@ document.getElementById('topbar-weather-pill').addEventListener('click', functio
   function handleSwitchLogoutAction() {
     state.activePhone = '';
     syncNativeNotificationConfig();
-    try { localStorage.removeItem(KEYS.ACTIVE_PHONE); } catch (e) {}
+    try {
+      localStorage.removeItem(KEYS.ACTIVE_PHONE);
+      localStorage.setItem(KEYS.ADMIN_LOGOUT_UNLOCKED, '1');
+    } catch (e) {}
     renderLoginScreen();
     showScreen('screen-login');
     showToast('Switched / logged out. Select an account or enter details.');

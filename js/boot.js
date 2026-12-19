@@ -33,14 +33,14 @@ function ensureStaffModuleLoaded(roleArg, onReadyArg) {
   var role = (typeof roleArg === 'string' && roleArg) ? roleArg.toLowerCase() : String(state.staffRole || 'admin').toLowerCase();
   var onReady = (typeof roleArg === 'function') ? roleArg : onReadyArg;
   var needed = [];
-  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=23-31');
+  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=23-32');
   if (role === 'rider') {
-    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=23-31');
+    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=23-32');
   } else if (role === 'employee') {
-    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=23-31');
+    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=23-32');
   } else {
-    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=23-31');
-    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=23-31');
+    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=23-32');
+    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=23-32');
   }
   if (!needed.length) {
     if (onReady) onReady();
@@ -76,6 +76,15 @@ function routeAfterSplash() {
   }
   if (localStorage.getItem(KEYS.TERMS) !== 'true') {
     showScreen('screen-terms');
+    return;
+  }
+  var staffRelogin = (typeof getStaffPinReloginHint === 'function') ? getStaffPinReloginHint() : null;
+  if (staffRelogin && (staffRelogin.role === 'rider' || staffRelogin.role === 'employee')) {
+    renderLoginScreen();
+    showScreen('screen-login');
+    setTimeout(function () {
+      openStaffPinReloginModal(staffRelogin.role, staffRelogin.name);
+    }, 150);
     return;
   }
   var customer = getCurrentCustomer();
@@ -123,8 +132,43 @@ function setupTapTrigger(el, requiredTaps, windowMs, onUnlocked) {
 }
 
 function openStaffPinModal() {
+  var unlocked = false;
+  try { unlocked = localStorage.getItem(KEYS.ADMIN_LOGOUT_UNLOCKED) === '1'; } catch (e) {}
+  if (!unlocked) return;
+
+  window.__sakuraPinModalMode = 'admin';
   state.pinRole = 'admin';
   state.pinBuffer = '';
+  var tEl = document.getElementById('pin-modal-title');
+  var sEl = document.getElementById('pin-modal-sub');
+  var tabsEl = document.getElementById('pin-role-tabs');
+  var swBtn = document.getElementById('pin-switch-customer-btn');
+  var errEl = document.getElementById('pin-error-msg');
+  if (tEl) tEl.textContent = '🛡️ Admin Portal Access';
+  if (sEl) sEl.textContent = 'Enter your 6-digit Admin PIN.';
+  if (tabsEl) tabsEl.style.display = 'none';
+  if (swBtn) swBtn.style.display = 'none';
+  if (errEl) errEl.textContent = '';
+  updatePinModalUI();
+  openModal('modal-staff-pin');
+}
+
+function openStaffPinReloginModal(role, memberName) {
+  var rClean = (role === 'employee') ? 'employee' : 'rider';
+  window.__sakuraPinModalMode = 'staff_relogin';
+  state.pinRole = rClean;
+  state.pinBuffer = '';
+  var tEl = document.getElementById('pin-modal-title');
+  var sEl = document.getElementById('pin-modal-sub');
+  var tabsEl = document.getElementById('pin-role-tabs');
+  var swBtn = document.getElementById('pin-switch-customer-btn');
+  var errEl = document.getElementById('pin-error-msg');
+  var roleLabel = rClean === 'employee' ? 'Employee / Vendor' : 'Rider';
+  if (tEl) tEl.textContent = '🔑 ' + roleLabel + ' PIN Required';
+  if (sEl) sEl.textContent = 'Enter the new 6-digit PIN provided by Admin' + (memberName ? (' for ' + memberName) : '') + '.';
+  if (tabsEl) tabsEl.style.display = 'none';
+  if (swBtn) swBtn.style.display = 'block';
+  if (errEl) errEl.textContent = '';
   updatePinModalUI();
   openModal('modal-staff-pin');
 }
@@ -243,7 +287,16 @@ document.addEventListener('click', function (e) {
   }
 });
 
-setupTapTrigger(document.getElementById('login-secret-trigger'), 15, 7000, openStaffPinModal);
+setupTapTrigger(document.getElementById('login-secret-trigger'), 10, 7000, openStaffPinModal);
+var pinSwCustBtn = document.getElementById('pin-switch-customer-btn');
+if (pinSwCustBtn) {
+  pinSwCustBtn.addEventListener('click', function () {
+    if (typeof clearStaffPinReloginHint === 'function') clearStaffPinReloginHint();
+    closeModal('modal-staff-pin');
+    renderLoginScreen();
+    showScreen('screen-login');
+  });
+}
 
 document.getElementById('pin-role-tabs').addEventListener('click', function (e) {
   var btn = e.target.closest('[data-pin-role]');
@@ -294,7 +347,7 @@ document.getElementById('pin-keypad').addEventListener('click', function (e) {
       if (matchedMember) {
         var myDevV = typeof getDeviceNotifId === 'function' ? getDeviceNotifId() : '';
         if (matchedMember.lockedDeviceId && myDevV && matchedMember.lockedDeviceId !== myDevV) {
-          lockBlockedMsg = '🔒 Vendor "' + matchedMember.name + '" is already locked to another phone. Ask Admin to unlock.';
+          lockBlockedMsg = matchedMember.name + ' is already appointed.';
         } else {
           matchedOk = true;
           if (!matchedMember.lockedDeviceId && myDevV) {
@@ -315,7 +368,7 @@ document.getElementById('pin-keypad').addEventListener('click', function (e) {
       if (matchedMember) {
         var myDevR = typeof getDeviceNotifId === 'function' ? getDeviceNotifId() : '';
         if (matchedMember.lockedDeviceId && myDevR && matchedMember.lockedDeviceId !== myDevR) {
-          lockBlockedMsg = '🔒 Rider "' + matchedMember.name + '" is already locked to another phone. Ask Admin to unlock.';
+          lockBlockedMsg = (matchedMember.selfName || matchedMember.name) + ' is already appointed.';
         } else {
           matchedOk = true;
           if (!matchedMember.lockedDeviceId && myDevR) {
@@ -340,10 +393,12 @@ document.getElementById('pin-keypad').addEventListener('click', function (e) {
       state.pinBuffer = '';
       if (matchedMember) {
         state.staffMemberId = matchedMember.id;
-        state.staffMemberName = matchedMember.name;
+        state.staffMemberName = (chosenRole === 'rider' && matchedMember.selfName) ? matchedMember.selfName : matchedMember.name;
         try {
           localStorage.setItem(KEYS.STAFF_MEMBER_ID, matchedMember.id);
-          localStorage.setItem(KEYS.STAFF_MEMBER_NAME, matchedMember.name);
+          localStorage.setItem(KEYS.STAFF_MEMBER_NAME, state.staffMemberName);
+          localStorage.setItem(KEYS.STAFF_SESSION_PIN, enteredPin);
+          if (typeof clearStaffPinReloginHint === 'function') clearStaffPinReloginHint();
         } catch (e) {}
       } else {
         state.staffMemberId = '';
@@ -456,7 +511,7 @@ function ensureChatbotModuleLoaded(onReady) {
     if (onReady) onReady();
     return;
   }
-  loadScriptsSequential(['./js/chatbot.js?v=23-31'], function () {
+  loadScriptsSequential(['./js/chatbot.js?v=23-32'], function () {
     if (onReady) { try { onReady(); } catch (err) {} }
   }, function () {
     showToast('Could not open support chat. Please check your connection.');
@@ -521,7 +576,7 @@ function canAppGoBack() {
     if (window.staffAccountOpen) return true;
     if (state.staffRole === 'admin') {
       if (state.adminPage === 'controls' && state.adminTab === 'orders' && typeof adminActiveOrderId !== 'undefined' && adminActiveOrderId) return true;
-      if (state.adminPage === 'controls' && (state.adminTab === 'branding' || state.adminTab === 'cloud' || state.adminTab === 'security' || state.adminTab === 'roster')) return true;
+      if (state.adminPage === 'controls' && (state.adminTab === 'branding' || state.adminTab === 'cloud' || state.adminTab === 'security' || state.adminTab === 'roster' || state.adminTab === 'archive')) return true;
       if (state.adminPage === 'home' && state.adminHomeDetail) return true;
       if (state.adminPage === 'notifications') return true;
     }
@@ -575,7 +630,7 @@ function performAppSmartBack() {
         scrollAppToTop();
         return true;
       }
-      if (state.adminPage === 'controls' && (state.adminTab === 'branding' || state.adminTab === 'cloud' || state.adminTab === 'security' || state.adminTab === 'roster')) {
+      if (state.adminPage === 'controls' && (state.adminTab === 'branding' || state.adminTab === 'cloud' || state.adminTab === 'security' || state.adminTab === 'roster' || state.adminTab === 'archive')) {
         state.adminTab = 'orders';
         if (typeof openStaffAccountView === 'function') openStaffAccountView();
         var box = document.getElementById('admin-power-expand-box');
@@ -614,100 +669,112 @@ function performAppSmartBack() {
   return false;
 }
 
-(function wireLeftEdgeSwipeBackGesture() {
+(function wireDualEdgeSwipeBackGesture() {
   var pill = document.getElementById('edge-swipe-back-pill');
-  var EDGE_ZONE_PX = 28;
-  var TRIGGER_DX = 68;
+  var EDGE_ZONE_PX = 30;
+  var TRIGGER_DX = 64;
   var active = false;
+  var swipeSide = 'left';
   var canBack = false;
   var lockedHorizontal = false;
   var startX = 0;
   var startY = 0;
-  var curDx = 0;
+  var curProgress = 0;
 
   function resetVisuals() {
     if (pill) {
-      pill.classList.remove('dragging', 'ready', 'blocked');
+      pill.classList.remove('dragging', 'ready', 'blocked', 'from-right');
       pill.style.opacity = '0';
       pill.style.transform = 'translate3d(0px, -50%, 0)';
+      pill.textContent = '←';
     }
   }
 
   document.addEventListener('touchstart', function (ev) {
     if (ev.touches.length !== 1) return;
     var t = ev.touches[0];
-    if (t.clientX > EDGE_ZONE_PX) return;
-    // Never interfere with Blinkit swipe sliders or horizontal tab bars; allow left-edge swipe over full-screen live rider map so user can always swipe back!
+    var vw = window.innerWidth || 360;
+    var isLeftEdge = t.clientX <= EDGE_ZONE_PX;
+    var isRightEdge = t.clientX >= (vw - EDGE_ZONE_PX);
+    if (!isLeftEdge && !isRightEdge) return;
+
     var isLiveRiderOpen = !!(document.getElementById('modal-live-rider') && document.getElementById('modal-live-rider').classList.contains('open'));
     if (ev.target && ev.target.closest) {
       if (ev.target.closest('.bp-swipe-track, .staff-tabs, .filter-chips-bar')) return;
       if (!isLiveRiderOpen && ev.target.closest('.sakura-map, .map-picker-box, .rider-fs-wrap')) return;
     }
     active = true;
+    swipeSide = isLeftEdge ? 'left' : 'right';
     lockedHorizontal = false;
     canBack = canAppGoBack();
     startX = t.clientX;
     startY = t.clientY;
-    curDx = 0;
+    curProgress = 0;
   }, { passive: true });
 
   document.addEventListener('touchmove', function (ev) {
     if (!active || ev.touches.length !== 1) return;
     var t = ev.touches[0];
-    var dx = t.clientX - startX;
+    var rawDx = t.clientX - startX;
     var dy = t.clientY - startY;
+    var inwardDx = (swipeSide === 'left') ? rawDx : (-rawDx);
 
     if (!lockedHorizontal) {
-      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(rawDx)) {
         active = false;
         resetVisuals();
         return;
       }
-      if (dx > 8 && dx > Math.abs(dy)) {
+      if (inwardDx > 8 && inwardDx > Math.abs(dy)) {
         lockedHorizontal = true;
       } else {
         return;
       }
     }
 
-    // Block browser / iOS Safari native swipe-to-blank-white-page!
     if (ev.cancelable) ev.preventDefault();
-    if (dx <= 0) {
-      curDx = 0;
+    if (inwardDx <= 0) {
+      curProgress = 0;
       resetVisuals();
       return;
     }
 
     var vw = window.innerWidth || 360;
+    var dirSign = (swipeSide === 'left') ? 1 : -1;
+    if (pill) {
+      pill.classList.toggle('from-right', swipeSide === 'right');
+      pill.textContent = (swipeSide === 'left') ? '←' : '→';
+    }
+
     if (!canBack) {
       var maxBouncePx = Math.max(24, Math.round(vw * 0.10));
-      var rubberPx = Math.min(maxBouncePx, Math.round(dx * 0.24));
-      curDx = rubberPx;
+      var rubberPx = Math.min(maxBouncePx, Math.round(inwardDx * 0.24));
+      curProgress = rubberPx;
       if (pill) {
         pill.classList.add('dragging', 'blocked');
         pill.classList.remove('ready');
         pill.style.opacity = String(Math.min(0.45, (rubberPx / maxBouncePx) * 0.45));
-        pill.style.transform = 'translate3d(' + Math.round(rubberPx * 0.85) + 'px, -50%, 0)';
+        pill.style.transform = 'translate3d(' + (dirSign * Math.round(rubberPx * 0.85)) + 'px, -50%, 0)';
       }
       return;
     }
 
-    curDx = Math.min(96, dx);
+    curProgress = Math.min(96, inwardDx);
     if (pill) {
       pill.classList.add('dragging');
       pill.classList.remove('blocked');
-      pill.classList.toggle('ready', curDx >= TRIGGER_DX);
-      pill.style.opacity = String(Math.min(1, curDx / TRIGGER_DX));
-      pill.style.transform = 'translate3d(' + Math.min(72, Math.round(curDx * 0.72)) + 'px, -50%, 0)';
+      pill.classList.toggle('ready', curProgress >= TRIGGER_DX);
+      pill.style.opacity = String(Math.min(1, curProgress / TRIGGER_DX));
+      pill.style.transform = 'translate3d(' + (dirSign * Math.min(72, Math.round(curProgress * 0.72))) + 'px, -50%, 0)';
     }
   }, { passive: false });
 
   function finishEdgeSwipe() {
     if (!active) return;
-    var shouldBack = canBack && lockedHorizontal && curDx >= TRIGGER_DX;
+    var shouldBack = canBack && lockedHorizontal && curProgress >= TRIGGER_DX;
     active = false;
     lockedHorizontal = false;
-    curDx = 0;
+    curProgress = 0;
     resetVisuals();
     if (shouldBack) {
       if (performAppSmartBack()) {

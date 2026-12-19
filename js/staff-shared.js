@@ -32,7 +32,10 @@ function enterStaffRole(role) {
     renderAdminPortal();
   }
   if (role === 'employee' && typeof renderEmployeePortal === 'function') renderEmployeePortal();
-  if (role === 'rider' && typeof renderRiderPortal === 'function') renderRiderPortal();
+  if (role === 'rider') {
+    installRiderVerificationGateWrapper();
+    if (typeof renderRiderPortal === 'function') renderRiderPortal();
+  }
   if (typeof syncAdminBottomNavUI === 'function') syncAdminBottomNavUI();
   if (typeof syncRiderBottomNavUI === 'function') syncRiderBottomNavUI();
   if (typeof syncEmployeeBottomNavUI === 'function') syncEmployeeBottomNavUI();
@@ -733,12 +736,13 @@ function openStaffAccountView() {
             '<button type="button" class="btn btn-outline btn-sm" style="justify-content:space-between;padding:10px 12px;" data-admin-open-controls-tab="branding"><span>🏪 Shop Pin, Logo, Offer Banner &amp; Contact</span><span>→</span></button>' +
             '<button type="button" class="btn btn-outline btn-sm" style="justify-content:space-between;padding:10px 12px;" data-admin-open-controls-tab="cloud"><span>☁️ Firebase, Safe Cache Cleaner &amp; Backup</span><span>→</span></button>' +
             '<button type="button" class="btn btn-outline btn-sm" style="justify-content:space-between;padding:10px 12px;" data-admin-open-controls-tab="roster"><span>👥 Manage Vendors &amp; Riders (Names / Add)</span><span>→</span></button>' +
+            '<button type="button" class="btn btn-outline btn-sm" style="justify-content:space-between;padding:10px 12px;" data-admin-open-controls-tab="archive"><span>📜 Permanent Vendor &amp; Rider Archive</span><span>→</span></button>' +
             '<button type="button" class="btn btn-outline btn-sm" style="justify-content:space-between;padding:10px 12px;" data-admin-open-controls-tab="security"><span>🔐 Role PINs &amp; Blocked Numbers</span><span>→</span></button>' +
             '<button type="button" class="btn btn-subtle btn-sm" style="justify-content:space-between;padding:10px 12px;border-color:var(--royal-border);color:var(--royal-deep);" id="admin-acc-quick-cache-clean-btn"><span>🧹 1-Tap Safe Cache Clean (Zero Data Loss)</span><span>⚡</span></button>' +
           '</div>' +
           '<div style="margin-top:6px;padding-top:10px;border-top:1px dashed var(--border);">' +
             '<div style="font-size:12px;font-weight:800;margin-bottom:4px;">Clear Role History &amp; Logs</div>' +
-            '<div style="font-size:11px;color:var(--muted);margin-bottom:8px;line-height:1.4;">Only clears notifications/logs for the selected role. <strong>Customer profiles &amp; orders stay 100% safe.</strong></div>' +
+            '<div style="font-size:11px;color:var(--muted);margin-bottom:8px;line-height:1.4;">Only clears notifications/alerts for the selected role. <strong>Customer orders &amp; Admin Permanent Vendor/Rider Archive stay 100% safe forever.</strong></div>' +
             '<div style="display:flex;gap:8px;align-items:center;">' +
               '<select id="admin-erase-role-select" class="form-select" style="padding:8px 10px;font-size:12px;flex:1;">' +
                 '<option value="rider">🛵 Rider History &amp; Logs</option>' +
@@ -922,9 +926,13 @@ document.getElementById('screen-staff').addEventListener('click', function (e) {
     state.staffRole = '';
     state.staffMemberId = '';
     state.staffMemberName = '';
+    var wasAdminLogout = (state.staffRole === 'admin');
     localStorage.removeItem(KEYS.STAFF_ROLE);
     localStorage.removeItem(KEYS.STAFF_MEMBER_ID);
     localStorage.removeItem(KEYS.STAFF_MEMBER_NAME);
+    localStorage.removeItem(KEYS.STAFF_SESSION_PIN);
+    if (typeof clearStaffPinReloginHint === 'function') clearStaffPinReloginHint();
+    if (wasAdminLogout) { try { localStorage.setItem(KEYS.ADMIN_LOGOUT_UNLOCKED, '1'); } catch (er) {} }
     syncNativeNotificationConfig();
     var adminNav = document.getElementById('admin-bottom-nav');
     if (adminNav) adminNav.style.display = 'none';
@@ -1069,3 +1077,199 @@ document.addEventListener('click', function (e) {
 });
 
 window.__SAKURA_STAFF_SHARED_LOADED = true;
+
+
+/* =========================================================
+   RIDER SELF-ONBOARDING & ADMIN VERIFICATION HARD LOCK (v23.32)
+   - Rider uploads their OWN Photo, Full Name & 10-digit Phone
+   - Rider Portal stays LOCKED until Admin taps "Verify & Open App"
+   ========================================================= */
+var riderSelfPhotoDraft = '';
+var riderEditSubmittedProfileMode = false;
+
+function getCurrentLoggedInRiderObj() {
+  var list = typeof getConfiguredRidersList === 'function' ? getConfiguredRidersList() : [];
+  var myId = String(state.staffMemberId || '').trim();
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].id === myId) return list[i];
+  }
+  return list.length ? list[0] : null;
+}
+
+function isCurrentRiderVerifiedForPortal() {
+  if (state.staffRole !== 'rider') return true;
+  var r = getCurrentLoggedInRiderObj();
+  if (!r) return false;
+  return String(r.verificationStatus || '').toLowerCase() === 'verified';
+}
+
+function compressRiderSelfPhotoFile(file, onDone) {
+  try {
+    var reader = new FileReader();
+    reader.onload = function (ev) {
+      var img = new Image();
+      img.onload = function () {
+        var maxSide = 260;
+        var w = img.width || 260;
+        var h = img.height || 260;
+        var scale = Math.min(1, maxSide / Math.max(w, h));
+        var cw = Math.max(60, Math.round(w * scale));
+        var ch = Math.max(60, Math.round(h * scale));
+        var canvas = document.createElement('canvas');
+        canvas.width = cw;
+        canvas.height = ch;
+        var ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, cw, ch);
+        onDone(canvas.toDataURL('image/jpeg', 0.78));
+      };
+      img.onerror = function () { onDone(''); };
+      img.src = ev.target.result;
+    };
+    reader.onerror = function () { onDone(''); };
+    reader.readAsDataURL(file);
+  } catch (e) {
+    onDone('');
+  }
+}
+
+function renderRiderVerificationLockScreen() {
+  if (typeof destroyRiderFullMap === 'function') destroyRiderFullMap();
+  var rNav = document.getElementById('rider-bottom-nav');
+  if (rNav) rNav.style.display = 'none';
+  var bodyEl = document.getElementById('staff-portal-body');
+  if (!bodyEl) return;
+
+  var r = getCurrentLoggedInRiderObj();
+  if (!r) return;
+  var st = String(r.verificationStatus || '').toLowerCase();
+  var savedPhoto = riderSelfPhotoDraft || (typeof riderSelfPhotosCache !== 'undefined' && riderSelfPhotosCache[r.id]) || '';
+  var previewSrc = savedPhoto || (typeof DEFAULT_RIDER_AVATAR_SVG !== 'undefined' ? DEFAULT_RIDER_AVATAR_SVG : './icon-192.png');
+
+  if (st === 'pending' && !riderEditSubmittedProfileMode) {
+    bodyEl.innerHTML =
+      '<div class="card card-royal" style="text-align:center;padding:20px 16px;margin-top:8px;">' +
+        '<div style="font-size:38px;margin-bottom:6px;">⏳</div>' +
+        '<div style="font-size:17.5px;font-weight:900;margin-bottom:6px;">Pending Admin Verification</div>' +
+        '<div style="font-size:12.5px;color:var(--muted);line-height:1.5;margin-bottom:14px;">Your Rider profile has been sent to Admin. Your Rider dashboard will unlock automatically as soon as Admin verifies your photo &amp; details.</div>' +
+        '<div style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px;border-radius:12px;background:var(--pearl);border:1px solid var(--border);margin-bottom:14px;">' +
+          '<img src="' + esc(previewSrc) + '" alt="Rider Photo" style="width:74px;height:74px;border-radius:50%;object-fit:cover;border:2.5px solid var(--royal);" />' +
+          '<div style="font-size:14.5px;font-weight:900;">' + esc(r.selfName || r.name) + '</div>' +
+          '<div style="font-size:12.5px;color:var(--muted);font-weight:700;">📞 ' + esc(r.selfPhone || 'Not provided') + ' • ' + esc(r.id) + '</div>' +
+        '</div>' +
+        '<div style="display:flex;flex-direction:column;gap:8px;">' +
+          '<button type="button" id="rider-verify-check-btn" class="btn btn-royal btn-block">🔄 Check Verification Status</button>' +
+          '<button type="button" id="rider-verify-edit-btn" class="btn btn-outline btn-block btn-sm">✏️ Update Photo / Details</button>' +
+        '</div>' +
+      '</div>';
+    return;
+  }
+
+  bodyEl.innerHTML =
+    '<div class="card card-royal" style="padding:18px 14px;margin-top:8px;">' +
+      '<div style="text-align:center;margin-bottom:12px;">' +
+        '<div style="font-size:34px;margin-bottom:4px;">🪪</div>' +
+        '<div style="font-size:17px;font-weight:900;">Rider Identity Verification</div>' +
+        '<div style="font-size:12px;color:var(--muted);line-height:1.45;margin-top:4px;">Upload your clear selfie/photo, full name, and mobile number. Your Rider Portal will open only after Admin verifies your profile.</div>' +
+      '</div>' +
+      (st === 'rejected'
+        ? '<div style="padding:9px 11px;border-radius:10px;background:var(--danger-soft);border:1px solid var(--danger-border);color:var(--red);font-size:12px;font-weight:800;margin-bottom:12px;">❌ Previous submission was rejected by Admin. Please upload a clear photo &amp; correct details.</div>'
+        : '') +
+      '<div style="display:flex;flex-direction:column;align-items:center;gap:10px;margin-bottom:14px;">' +
+        '<img id="rider-self-photo-preview" src="' + esc(previewSrc) + '" alt="Your Photo" style="width:86px;height:86px;border-radius:50%;object-fit:cover;border:2.5px solid var(--royal);" />' +
+        '<label class="btn btn-outline btn-sm" style="margin:0;cursor:pointer;display:inline-flex;">📷 Upload / Take Your Photo<input type="file" id="rider-self-photo-input" accept="image/*" style="display:none;" /></label>' +
+      '</div>' +
+      '<div class="form-group">' +
+        '<label class="form-label" for="rider-self-name-inp">Your Full Name *</label>' +
+        '<input id="rider-self-name-inp" type="text" class="form-input" placeholder="Enter your full name" value="' + esc(r.selfName || '') + '" />' +
+      '</div>' +
+      '<div class="form-group">' +
+        '<label class="form-label" for="rider-self-phone-inp">Your 10-Digit Mobile Number *</label>' +
+        '<input id="rider-self-phone-inp" type="tel" inputmode="numeric" maxlength="10" class="form-input" placeholder="e.g. 9876543210" value="' + esc(r.selfPhone || '') + '" />' +
+      '</div>' +
+      '<button type="button" id="rider-submit-verify-btn" class="btn btn-royal btn-block" style="padding:12px;">📤 Submit for Admin Verification</button>' +
+    '</div>';
+}
+
+function installRiderVerificationGateWrapper() {
+  if (typeof window.renderRiderPortal === 'function' && !window.renderRiderPortal.__sakuraVerifyWrapped) {
+    var origRender = window.renderRiderPortal;
+    var wrapped = function () {
+      if (state.staffRole === 'rider' && !isCurrentRiderVerifiedForPortal()) {
+        renderRiderVerificationLockScreen();
+        return;
+      }
+      return origRender.apply(this, arguments);
+    };
+    wrapped.__sakuraVerifyWrapped = true;
+    window.renderRiderPortal = wrapped;
+  }
+}
+
+document.addEventListener('change', function (e) {
+  if (e.target && e.target.id === 'rider-self-photo-input') {
+    var file = e.target.files && e.target.files[0];
+    if (!file) return;
+    compressRiderSelfPhotoFile(file, function (dataUrl) {
+      if (!dataUrl) { showToast('Could not read photo. Please try another image.'); return; }
+      riderSelfPhotoDraft = dataUrl;
+      var prevImg = document.getElementById('rider-self-photo-preview');
+      if (prevImg) prevImg.src = dataUrl;
+      showToast('Photo ready! Now tap Submit for Admin Verification.');
+    });
+  }
+});
+
+document.addEventListener('click', function (e) {
+  if (e.target && e.target.closest('#rider-verify-check-btn')) {
+    showToast('Checking verification status...');
+    pullAllFromCloud(false, function () {
+      if (isCurrentRiderVerifiedForPortal()) {
+        showToast('✅ Verified by Admin! Welcome to Rider Portal.');
+      } else {
+        showToast('Still waiting for Admin verification.');
+      }
+      if (typeof renderRiderPortal === 'function') renderRiderPortal();
+    });
+    return;
+  }
+  if (e.target && e.target.closest('#rider-verify-edit-btn')) {
+    riderEditSubmittedProfileMode = true;
+    renderRiderVerificationLockScreen();
+    return;
+  }
+  if (e.target && e.target.closest('#rider-submit-verify-btn')) {
+    var r = getCurrentLoggedInRiderObj();
+    if (!r) return;
+    var nmEl = document.getElementById('rider-self-name-inp');
+    var phEl = document.getElementById('rider-self-phone-inp');
+    var cleanName = nmEl ? nmEl.value.trim() : '';
+    var cleanPhone = normalizeIndianPhone10(phEl ? phEl.value.trim() : '');
+    var finalPhoto = riderSelfPhotoDraft || (typeof riderSelfPhotosCache !== 'undefined' && riderSelfPhotosCache[r.id]) || '';
+    if (!finalPhoto) { showToast('Please upload your clear photo first.'); return; }
+    if (!cleanName || cleanName.length < 2) { showToast('Please enter your full name.'); return; }
+    if (!isValidIndianMobile(cleanPhone)) { showToast('Please enter a valid 10-digit mobile number.'); return; }
+
+    var rList = getConfiguredRidersList().map(function (item) {
+      if (item.id !== r.id) return item;
+      return Object.assign({}, item, {
+        selfName: cleanName,
+        selfPhone: cleanPhone,
+        hasSelfPhoto: true,
+        verificationStatus: 'pending',
+        submittedAt: new Date().toISOString()
+      });
+    });
+    state.settings.riders = rList;
+    state.staffMemberName = cleanName;
+    try { localStorage.setItem(KEYS.STAFF_MEMBER_NAME, cleanName); } catch (er) {}
+
+    if (typeof saveRiderSelfPhotoToCloud === 'function') saveRiderSelfPhotoToCloud(r.id, finalPhoto);
+    if (typeof recordStaffInPermanentLedger === 'function') recordStaffInPermanentLedger('rider', { id: r.id, selfName: cleanName, selfPhone: cleanPhone }, 'pending');
+    pushStaffRosterToCloud(function () {
+      riderEditSubmittedProfileMode = false;
+      showRoleNotification('admin', '🪪 Rider Verification Request', cleanName + ' (' + cleanPhone + ') submitted photo & details for Rider approval.', { orderId: '__RIDER_VERIFY_' + r.id, eventType: 'rider_verify' });
+      renderRiderVerificationLockScreen();
+      showToast('Submitted! Waiting for Admin verification.');
+    });
+  }
+});
