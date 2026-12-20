@@ -29,6 +29,7 @@ perms = [
     '<uses-permission android:name="android.permission.CAMERA" />',
     '<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />',
     '<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />',
+    '<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />',
     '<uses-feature android:name="android.hardware.camera" android:required="false" />',
     '<uses-feature android:name="android.hardware.location.gps" android:required="false" />',
 ]
@@ -626,17 +627,22 @@ main_activity_java = r"""__PKG__
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.IntentSender;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.location.Location;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.util.Base64;
@@ -656,7 +662,14 @@ import com.google.android.gms.location.Priority;
 import com.google.android.gms.location.SettingsClient;
 import com.google.android.gms.tasks.Task;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 public class MainActivity extends BridgeActivity {
     private static final int REQ_LOC_PERM = 4101;
@@ -664,6 +677,7 @@ public class MainActivity extends BridgeActivity {
     private static final int REQ_CHECK_GPS_SETTINGS = 4103;
     private static final int REQ_NOTIF_PERM = 4104;
     private static final int REQ_PICK_EXCEL = 4105;
+    private static final int REQ_STORAGE_PERM = 4106;
 
     private volatile double cachedLat = Double.NaN;
     private volatile double cachedLng = Double.NaN;
@@ -671,6 +685,8 @@ public class MainActivity extends BridgeActivity {
     private volatile String pendingTapOrderId = "";
     private volatile boolean permRequestInFlight = false;
     private volatile boolean pendingNotifPermQueued = false;
+    private volatile boolean pendingStoragePermQueued = false;
+    private final List<String[]> pendingGalleryBillSaves = new ArrayList<>();
     private FusedLocationProviderClient fusedClient;
     private volatile boolean otaBootConfirmed = false;
     private volatile boolean runningFromOta = false;
@@ -1061,10 +1077,212 @@ public class MainActivity extends BridgeActivity {
         notifyJsGps(false, null, null, "Please enable Location in Settings", null);
     }
 
+    private String[] getRequiredStoragePermissionsForSdk() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            return new String[]{ Manifest.permission.READ_MEDIA_IMAGES };
+        } else if (Build.VERSION.SDK_INT >= 29) {
+            return new String[]{ Manifest.permission.READ_EXTERNAL_STORAGE };
+        } else {
+            return new String[]{
+                Manifest.permission.READ_EXTERNAL_STORAGE,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE
+            };
+        }
+    }
+
+    private boolean hasStartupStoragePermissions() {
+        String[] req = getRequiredStoragePermissionsForSdk();
+        for (String p : req) {
+            if (ContextCompat.checkSelfPermission(MainActivity.this, p) != PackageManager.PERMISSION_GRANTED) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void requestStartupStoragePermissionsInternal() {
+        if (hasStartupStoragePermissions()) {
+            flushPendingGalleryBillSaves();
+            return;
+        }
+        if (permRequestInFlight) {
+            pendingStoragePermQueued = true;
+            return;
+        }
+        String[] req = getRequiredStoragePermissionsForSdk();
+        SharedPreferences sp = getSharedPreferences(SakuraNotificationHelper.PREFS_NAME, MODE_PRIVATE);
+        int askedCount = sp.getInt("storage_asked_count", 0);
+        boolean anyRat = false;
+        for (String p : req) {
+            if (ActivityCompat.shouldShowRequestPermissionRationale(MainActivity.this, p)) {
+                anyRat = true;
+                break;
+            }
+        }
+        if (askedCount >= 1 && !anyRat) {
+            return;
+        }
+        sp.edit().putInt("storage_asked_count", askedCount + 1).apply();
+        permRequestInFlight = true;
+        ActivityCompat.requestPermissions(MainActivity.this, req, REQ_STORAGE_PERM);
+    }
+
+    private void maybeRequestQueuedStoragePerm() {
+        if (!pendingStoragePermQueued || permRequestInFlight) return;
+        pendingStoragePermQueued = false;
+        requestStartupStoragePermissionsInternal();
+    }
+
+    private void notifyJsBillSaved(final String orderId, final String billSig, final boolean ok, final boolean alreadySaved) {
+        runOnUiThread(() -> {
+            try {
+                WebView wv = getBridge().getWebView();
+                if (wv == null) return;
+                String safeOid = (orderId == null ? "" : orderId).replace("\\", "\\\\").replace("'", "\\'");
+                String safeSig = (billSig == null ? "" : billSig).replace("\\", "\\\\").replace("'", "\\'");
+                String js = "if(window.__sakuraOnBillSavedToGallery){window.__sakuraOnBillSavedToGallery('"
+                    + safeOid + "','" + safeSig + "'," + (ok ? "true" : "false") + "," + (alreadySaved ? "true" : "false") + ");}";
+                wv.evaluateJavascript(js, null);
+            } catch (Exception ignored) {}
+        });
+    }
+
+    private void flushPendingGalleryBillSaves() {
+        List<String[]> copy;
+        synchronized (pendingGalleryBillSaves) {
+            if (pendingGalleryBillSaves.isEmpty()) return;
+            copy = new ArrayList<>(pendingGalleryBillSaves);
+            pendingGalleryBillSaves.clear();
+        }
+        for (String[] item : copy) {
+            if (item != null && item.length >= 4) {
+                saveBillPhotoToGalleryInternal(item[0], item[1], item[2], "1".equals(item[3]));
+            }
+        }
+    }
+
+    private void saveBillPhotoToGalleryInternal(final String orderId, final String dataUrl, final String billSig, final boolean forceOverwrite) {
+        if (dataUrl == null || dataUrl.trim().isEmpty()) {
+            notifyJsBillSaved(orderId, billSig, false, false);
+            return;
+        }
+        new Thread(() -> {
+            try {
+                SharedPreferences sp = getSharedPreferences(SakuraNotificationHelper.PREFS_NAME, MODE_PRIVATE);
+                Set<String> prevSet = sp.getStringSet("saved_bill_sigs", new HashSet<>());
+                if (!forceOverwrite && billSig != null && !billSig.isEmpty() && prevSet != null && prevSet.contains(billSig)) {
+                    notifyJsBillSaved(orderId, billSig, true, true);
+                    return;
+                }
+
+                String trimmed = dataUrl.trim();
+                String mime = "image/jpeg";
+                String ext = "jpg";
+                int commaIdx = trimmed.indexOf(',');
+                String b64Part = trimmed;
+                if (commaIdx > 0) {
+                    String header = trimmed.substring(0, commaIdx).toLowerCase();
+                    b64Part = trimmed.substring(commaIdx + 1);
+                    if (header.contains("image/png")) {
+                        mime = "image/png";
+                        ext = "png";
+                    } else if (header.contains("image/webp")) {
+                        mime = "image/webp";
+                        ext = "webp";
+                    }
+                }
+                byte[] imgBytes = Base64.decode(b64Part, Base64.DEFAULT);
+                if (imgBytes == null || imgBytes.length < 100) {
+                    notifyJsBillSaved(orderId, billSig, false, false);
+                    return;
+                }
+
+                String safeId = (orderId == null ? "Order" : orderId).replaceAll("[^A-Za-z0-9_-]", "");
+                if (safeId.isEmpty()) safeId = "Order";
+                String suffix = String.valueOf(Math.abs((billSig != null ? billSig : String.valueOf(System.currentTimeMillis())).hashCode()) % 10000);
+                String fileName = "Sakura_Bill_" + safeId + "_" + suffix + "." + ext;
+                boolean savedOk = false;
+
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentResolver resolver = getApplicationContext().getContentResolver();
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.Images.Media.DISPLAY_NAME, fileName);
+                    values.put(MediaStore.Images.Media.MIME_TYPE, mime);
+                    values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Sakura Dry Cleaners");
+                    values.put(MediaStore.Images.Media.IS_PENDING, 1);
+                    Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                    if (uri != null) {
+                        OutputStream os = null;
+                        try {
+                            os = resolver.openOutputStream(uri);
+                            if (os != null) {
+                                os.write(imgBytes);
+                                os.flush();
+                                savedOk = true;
+                            }
+                        } finally {
+                            if (os != null) { try { os.close(); } catch (Exception ignored) {} }
+                        }
+                        ContentValues doneVals = new ContentValues();
+                        doneVals.put(MediaStore.Images.Media.IS_PENDING, 0);
+                        resolver.update(uri, doneVals, null, null);
+                    }
+                } else {
+                    if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                        synchronized (pendingGalleryBillSaves) {
+                            if (pendingGalleryBillSaves.size() < 10) {
+                                pendingGalleryBillSaves.add(new String[]{ orderId, dataUrl, billSig, forceOverwrite ? "1" : "0" });
+                            }
+                        }
+                        runOnUiThread(() -> requestStartupStoragePermissionsInternal());
+                        return;
+                    }
+                    File picsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES);
+                    File sakuraDir = new File(picsDir, "Sakura Dry Cleaners");
+                    if (!sakuraDir.exists()) sakuraDir.mkdirs();
+                    File outFile = new File(sakuraDir, fileName);
+                    FileOutputStream fos = null;
+                    try {
+                        fos = new FileOutputStream(outFile);
+                        fos.write(imgBytes);
+                        fos.flush();
+                        savedOk = true;
+                    } finally {
+                        if (fos != null) { try { fos.close(); } catch (Exception ignored) {} }
+                    }
+                    if (savedOk) {
+                        MediaScannerConnection.scanFile(
+                            getApplicationContext(),
+                            new String[]{ outFile.getAbsolutePath() },
+                            new String[]{ mime },
+                            null
+                        );
+                    }
+                }
+
+                if (savedOk && billSig != null && !billSig.isEmpty()) {
+                    Set<String> nextSet = new HashSet<>();
+                    if (prevSet != null) nextSet.addAll(prevSet);
+                    nextSet.add(billSig);
+                    sp.edit().putStringSet("saved_bill_sigs", nextSet).apply();
+                }
+                notifyJsBillSaved(orderId, billSig, savedOk, false);
+            } catch (Exception e) {
+                notifyJsBillSaved(orderId, billSig, false, false);
+            }
+        }).start();
+    }
+
     private void maybeRequestQueuedNotificationPerm() {
-        if (!pendingNotifPermQueued || permRequestInFlight) return;
+        if (!pendingNotifPermQueued || permRequestInFlight) {
+            maybeRequestQueuedStoragePerm();
+            return;
+        }
         pendingNotifPermQueued = false;
-        if (SakuraNotificationHelper.hasNotificationPermission(getApplicationContext())) return;
+        if (SakuraNotificationHelper.hasNotificationPermission(getApplicationContext())) {
+            maybeRequestQueuedStoragePerm();
+            return;
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             SharedPreferences sp = getSharedPreferences(SakuraNotificationHelper.PREFS_NAME, MODE_PRIVATE);
             int askedCount = sp.getInt("notif_asked_count", 0);
@@ -1098,6 +1316,11 @@ public class MainActivity extends BridgeActivity {
             }
         } else if (requestCode == REQ_MEDIA_PERM) {
             maybeRequestQueuedNotificationPerm();
+        } else if (requestCode == REQ_STORAGE_PERM) {
+            if (hasStartupStoragePermissions()) {
+                flushPendingGalleryBillSaves();
+            }
+            maybeRequestQueuedNotificationPerm();
         } else if (requestCode == REQ_NOTIF_PERM) {
             boolean granted = SakuraNotificationHelper.hasNotificationPermission(getApplicationContext());
             boolean permDenied = !granted && Build.VERSION.SDK_INT >= 33
@@ -1106,6 +1329,7 @@ public class MainActivity extends BridgeActivity {
             if (granted) {
                 SakuraNotificationHelper.syncServiceState(getApplicationContext());
             }
+            maybeRequestQueuedStoragePerm();
         }
     }
 
@@ -1280,6 +1504,16 @@ public class MainActivity extends BridgeActivity {
                     );
                 }
             });
+        }
+
+        @JavascriptInterface
+        public void requestStartupStoragePermission() {
+            runOnUiThread(() -> requestStartupStoragePermissionsInternal());
+        }
+
+        @JavascriptInterface
+        public void saveBillPhotoToGallery(String orderId, String dataUrl, String billSig, boolean forceOverwrite) {
+            saveBillPhotoToGalleryInternal(orderId, dataUrl, billSig, forceOverwrite);
         }
 
         @JavascriptInterface
