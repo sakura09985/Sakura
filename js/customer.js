@@ -336,6 +336,9 @@ function enterCustomerApp() {
   syncNativeNotificationConfig();
   window.__sakuraPwaNotifLaterSession = false;
   setTimeout(function () { checkAndPromptNotificationPermission(true); }, 950);
+  setTimeout(function () {
+    if (typeof autoSyncCustomerBillPhotosToGallery === 'function') autoSyncCustomerBillPhotosToGallery();
+  }, 1900);
   setTimeout(consumePendingAndroidNotifTap, 350);
   setTimeout(function () {
     if (typeof checkAndShowPendingFeedbackModal === 'function') checkAndShowPendingFeedbackModal();

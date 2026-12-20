@@ -921,11 +921,13 @@ function updateCloudBadgeUI() {
   if (!el) return;
   var offline = isAppOffline();
   if (offline) {
-    el.innerHTML = '<span style="display:inline-flex;align-items:center;gap:6px;"><span style="width:8px;height:8px;border-radius:50%;background:#EF4444;display:inline-block;flex-shrink:0;"></span><span>Offline</span></span>';
-    el.style.color = '#FCA5A5';
+    el.innerHTML = '<span style="width:9px;height:9px;border-radius:50%;background:#EF4444;box-shadow:0 0 8px rgba(239,68,68,0.8);display:inline-block;flex-shrink:0;"></span>';
+    el.setAttribute('title', 'Offline');
+    el.setAttribute('aria-label', 'Offline');
   } else {
-    el.innerHTML = '<span style="display:inline-flex;align-items:center;gap:6px;"><span style="width:8px;height:8px;border-radius:50%;background:#22C55E;display:inline-block;flex-shrink:0;"></span><span>Online</span></span>';
-    el.style.color = '#86EFAC';
+    el.innerHTML = '<span style="width:9px;height:9px;border-radius:50%;background:#22C55E;box-shadow:0 0 8px rgba(34,197,94,0.8);display:inline-block;flex-shrink:0;"></span>';
+    el.setAttribute('title', 'Online');
+    el.setAttribute('aria-label', 'Online');
   }
 }
 
@@ -1669,14 +1671,185 @@ function fetchOrderPhotosFromCloud(orderId, onDone) {
     if (onDone) onDone(ok);
   });
 }
-function openDirectPhotoLightbox(titleText, metaText, dataUrl) {
+var SAVED_BILLS_GALLERY_KEY = 'sakura_saved_bills_gallery_v1';
+var sakuraBillGalleryInFlight = {};
+var activeLightboxBillPayload = null;
+
+function getBillPhotoSignature(ord) {
+  if (!ord || !ord.orderId) return '';
+  var ts = String(ord.billPhotoSentAt || ord.billPhotoLoadedSentAt || '').trim();
+  if (!ts && ord.billPhotoDataUrl) {
+    ts = 'len' + String(ord.billPhotoDataUrl.length) + '_' + String(ord.billPhotoDataUrl.slice(-16));
+  }
+  return ord.orderId + '|' + (ts || 'v1');
+}
+
+function getSavedBillsGalleryMap() {
+  var m = readJSON(SAVED_BILLS_GALLERY_KEY, {});
+  return (m && typeof m === 'object' && !Array.isArray(m)) ? m : {};
+}
+
+function markBillSignatureSavedInGallery(sig) {
+  if (!sig) return;
+  var m = getSavedBillsGalleryMap();
+  m[sig] = Date.now();
+  var ks = Object.keys(m);
+  if (ks.length > 220) {
+    ks.sort(function (a, b) { return Number(m[b] || 0) - Number(m[a] || 0); });
+    var trimmed = {};
+    for (var i = 0; i < 160; i++) trimmed[ks[i]] = m[ks[i]];
+    m = trimmed;
+  }
+  writeJSON(SAVED_BILLS_GALLERY_KEY, m);
+}
+
+function triggerWebDataUrlDownload(orderId, dataUrl) {
+  if (!dataUrl) return false;
+  try {
+    var safeId = String(orderId || 'Order').replace(/[^A-Za-z0-9_-]/g, '');
+    var ext = 'jpg';
+    if (dataUrl.indexOf('image/png') !== -1) ext = 'png';
+    else if (dataUrl.indexOf('image/webp') !== -1) ext = 'webp';
+    var a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = 'Sakura_Bill_' + safeId + '.' + ext;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { try { document.body.removeChild(a); } catch (e) {} }, 250);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function saveBillPhotoToDeviceGallery(ord, forceManual) {
+  if (!ord || !ord.orderId || !ord.billPhotoDataUrl) return;
+  var sig = getBillPhotoSignature(ord);
+  var savedMap = getSavedBillsGalleryMap();
+  if (!forceManual && savedMap[sig]) return;
+
+  var br = null;
+  try { br = window.SakuraAndroid || window.Android || window.AndroidInterface; } catch (e) {}
+  if (br && typeof br.saveBillPhotoToGallery === 'function') {
+    try {
+      br.saveBillPhotoToGallery(String(ord.orderId), String(ord.billPhotoDataUrl), String(sig), !!forceManual);
+      return;
+    } catch (e) {}
+  }
+
+  if (forceManual) {
+    if (triggerWebDataUrlDownload(ord.orderId, ord.billPhotoDataUrl)) {
+      markBillSignatureSavedInGallery(sig);
+      showToast('🧾 Bill downloaded! Open Downloads/Gallery to scan QR in GPay.');
+    } else {
+      showToast('Long-press the bill image to save it to your gallery.');
+    }
+  }
+}
+
+window.__sakuraOnBillSavedToGallery = function (orderId, billSig, ok, alreadySaved) {
+  try {
+    if (billSig) delete sakuraBillGalleryInFlight[billSig];
+    if (ok) {
+      if (billSig) markBillSignatureSavedInGallery(billSig);
+      if (!alreadySaved) {
+        showToast('🧾 Bill (' + (orderId || '') + ') saved to Gallery — ready for GPay/UPI scan!');
+      }
+    }
+  } catch (e) {}
+};
+
+function autoSyncCustomerBillPhotosToGallery() {
+  try {
+    if (state.staffRole || !state.activePhone || !Array.isArray(state.orders)) return;
+    var myPh = normalizeIndianPhone10(state.activePhone);
+    if (!myPh) return;
+    var br = null;
+    try { br = window.SakuraAndroid || window.Android || window.AndroidInterface; } catch (e) {}
+    var hasNativeGallerySave = !!(br && typeof br.saveBillPhotoToGallery === 'function');
+    var savedMap = getSavedBillsGalleryMap();
+
+    var fetchedCount = 0;
+    for (var i = 0; i < state.orders.length; i++) {
+      var ord = state.orders[i];
+      if (!ord || !ord.orderId || ord.status === 'Cancelled' || ord.hiddenForCustomer) continue;
+      if (normalizeIndianPhone10(ord.customerPhone || '') !== myPh) continue;
+      var hasBill = !!(ord.billPhotoDataUrl || ord.hasBillPhoto);
+      if (!hasBill) continue;
+
+      var expectedTs = String(ord.billPhotoSentAt || '');
+      var loadedTs = String(ord.billPhotoLoadedSentAt || '');
+      var sig = getBillPhotoSignature(ord);
+      if (hasNativeGallerySave && savedMap[sig]) continue;
+      if (sakuraBillGalleryInFlight[sig]) continue;
+
+      var isFresh = !!ord.billPhotoDataUrl && (!expectedTs || loadedTs === expectedTs);
+      if (isFresh) {
+        if (hasNativeGallerySave) {
+          sakuraBillGalleryInFlight[sig] = Date.now();
+          saveBillPhotoToDeviceGallery(ord, false);
+        }
+      } else if (fetchedCount < 3 && !isAppOffline()) {
+        fetchedCount++;
+        sakuraBillGalleryInFlight[sig] = Date.now();
+        (function (targetOrd, targetSig) {
+          orderPhotosFetchedMap[targetOrd.orderId] = 0;
+          fetchOrderPhotosFromCloud(targetOrd.orderId, function () {
+            var latestOrd = (state.orders || []).find(function (x) { return x && x.orderId === targetOrd.orderId; }) || targetOrd;
+            if (latestOrd && latestOrd.billPhotoDataUrl) {
+              var finalSig = getBillPhotoSignature(latestOrd);
+              if (hasNativeGallerySave) {
+                saveBillPhotoToDeviceGallery(latestOrd, false);
+              } else {
+                delete sakuraBillGalleryInFlight[targetSig];
+              }
+              if (finalSig !== targetSig) delete sakuraBillGalleryInFlight[targetSig];
+            } else {
+              delete sakuraBillGalleryInFlight[targetSig];
+            }
+          });
+        })(ord, sig);
+      }
+    }
+  } catch (e) {}
+}
+
+function requestAppStoragePermissionOnStartup() {
+  if (window.__sakuraStartupStorageRequested) return;
+  window.__sakuraStartupStorageRequested = true;
+  try {
+    var br = window.SakuraAndroid || window.Android || window.AndroidInterface;
+    if (br && typeof br.requestStartupStoragePermission === 'function') {
+      br.requestStartupStoragePermission();
+      return;
+    }
+  } catch (e) {}
+  try {
+    if (navigator.storage && typeof navigator.storage.persist === 'function') {
+      navigator.storage.persist().catch(function () {});
+    }
+  } catch (e) {}
+}
+
+function openDirectPhotoLightbox(titleText, metaText, dataUrl, saveOrderObj) {
   if (!dataUrl) return;
   var img = document.getElementById('bill-lightbox-img');
   var ttl = document.getElementById('bill-lightbox-title');
   var meta = document.getElementById('bill-lightbox-meta');
+  var saveBtn = document.getElementById('bill-lightbox-save-btn');
   if (ttl) ttl.textContent = titleText || '🧾 Bill Preview';
   if (meta) meta.textContent = metaText || '';
   if (img) img.src = dataUrl;
+  activeLightboxBillPayload = saveOrderObj ? { orderObj: saveOrderObj, dataUrl: dataUrl } : null;
+  if (saveBtn) {
+    saveBtn.style.display = saveOrderObj ? 'inline-flex' : 'none';
+    saveBtn.onclick = function () {
+      if (activeLightboxBillPayload && activeLightboxBillPayload.orderObj) {
+        saveBillPhotoToDeviceGallery(activeLightboxBillPayload.orderObj, true);
+      }
+    };
+  }
   openModal('modal-bill-lightbox');
 }
 function openBillLightboxForOrder(orderId, forceFresh) {
@@ -1686,7 +1859,8 @@ function openBillLightboxForOrder(orderId, forceFresh) {
     var amtPart = ord.finalBillAmount != null && Number(ord.finalBillAmount) > 0 ? ('Final Amount: ' + formatINR(ord.finalBillAmount) + ' • ') : '';
     var payPart = ord.paymentStatus === 'Paid' ? ('✅ Paid' + (ord.paymentMode ? (' (' + ord.paymentMode + ')') : '')) : '⏳ Unpaid';
     var sentPart = ord.billPhotoSentAt ? (' • Updated ' + new Date(ord.billPhotoSentAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })) : '';
-    openDirectPhotoLightbox('🧾 Bill • ' + ord.orderId, amtPart + payPart + sentPart, ord.billPhotoDataUrl || '');
+    openDirectPhotoLightbox('🧾 Bill • ' + ord.orderId, amtPart + payPart + sentPart, ord.billPhotoDataUrl || '', ord);
+    if (!state.staffRole) saveBillPhotoToDeviceGallery(ord, false);
   }
   var expectedSentAt = String(ord.billPhotoSentAt || '');
   var loadedSentAt = String(ord.billPhotoLoadedSentAt || '');
@@ -1953,6 +2127,7 @@ function pullAllFromCloud(showFeedback, onComplete) {
             }
           }
         }
+        autoSyncCustomerBillPhotosToGallery();
       }
 
       if (!needCustomers) {

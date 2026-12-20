@@ -33,14 +33,14 @@ function ensureStaffModuleLoaded(roleArg, onReadyArg) {
   var role = (typeof roleArg === 'string' && roleArg) ? roleArg.toLowerCase() : String(state.staffRole || 'admin').toLowerCase();
   var onReady = (typeof roleArg === 'function') ? roleArg : onReadyArg;
   var needed = [];
-  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=23-36');
+  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=23-37');
   if (role === 'rider') {
-    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=23-36');
+    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=23-37');
   } else if (role === 'employee') {
-    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=23-36');
+    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=23-37');
   } else {
-    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=23-36');
-    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=23-36');
+    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=23-37');
+    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=23-37');
   }
   if (!needed.length) {
     if (onReady) onReady();
@@ -485,6 +485,9 @@ syncAllLogos(window.SAKURA_ACTIVE_LOGO, true);
 updateCloudBadgeUI();
 initSilentPWA();
 syncNativeNotificationConfig();
+if (typeof requestAppStoragePermissionOnStartup === 'function') {
+  setTimeout(requestAppStoragePermissionOnStartup, 650);
+}
 pullAllFromCloud(false);
 startFirebaseLiveStream();
 setTimeout(consumePendingAndroidNotifTap, 1900);
@@ -511,7 +514,7 @@ function ensureChatbotModuleLoaded(onReady) {
     if (onReady) onReady();
     return;
   }
-  loadScriptsSequential(['./js/chatbot.js?v=23-36'], function () {
+  loadScriptsSequential(['./js/chatbot.js?v=23-37'], function () {
     if (onReady) { try { onReady(); } catch (err) {} }
   }, function () {
     showToast('Could not open support chat. Please check your connection.');
