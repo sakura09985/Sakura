@@ -1199,7 +1199,9 @@ function installRiderVerificationGateWrapper() {
         renderRiderVerificationLockScreen();
         return;
       }
-      return origRender.apply(this, arguments);
+      var res = origRender.apply(this, arguments);
+      try { injectScheduledPickupBadgesInRiderPortal(); } catch (er) {}
+      return res;
     };
     wrapped.__sakuraVerifyWrapped = true;
     window.renderRiderPortal = wrapped;
@@ -1274,3 +1276,36 @@ document.addEventListener('click', function (e) {
     });
   }
 });
+
+
+function injectScheduledPickupBadgesInRiderPortal() {
+  if (state.staffRole !== 'rider') return;
+  var bodyEl = document.getElementById('staff-portal-body');
+  if (!bodyEl || !Array.isArray(state.orders)) return;
+  var schedOrders = state.orders.filter(function (o) {
+    return o && o.orderId && typeof getOrderScheduledPickupText === 'function' && getOrderScheduledPickupText(o);
+  });
+  if (!schedOrders.length) return;
+  var cards = bodyEl.querySelectorAll('.card');
+  for (var i = 0; i < cards.length; i++) {
+    var card = cards[i];
+    if (card.getAttribute('data-sched-badge-injected') === '1') continue;
+    var txt = card.textContent || '';
+    for (var j = 0; j < schedOrders.length; j++) {
+      var o = schedOrders[j];
+      if (txt.indexOf(o.orderId) !== -1) {
+        var pill = document.createElement('div');
+        pill.className = 'sched-order-pill';
+        pill.style.marginTop = '4px';
+        pill.textContent = '📅 Scheduled Pickup: ' + getOrderScheduledPickupText(o);
+        if (card.firstElementChild && card.firstElementChild.nextSibling) {
+          card.insertBefore(pill, card.firstElementChild.nextSibling);
+        } else {
+          card.appendChild(pill);
+        }
+        card.setAttribute('data-sched-badge-injected', '1');
+        break;
+      }
+    }
+  }
+}

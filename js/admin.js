@@ -275,6 +275,7 @@ function buildAdminHomeDetailHtml(categoryKey) {
               '</div>' +
               '<div style="font-size:13.5px;font-weight:800;margin-top:3px;">' + esc(ord.customerName) + ' • +91 ' + esc(ord.customerPhone) + '</div>' +
               '<div style="font-size:11.5px;color:var(--muted);margin-top:1px;">🕒 ' + esc(createdTxt) + ' • 📍 ' + esc(ord.addressText) + '</div>' +
+              (getOrderScheduledPickupText(ord) ? '<div class="sched-order-pill" style="margin-top:5px;margin-bottom:2px;">📅 Scheduled: ' + esc(getOrderScheduledPickupText(ord)) + '</div>' : '') +
             '</div>' +
             renderStaffDeliveryBadge(ord.deliveryType, ord.createdAt) +
           '</div>' +
@@ -527,6 +528,7 @@ function buildAdminRiderPageHtml() {
               '<strong>' + esc(ord.orderId) + ' • ' + esc(ord.customerName) + '</strong>' +
               renderStaffDeliveryBadge(ord.deliveryType, ord.createdAt) +
             '</div>' +
+            (getOrderScheduledPickupText(ord) ? '<div class="sched-order-pill">📅 Scheduled: ' + esc(getOrderScheduledPickupText(ord)) + '</div>' : '') +
             '<div style="font-size:12px;color:var(--muted);margin-bottom:6px;">📍 ' + esc(ord.addressText) + '</div>' +
             '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
               '<span class="status-pill">' + esc(ord.status) + '</span>' +
@@ -948,6 +950,7 @@ function buildAdminOrderFullPageHtml(ord) {
           renderStaffDeliveryBadge(ord.deliveryType, ord.createdAt, 24) +
         '</div>' +
         renderFirstOrderBadgeHtml(ord, false) +
+        (getOrderScheduledPickupText(ord) ? '<div class="sched-order-pill" style="margin-top:4px;">📅 Scheduled Pickup: ' + esc(getOrderScheduledPickupText(ord)) + '</div>' : '') +
         '<div style="font-size:12.5px;color:var(--text-secondary);margin:4px 0;">📍 ' + esc(ord.addressLabel ? (ord.addressLabel + ': ') : '') + esc(ord.addressText || '') + '</div>' +
         '<div style="font-size:12px;color:var(--royal-deep);font-weight:800;margin-bottom:8px;">🚚 ' + (ord.distanceKm != null ? (Number(ord.distanceKm).toFixed(2) + ' km • ') : '') + (delFee === 0 ? 'Free Delivery' : '₹' + delFee + ' Delivery') + '</div>' +
         (ord.note ? '<div style="font-size:12px;color:#B45309;font-weight:700;padding:6px 9px;border-radius:8px;background:#FFFBEB;border:1px solid #FDE68A;margin-bottom:8px;">📝 Note: ' + esc(ord.note) + '</div>' : '') +
@@ -1066,6 +1069,7 @@ function buildAdminOrdersHtml() {
           '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">' +
             '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">' +
               renderStaffDeliveryBadge(ord.deliveryType, ord.createdAt, 24) +
+              (getOrderScheduledPickupText(ord) ? '<span style="font-size:10.5px;font-weight:800;color:#1D4ED8;background:rgba(37,99,235,0.12);border:1px solid rgba(37,99,235,0.4);padding:2px 7px;border-radius:999px;">📅 ' + esc(getOrderScheduledPickupText(ord)) + '</span>' : '') +
               (hasDraft ? '<span style="font-size:10.5px;font-weight:800;color:#B45309;background:#FEF3C7;border:1px solid #F59E0B;padding:2px 7px;border-radius:999px;">📝 Bill Draft</span>' : (hasBill ? '<span style="font-size:10.5px;font-weight:800;color:var(--green);background:rgba(22,163,74,0.12);border:1px solid rgba(22,163,74,0.35);padding:2px 7px;border-radius:999px;">🧾 Bill Sent</span>' : '')) +
               (pendPhCnt > 0 ? '<span style="font-size:10.5px;font-weight:800;color:#B45309;background:#FEF3C7;border:1px solid #F59E0B;padding:2px 7px;border-radius:999px;">📷 ' + pendPhCnt + ' Photo</span>' : '') +
             '</div>' +
@@ -3457,6 +3461,7 @@ function buildAdminArchiveHtml() {
               '<span class="status-pill" style="font-size:10.5px;">' + esc(rec.status || '') + '</span>' +
             '</div>' +
             '<div style="font-size:11.5px;color:var(--muted);margin-bottom:5px;">' + esc(rec.customerName || 'Customer') + (rec.customerPhone ? (' • ' + esc(rec.customerPhone)) : '') + (dtStr ? (' • ' + esc(dtStr)) : '') + '</div>' +
+            (rec.scheduledPickupLabel ? '<div class="sched-order-pill">📅 Scheduled: ' + esc(rec.scheduledPickupLabel) + '</div>' : '') +
             '<div style="font-size:12px;font-weight:700;color:var(--black);margin-bottom:6px;">👕 ' + itemsHtml + '</div>' +
             '<div style="display:flex;gap:6px;flex-wrap:wrap;">' + vBadge + rBadge + '</div>' +
             evsHtml +

@@ -328,6 +328,112 @@ var ORDER_COOLDOWN_MS = 10000;        // 10s minimum gap between consecutive / i
 var ORDER_CONFIRM_WINDOW_MS = 30000;  // 30s order confirmation window
 var ORDER_EDIT_WINDOW_MS = 30000;     // 30s customer edit order window (pauses while editing!)
 
+
+/* =========================================================
+   SCHEDULE PICKUP DATE & TIME SLOT ENGINE (v23.35)
+   ========================================================= */
+var SAKURA_PICKUP_SLOTS = [
+  { id: '09_11', label: '09:00 AM – 11:00 AM', startHour: 9, endHour: 11 },
+  { id: '11_13', label: '11:00 AM – 01:00 PM', startHour: 11, endHour: 13 },
+  { id: '13_15', label: '01:00 PM – 03:00 PM', startHour: 13, endHour: 15 },
+  { id: '15_17', label: '03:00 PM – 05:00 PM', startHour: 15, endHour: 17 },
+  { id: '17_19', label: '05:00 PM – 07:00 PM', startHour: 17, endHour: 19 },
+  { id: '19_21', label: '07:00 PM – 09:00 PM', startHour: 19, endHour: 21 }
+];
+
+function getLocalIsoDateByOffset(daysOffset) {
+  var d = new Date();
+  d.setHours(12, 0, 0, 0);
+  d.setDate(d.getDate() + Number(daysOffset || 0));
+  var y = d.getFullYear();
+  var m = String(d.getMonth() + 1).padStart(2, '0');
+  var day = String(d.getDate()).padStart(2, '0');
+  return y + '-' + m + '-' + day;
+}
+
+function getAvailablePickupSlotsForDate(isoDate) {
+  var todayIso = getLocalIsoDateByOffset(0);
+  if (isoDate !== todayIso) return SAKURA_PICKUP_SLOTS.slice();
+  var now = new Date();
+  var nowMins = (now.getHours() * 60) + now.getMinutes();
+  // Allow booking a slot for Today if at least 45 minutes remain before slot end
+  return SAKURA_PICKUP_SLOTS.filter(function (s) {
+    return (s.endHour * 60) - nowMins >= 45;
+  });
+}
+
+function getAvailablePickupDates(daysCount) {
+  var count = Number(daysCount || 7);
+  var out = [];
+  var monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  for (var i = 0; i < count; i++) {
+    var iso = getLocalIsoDateByOffset(i);
+    if (i === 0 && getAvailablePickupSlotsForDate(iso).length === 0) continue;
+    var parts = iso.split('-');
+    var dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    var shortDate = dt.getDate() + ' ' + monthNames[dt.getMonth()];
+    var chipLabel = (i === 0) ? ('Today, ' + shortDate) : ((i === 1) ? ('Tomorrow, ' + shortDate) : (dayNames[dt.getDay()] + ', ' + shortDate));
+    out.push({ iso: iso, label: chipLabel });
+  }
+  return out;
+}
+
+function formatScheduledPickupLabel(isoDate, slotLabel) {
+  if (!isoDate || !slotLabel) return '';
+  var dates = getAvailablePickupDates(14);
+  for (var i = 0; i < dates.length; i++) {
+    if (dates[i].iso === isoDate) return dates[i].label + ' • ' + slotLabel;
+  }
+  try {
+    var parts = String(isoDate).split('-');
+    var dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    var nice = dt.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+    return nice + ' • ' + slotLabel;
+  } catch (e) {
+    return isoDate + ' • ' + slotLabel;
+  }
+}
+
+function ensureValidScheduledPickupSelection() {
+  var dates = getAvailablePickupDates(7);
+  if (!dates.length) return { date: '', slot: '', label: '' };
+  var curDate = String(state.scheduledPickupDate || '');
+  var dateOk = dates.some(function (d) { return d.iso === curDate; });
+  if (!dateOk) {
+    curDate = dates[0].iso;
+    state.scheduledPickupDate = curDate;
+  }
+  var slots = getAvailablePickupSlotsForDate(curDate);
+  if (!slots.length && dates.length > 1) {
+    curDate = dates[1].iso;
+    state.scheduledPickupDate = curDate;
+    slots = getAvailablePickupSlotsForDate(curDate);
+  }
+  var curSlot = String(state.scheduledPickupSlot || '');
+  var slotOk = slots.some(function (s) { return s.label === curSlot; });
+  if (!slotOk && slots.length) {
+    curSlot = slots[0].label;
+    state.scheduledPickupSlot = curSlot;
+  }
+  return {
+    date: curDate,
+    slot: curSlot,
+    label: formatScheduledPickupLabel(curDate, curSlot)
+  };
+}
+
+function getOrderScheduledPickupText(ord) {
+  if (!ord) return '';
+  if (ord.pickupMode === 'scheduled') {
+    if (ord.scheduledPickupLabel) return String(ord.scheduledPickupLabel);
+    if (ord.scheduledPickupDate && ord.scheduledPickupSlot) {
+      return formatScheduledPickupLabel(ord.scheduledPickupDate, ord.scheduledPickupSlot);
+    }
+  }
+  return '';
+}
+
 function isOnsiteUpholsteryItem(entry) {
   if (!entry) return false;
   var nm = String(entry.name || '');
@@ -630,6 +736,9 @@ var state = {
   staffMemberId: localStorage.getItem(KEYS.STAFF_MEMBER_ID) || '',
   staffMemberName: localStorage.getItem(KEYS.STAFF_MEMBER_NAME) || '',
   deliveryType: 'Standard',
+  pickupMode: 'instant',
+  scheduledPickupDate: '',
+  scheduledPickupSlot: '',
   selectedCategoryId: 'ALL',
   selectedService: 'All',
   searchQuery: '',
@@ -1056,6 +1165,8 @@ function recordOrderInPermanentLedger(ord, extraEventText) {
     updatedAt: nowIso,
     status: ord.status || prev.status || 'Pickup Requested',
     deliveryType: ord.deliveryType || prev.deliveryType || 'Standard',
+    pickupMode: ord.pickupMode || prev.pickupMode || 'instant',
+    scheduledPickupLabel: ord.scheduledPickupLabel || prev.scheduledPickupLabel || '',
     customerName: ord.customerName || prev.customerName || '',
     customerPhone: ord.customerPhone || prev.customerPhone || '',
     addressText: ord.addressText || prev.addressText || '',
@@ -1636,7 +1747,7 @@ function computeStateFingerprint() {
       s: state.settings,
       cLen: (state.catalog || []).length, cVer: getLocalCatalogVer(),
       o: (state.orders || []).map(function (x) {
-        return [x.orderId, x.status, x.hiddenForCustomer, x.editedAt, x.cancelPendingUntil, x.deliveryType, x.addressText, x.note, x.riderAppointed, x.riderArrivedAtLocation, x.riderDamageChecked, x.handoverConfirmed, x.vendorReceived, x.vendorReadyAt, x.shopReturnConfirmed, x.vendorIssueNote, !!x.outForDelivery, x.riderDeliveryArrived, x.paymentStatus, x.paymentMode, x.finalBillAmount, !!x.hasBillPhoto, x.billPhotoSentAt, x.assignedEmployeeId, x.assignedVendorName, !!(x.customerFeedback && x.customerFeedback.rating), !!x.feedbackDismissedByCustomer, (x.items || []).length, Number(x.photoCount || (x.photos || []).length), Number(x.pendingPhotoCount || (x.pendingPhotos || []).length)];
+        return [x.orderId, x.status, x.hiddenForCustomer, x.editedAt, x.cancelPendingUntil, x.deliveryType, x.pickupMode, x.scheduledPickupLabel, x.addressText, x.note, x.riderAppointed, x.riderArrivedAtLocation, x.riderDamageChecked, x.handoverConfirmed, x.vendorReceived, x.vendorReadyAt, x.shopReturnConfirmed, x.vendorIssueNote, !!x.outForDelivery, x.riderDeliveryArrived, x.paymentStatus, x.paymentMode, x.finalBillAmount, !!x.hasBillPhoto, x.billPhotoSentAt, x.assignedEmployeeId, x.assignedVendorName, !!(x.customerFeedback && x.customerFeedback.rating), !!x.feedbackDismissedByCustomer, (x.items || []).length, Number(x.photoCount || (x.photos || []).length), Number(x.pendingPhotoCount || (x.pendingPhotos || []).length)];
       }),
       rl: state.riderLive ? [state.riderLive.active, state.riderLive.lat, state.riderLive.lng, state.riderLive.updatedAt] : null,
       rCnt: Object.keys(state.referrals || {}).length,

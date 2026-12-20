@@ -446,7 +446,7 @@ function refreshCustomerUI() {
     instLine.textContent = '🚚 ' + delInfo.label;
     if (instBtn) {
       instBtn.disabled = false;
-      instBtn.textContent = '⚡ Book Instant Pickup';
+      instBtn.textContent = (state.pickupMode === 'scheduled') ? '📅 Schedule Pickup' : '⚡ Book Instant Pickup';
     }
   }
   document.getElementById('home-express-pct').textContent = state.settings.expressSurchargePct;
@@ -456,6 +456,7 @@ function refreshCustomerUI() {
 
   if (window.SakuraWeather && typeof window.SakuraWeather.updateForContext === 'function') window.SakuraWeather.updateForContext(addr, false);
   syncDeliveryToggles();
+  syncPickupScheduleUI();
   updateCartBadge();
   renderQuickCategoryGrid();
   renderCatalog();
@@ -466,6 +467,50 @@ function syncDeliveryToggles() {
   var opts = document.querySelectorAll('.delivery-toggle .delivery-opt[data-delivery]');
   for (var i = 0; i < opts.length; i++) {
     opts[i].classList.toggle('active', opts[i].getAttribute('data-delivery') === state.deliveryType);
+  }
+}
+
+function syncPickupScheduleUI() {
+  var isSched = state.pickupMode === 'scheduled';
+  var modeBtns = document.querySelectorAll('[data-pickup-mode]');
+  for (var i = 0; i < modeBtns.length; i++) {
+    modeBtns[i].classList.toggle('active', modeBtns[i].getAttribute('data-pickup-mode') === (isSched ? 'scheduled' : 'instant'));
+  }
+
+  var homeBox = document.getElementById('home-schedule-picker-box');
+  var cartBox = document.getElementById('cart-schedule-picker-box');
+  if (homeBox) homeBox.style.display = isSched ? 'block' : 'none';
+  if (cartBox) cartBox.style.display = isSched ? 'block' : 'none';
+
+  if (isSched && typeof ensureValidScheduledPickupSelection === 'function') {
+    var sel = ensureValidScheduledPickupSelection();
+    var dates = getAvailablePickupDates(7);
+    var slots = getAvailablePickupSlotsForDate(sel.date);
+
+    var datesHtml = dates.map(function (d) {
+      return '<button type="button" class="sched-date-chip' + (d.iso === sel.date ? ' active' : '') + '" data-sched-date="' + esc(d.iso) + '">' + esc(d.label) + '</button>';
+    }).join('');
+    var slotsHtml = slots.map(function (s) {
+      return '<button type="button" class="sched-slot-chip' + (s.label === sel.slot ? ' active' : '') + '" data-sched-slot="' + esc(s.label) + '">' + esc(s.label) + '</button>';
+    }).join('');
+
+    var hDates = document.getElementById('home-sched-dates');
+    var hSlots = document.getElementById('home-sched-slots');
+    var cDates = document.getElementById('cart-sched-dates');
+    var cSlots = document.getElementById('cart-sched-slots');
+    if (hDates) hDates.innerHTML = datesHtml;
+    if (hSlots) hSlots.innerHTML = slotsHtml;
+    if (cDates) cDates.innerHTML = datesHtml;
+    if (cSlots) cSlots.innerHTML = slotsHtml;
+  }
+
+  var instBtn = document.getElementById('instant-pickup-btn');
+  if (instBtn && !instBtn.disabled) {
+    instBtn.textContent = isSched ? '📅 Schedule Pickup' : '⚡ Book Instant Pickup';
+  }
+  var cartBtn = document.getElementById('submit-whatsapp-order-btn');
+  if (cartBtn && !cartBtn.disabled) {
+    cartBtn.textContent = isSched ? '📅 Schedule Pickup Order' : '✓ Place Pickup Order';
   }
 }
 
@@ -801,8 +846,9 @@ function renderCart() {
     cartDistEl.textContent = delInfo.label;
     if (cartSubmitBtn) {
       cartSubmitBtn.disabled = false;
-      cartSubmitBtn.textContent = '✓ Place Pickup Order';
+      cartSubmitBtn.textContent = (state.pickupMode === 'scheduled') ? '📅 Schedule Pickup Order' : '✓ Place Pickup Order';
     }
+    syncPickupScheduleUI();
   }
 
   state.cart = normalizeCartState(state.cart);
@@ -965,22 +1011,24 @@ function playSakuraConfirmChime() {
   } catch (e) {}
 }
 
-function showOrderConfirmedOverlay(orderId, deliveryType, deliveryFee, upholsteryMode) {
+function showOrderConfirmedOverlay(orderId, deliveryType, deliveryFee, upholsteryMode, scheduledLabel) {
   var ov = document.getElementById('order-confirm-overlay');
   var hl = document.getElementById('confirm-overlay-headline');
   var pill = document.getElementById('confirm-overlay-pill');
   var tag = document.getElementById('confirm-overlay-tagline');
   var isUphOnly = upholsteryMode === 'upholstery_only';
-  var feeTxt = Number(deliveryFee || 0) === 0 ? 'Free Visit' : ('₹' + Number(deliveryFee) + ' Visit');
-  if (hl) hl.textContent = isUphOnly ? 'Upholstery Booking Confirmed!' : 'Pickup Confirmed!';
+  var isSched = !!scheduledLabel;
+  if (hl) hl.textContent = isUphOnly ? 'Upholstery Booking Confirmed!' : (isSched ? 'Pickup Scheduled!' : 'Pickup Confirmed!');
   if (pill) {
     pill.textContent = isUphOnly
       ? (orderId + ' • Onsite Upholstery • 2-Member Team')
-      : (orderId + ' • ' + (deliveryType || 'Standard') + ' • ' + (Number(deliveryFee || 0) === 0 ? 'Free Delivery' : ('₹' + Number(deliveryFee) + ' Delivery')));
+      : (orderId + (isSched ? (' • 📅 ' + scheduledLabel) : '') + ' • ' + (deliveryType || 'Standard') + ' • ' + (Number(deliveryFee || 0) === 0 ? 'Free Delivery' : ('₹' + Number(deliveryFee) + ' Delivery')));
   }
   if (tag) {
     if (isUphOnly) {
       tag.textContent = 'Your onsite upholstery slot will be assigned as soon as available. A 2-member specialist team will visit your location, and you will receive a message 1 hour prior to arrival.';
+    } else if (isSched) {
+      tag.textContent = 'Your doorstep pickup is scheduled for ' + scheduledLabel + '. Our Sakura rider will arrive during your chosen time slot.';
     } else {
       tag.textContent = (deliveryType === 'Express')
         ? 'Sit back & relax — our Sakura rider is on priority dispatch for your doorstep pickup.'
@@ -1286,6 +1334,8 @@ function createAndDispatchOrder(isInstantPickup, noteText, skipInstructionsGate,
     : 0;
   var lockedExpressRule = state.deliveryType === 'Express' ? 'pct_or_min50' : 'none';
   var uphMode = getOrderUpholsteryKind(snapshotItems);
+  var isSchedPickup = (state.pickupMode === 'scheduled') && (uphMode !== 'upholstery_only');
+  var schedInfo = isSchedPickup ? ensureValidScheduledPickupSelection() : { date: '', slot: '', label: '' };
   var nowPlacedMs = Date.now();
   var orderObj = {
     orderId: orderId,
@@ -1293,6 +1343,10 @@ function createAndDispatchOrder(isInstantPickup, noteText, skipInstructionsGate,
     confirmWindowEndMs: nowPlacedMs + ORDER_CONFIRM_WINDOW_MS,
     editWindowEndMs: nowPlacedMs + ORDER_EDIT_WINDOW_MS,
     upholsteryMode: uphMode,
+    pickupMode: (isSchedPickup && schedInfo.label) ? 'scheduled' : 'instant',
+    scheduledPickupDate: (isSchedPickup && schedInfo.date) ? schedInfo.date : '',
+    scheduledPickupSlot: (isSchedPickup && schedInfo.slot) ? schedInfo.slot : '',
+    scheduledPickupLabel: (isSchedPickup && schedInfo.label) ? schedInfo.label : '',
     pickupInstructionsAcceptedAt: placedIso,
     gpsVerifiedAt: placedIso,
     gpsAccuracyM: verifiedGpsFix.accuracy != null ? Math.round(Number(verifiedGpsFix.accuracy)) : null,
@@ -1329,15 +1383,28 @@ function createAndDispatchOrder(isInstantPickup, noteText, skipInstructionsGate,
     );
     showRoleNotification('admin', '🛋️ New Upholstery Booking (' + orderId + ')', cust.name + ' (' + cust.phone + ') • Onsite 2-Member Team • ' + addr.text, { orderId: orderId, eventType: 'order_placed' });
   } else {
+    var schedTxtNotif = orderObj.scheduledPickupLabel || '';
     showRoleNotification(
       'customer',
-      'Order Confirmed',
-      'Your pickup order (' + orderId + ') has been scheduled.',
+      schedTxtNotif ? 'Pickup Scheduled' : 'Order Confirmed',
+      schedTxtNotif
+        ? ('Your pickup order (' + orderId + ') is scheduled for ' + schedTxtNotif + '.')
+        : ('Your pickup order (' + orderId + ') has been scheduled.'),
       { orderId: orderId, targetPhone: cust.phone, eventType: 'order_placed', fireLocally: true, forceWhenVisible: true }
     );
-    showRoleNotification('admin', '🆕 New Order (' + orderId + ')', cust.name + ' (' + cust.phone + ') • ' + orderObj.deliveryType + (uphMode === 'mixed' ? ' + Upholstery' : '') + ' • ' + addr.text, { orderId: orderId, eventType: 'order_placed' });
+    showRoleNotification(
+      'admin',
+      (schedTxtNotif ? '📅 Scheduled Order (' : '🆕 New Order (') + orderId + ')',
+      cust.name + ' (' + cust.phone + ')' + (schedTxtNotif ? (' • 📅 ' + schedTxtNotif) : '') + ' • ' + orderObj.deliveryType + (uphMode === 'mixed' ? ' + Upholstery' : '') + ' • ' + addr.text,
+      { orderId: orderId, eventType: 'order_placed' }
+    );
     var __rNewLbl = (typeof tRider === 'function') ? tRider('r_notif_new_pickup') : ((state.settings && state.settings.riderLang === 'en') ? '🆕 New Pickup Order' : '🆕 नया पिकअप ऑर्डर');
-    showRoleNotification('rider', __rNewLbl + ' (' + orderId + ')', cust.name + ' (' + cust.phone + ') • ' + addr.text, { orderId: orderId, eventType: 'new_pickup' });
+    showRoleNotification(
+      'rider',
+      (schedTxtNotif ? '📅 ' : '') + __rNewLbl + ' (' + orderId + ')',
+      cust.name + ' (' + cust.phone + ')' + (schedTxtNotif ? (' • 📅 ' + schedTxtNotif) : '') + ' • ' + addr.text,
+      { orderId: orderId, eventType: 'new_pickup' }
+    );
   }
   updateFloatingRiderTrackerBar();
 
@@ -1351,7 +1418,11 @@ function createAndDispatchOrder(isInstantPickup, noteText, skipInstructionsGate,
 
   try { localStorage.setItem(LAST_ORDER_COOLDOWN_KEY, String(Date.now())); } catch (e) {}
   if (typeof onDispatched === 'function') { try { onDispatched(orderObj); } catch (e) {} }
-  showOrderConfirmedOverlay(orderId, orderObj.deliveryType, delInfo.fee, uphMode);
+  if (state.pickupMode === 'scheduled') {
+    state.pickupMode = 'instant';
+    syncPickupScheduleUI();
+  }
+  showOrderConfirmedOverlay(orderId, orderObj.deliveryType, delInfo.fee, uphMode, orderObj.scheduledPickupLabel || '');
 }
 
 var CANCEL_UNDO_WINDOW_MS = 30000;
@@ -1564,6 +1635,9 @@ function openCustomerEditOrderModal(orderId) {
     orderId: ord.orderId,
     pausedSec: Math.max(1, Math.ceil(pausedRemMs / 1000)),
     deliveryType: ord.deliveryType || 'Standard',
+    pickupMode: ord.pickupMode === 'scheduled' ? 'scheduled' : 'instant',
+    scheduledPickupDate: ord.scheduledPickupDate || '',
+    scheduledPickupSlot: ord.scheduledPickupSlot || '',
     addressLabel: ord.addressLabel || '',
     addressText: ord.addressText || '',
     lat: ord.lat,
@@ -1622,6 +1696,40 @@ function renderCustomerEditOrderModalBody() {
 
   body.innerHTML =
     '<div class="edit-timer-pause-pill">⏸️ Edit timer paused (' + Number(d.pausedSec || 30) + 's left until Save or Close)</div>' +
+    (function () {
+      var ceIsSched = d.pickupMode === 'scheduled';
+      var ceDates = getAvailablePickupDates(7);
+      if (ceIsSched && (!d.scheduledPickupDate || !ceDates.some(function (x) { return x.iso === d.scheduledPickupDate; })) && ceDates.length) {
+        d.scheduledPickupDate = ceDates[0].iso;
+      }
+      var ceSlots = d.scheduledPickupDate ? getAvailablePickupSlotsForDate(d.scheduledPickupDate) : [];
+      if (ceIsSched && (!d.scheduledPickupSlot || !ceSlots.some(function (x) { return x.label === d.scheduledPickupSlot; })) && ceSlots.length) {
+        d.scheduledPickupSlot = ceSlots[0].label;
+      }
+      return (
+        '<div class="form-group">' +
+          '<label class="form-label">Pickup Time</label>' +
+          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:' + (ceIsSched ? '8px' : '0') + ';">' +
+            '<button type="button" class="btn ' + (!ceIsSched ? 'btn-royal' : 'btn-outline') + ' btn-sm" data-ce-pickup-mode="instant">⚡ Instant Pickup</button>' +
+            '<button type="button" class="btn ' + (ceIsSched ? 'btn-royal' : 'btn-outline') + ' btn-sm" data-ce-pickup-mode="scheduled">📅 Schedule Pickup</button>' +
+          '</div>' +
+          (ceIsSched
+            ? '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">' +
+                '<select id="ce-sched-date-select" class="form-select" style="padding:7px 8px;font-size:12px;">' +
+                  ceDates.map(function (dt) {
+                    return '<option value="' + esc(dt.iso) + '"' + (dt.iso === d.scheduledPickupDate ? ' selected' : '') + '>' + esc(dt.label) + '</option>';
+                  }).join('') +
+                '</select>' +
+                '<select id="ce-sched-slot-select" class="form-select" style="padding:7px 8px;font-size:12px;">' +
+                  ceSlots.map(function (sl) {
+                    return '<option value="' + esc(sl.label) + '"' + (sl.label === d.scheduledPickupSlot ? ' selected' : '') + '>' + esc(sl.label) + '</option>';
+                  }).join('') +
+                '</select>' +
+              '</div>'
+            : '') +
+        '</div>'
+      );
+    })() +
     '<div class="form-group">' +
       '<label class="form-label">Delivery Speed</label>' +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
@@ -1782,7 +1890,7 @@ function renderCustomerOrders() {
           '<span>Total (' + esc(ord.deliveryType) + ')</span><strong>' + totVal + '</strong>' +
         '</div>';
     } else {
-      itemsHtml = '<div style="font-size:12.5px;color:var(--muted);">Instant Doorstep Pickup (' + esc(ord.deliveryType) + ' Delivery)</div>';
+      itemsHtml = '<div style="font-size:12.5px;color:var(--muted);">' + (ord.pickupMode === 'scheduled' ? 'Scheduled Doorstep Pickup' : 'Instant Doorstep Pickup') + ' (' + esc(ord.deliveryType) + ' Delivery)</div>';
     }
 
     var custBillHtml = '';
@@ -1865,6 +1973,7 @@ function renderCustomerOrders() {
         '</div>' +
         progBannerHtml +
         '<div style="font-size:11.5px;color:var(--muted);margin-bottom:4px;">' + esc(dateStr) + ' • ' + esc(ord.addressLabel) + (ord.editedAt ? ' • Edited' : '') + '</div>' +
+        (getOrderScheduledPickupText(ord) ? '<div class="sched-order-pill">📅 Scheduled Pickup: ' + esc(getOrderScheduledPickupText(ord)) + '</div>' : '') +
         '<div style="font-size:11.5px;color:var(--royal-deep);font-weight:700;margin-bottom:8px;">🚚 ' + esc(delBadge) + '</div>' +
         (ord.note ? '<div style="font-size:11.5px;color:#B45309;font-weight:700;margin-bottom:6px;">📝 ' + esc(ord.note) + '</div>' : '') +
         itemsHtml +
@@ -2698,6 +2807,21 @@ if (custEditModalBody) {
           ord.deliveryFee = dInfo.fee;
         }
       }
+      var ceDateSel = document.getElementById('ce-sched-date-select');
+      var ceSlotSel = document.getElementById('ce-sched-slot-select');
+      if (customerEditDraft.pickupMode === 'scheduled') {
+        var finalD = (ceDateSel && ceDateSel.value) ? ceDateSel.value : customerEditDraft.scheduledPickupDate;
+        var finalS = (ceSlotSel && ceSlotSel.value) ? ceSlotSel.value : customerEditDraft.scheduledPickupSlot;
+        ord.pickupMode = 'scheduled';
+        ord.scheduledPickupDate = finalD || '';
+        ord.scheduledPickupSlot = finalS || '';
+        ord.scheduledPickupLabel = formatScheduledPickupLabel(ord.scheduledPickupDate, ord.scheduledPickupSlot);
+      } else {
+        ord.pickupMode = 'instant';
+        ord.scheduledPickupDate = '';
+        ord.scheduledPickupSlot = '';
+        ord.scheduledPickupLabel = '';
+      }
       ord.deliveryType = customerEditDraft.deliveryType;
       ord.expressSurchargePct = ord.deliveryType === 'Express'
         ? Number(state.settings.expressSurchargePct != null ? state.settings.expressSurchargePct : 30)
@@ -3144,3 +3268,44 @@ if (custTopbarBackEl) {
     }
   });
 }
+
+
+document.addEventListener('click', function (e) {
+  var pmBtn = e.target.closest('[data-pickup-mode]');
+  if (pmBtn) {
+    state.pickupMode = pmBtn.getAttribute('data-pickup-mode') === 'scheduled' ? 'scheduled' : 'instant';
+    if (state.pickupMode === 'scheduled' && typeof ensureValidScheduledPickupSelection === 'function') {
+      ensureValidScheduledPickupSelection();
+    }
+    syncPickupScheduleUI();
+    return;
+  }
+  var sdBtn = e.target.closest('[data-sched-date]');
+  if (sdBtn) {
+    state.scheduledPickupDate = sdBtn.getAttribute('data-sched-date') || '';
+    if (typeof ensureValidScheduledPickupSelection === 'function') ensureValidScheduledPickupSelection();
+    syncPickupScheduleUI();
+    return;
+  }
+  var ssBtn = e.target.closest('[data-sched-slot]');
+  if (ssBtn) {
+    state.scheduledPickupSlot = ssBtn.getAttribute('data-sched-slot') || '';
+    syncPickupScheduleUI();
+    return;
+  }
+  var cePm = e.target.closest('[data-ce-pickup-mode]');
+  if (cePm && customerEditDraft) {
+    customerEditDraft.pickupMode = cePm.getAttribute('data-ce-pickup-mode') === 'scheduled' ? 'scheduled' : 'instant';
+    renderCustomerEditOrderModalBody();
+    return;
+  }
+});
+
+document.addEventListener('change', function (e) {
+  if (e.target && e.target.id === 'ce-sched-date-select' && customerEditDraft) {
+    customerEditDraft.scheduledPickupDate = e.target.value || '';
+    var newSlots = getAvailablePickupSlotsForDate(customerEditDraft.scheduledPickupDate);
+    customerEditDraft.scheduledPickupSlot = newSlots.length ? newSlots[0].label : '';
+    renderCustomerEditOrderModalBody();
+  }
+});
