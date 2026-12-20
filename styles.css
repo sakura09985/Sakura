@@ -3805,3 +3805,113 @@
       left: auto;
       right: -52px;
     }
+
+
+    /* Schedule Pickup Date & Time Slot Picker (v23.35) */
+    .schedule-picker-box {
+      padding: 10px;
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .schedule-picker-box.on-dark {
+      background: rgba(255, 255, 255, 0.05);
+      border-color: rgba(147, 197, 253, 0.25);
+    }
+    .sched-section-lbl {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .schedule-picker-box.on-dark .sched-section-lbl {
+      color: #93C5FD;
+    }
+    .sched-date-row {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+    .sched-date-row::-webkit-scrollbar { display: none; }
+    .sched-date-chip {
+      flex: 0 0 auto;
+      padding: 7px 11px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border);
+      background: var(--white);
+      color: var(--black);
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    .schedule-picker-box.on-dark .sched-date-chip {
+      background: #18181B;
+      color: #E4E4E7;
+      border-color: #3F3F46;
+    }
+    .sched-date-chip.active {
+      background: var(--royal) !important;
+      color: #FFFFFF !important;
+      border-color: var(--royal-bright) !important;
+      box-shadow: 0 3px 10px rgba(37, 99, 235, 0.35);
+    }
+    .sched-slot-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .sched-slot-chip {
+      padding: 8px 6px;
+      border-radius: 9px;
+      border: 1.5px solid var(--border);
+      background: var(--white);
+      color: var(--black);
+      font-size: 11.5px;
+      font-weight: 800;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    .schedule-picker-box.on-dark .sched-slot-chip {
+      background: #18181B;
+      color: #E4E4E7;
+      border-color: #3F3F46;
+    }
+    .sched-slot-chip.active {
+      background: var(--royal) !important;
+      color: #FFFFFF !important;
+      border-color: var(--royal-bright) !important;
+      box-shadow: 0 3px 10px rgba(37, 99, 235, 0.35);
+    }
+    .sched-order-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #1D4ED8;
+      background: rgba(37, 99, 235, 0.10);
+      border: 1px solid rgba(37, 99, 235, 0.35);
+      padding: 4px 9px;
+      border-radius: 8px;
+      margin-bottom: 6px;
+      line-height: 1.3;
+    }
+    [data-theme="dark"] .sched-order-pill {
+      color: #93C5FD;
+      background: rgba(37, 99, 235, 0.20);
+      border-color: rgba(59, 130, 246, 0.50);
+    }
