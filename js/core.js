@@ -333,12 +333,11 @@ var ORDER_EDIT_WINDOW_MS = 30000;     // 30s customer edit order window (pauses 
    SCHEDULE PICKUP DATE & TIME SLOT ENGINE (v23.35)
    ========================================================= */
 var SAKURA_PICKUP_SLOTS = [
-  { id: '09_11', label: '09:00 AM – 11:00 AM', startHour: 9, endHour: 11 },
-  { id: '11_13', label: '11:00 AM – 01:00 PM', startHour: 11, endHour: 13 },
-  { id: '13_15', label: '01:00 PM – 03:00 PM', startHour: 13, endHour: 15 },
-  { id: '15_17', label: '03:00 PM – 05:00 PM', startHour: 15, endHour: 17 },
-  { id: '17_19', label: '05:00 PM – 07:00 PM', startHour: 17, endHour: 19 },
-  { id: '19_21', label: '07:00 PM – 09:00 PM', startHour: 19, endHour: 21 }
+  { id: '10_12', label: '10:00 AM – 12:00 PM', startHour: 10, endHour: 12 },
+  { id: '12_14', label: '12:00 PM – 02:00 PM', startHour: 12, endHour: 14 },
+  { id: '14_16', label: '02:00 PM – 04:00 PM', startHour: 14, endHour: 16 },
+  { id: '16_18', label: '04:00 PM – 06:00 PM', startHour: 16, endHour: 18 },
+  { id: '18_20', label: '06:00 PM – 08:00 PM', startHour: 18, endHour: 20 }
 ];
 
 function getLocalIsoDateByOffset(daysOffset) {
@@ -351,7 +350,16 @@ function getLocalIsoDateByOffset(daysOffset) {
   return y + '-' + m + '-' + day;
 }
 
+function isSundayIsoDate(isoDate) {
+  if (!isoDate) return false;
+  var parts = String(isoDate).split('-');
+  if (parts.length !== 3) return false;
+  var dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+  return dt.getDay() === 0;
+}
+
 function getAvailablePickupSlotsForDate(isoDate) {
+  if (!isoDate || isSundayIsoDate(isoDate)) return [];
   var todayIso = getLocalIsoDateByOffset(0);
   if (isoDate !== todayIso) return SAKURA_PICKUP_SLOTS.slice();
   var now = new Date();
@@ -367,11 +375,13 @@ function getAvailablePickupDates(daysCount) {
   var out = [];
   var monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  for (var i = 0; i < count; i++) {
+  var maxLookahead = count + 6;
+  for (var i = 0; i < maxLookahead && out.length < count; i++) {
     var iso = getLocalIsoDateByOffset(i);
-    if (i === 0 && getAvailablePickupSlotsForDate(iso).length === 0) continue;
     var parts = iso.split('-');
     var dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    if (dt.getDay() === 0) continue;
+    if (i === 0 && getAvailablePickupSlotsForDate(iso).length === 0) continue;
     var shortDate = dt.getDate() + ' ' + monthNames[dt.getMonth()];
     var chipLabel = (i === 0) ? ('Today, ' + shortDate) : ((i === 1) ? ('Tomorrow, ' + shortDate) : (dayNames[dt.getDay()] + ', ' + shortDate));
     out.push({ iso: iso, label: chipLabel });
