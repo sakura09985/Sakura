@@ -743,6 +743,9 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         permRequestInFlight = false;
+        if (hasLegacyWriteStoragePermission()) {
+            flushPendingGalleryBillSaves();
+        }
         notifyJsNotifPermission(SakuraNotificationHelper.hasNotificationPermission(getApplicationContext()), false);
         SakuraNotificationHelper.syncServiceState(getApplicationContext());
     }
@@ -1077,31 +1080,16 @@ public class MainActivity extends BridgeActivity {
         notifyJsGps(false, null, null, "Please enable Location in Settings", null);
     }
 
-    private String[] getRequiredStoragePermissionsForSdk() {
-        if (Build.VERSION.SDK_INT >= 33) {
-            return new String[]{ Manifest.permission.READ_MEDIA_IMAGES };
-        } else if (Build.VERSION.SDK_INT >= 29) {
-            return new String[]{ Manifest.permission.READ_EXTERNAL_STORAGE };
-        } else {
-            return new String[]{
-                Manifest.permission.READ_EXTERNAL_STORAGE,
-                Manifest.permission.WRITE_EXTERNAL_STORAGE
-            };
+    private boolean hasLegacyWriteStoragePermission() {
+        if (Build.VERSION.SDK_INT >= 29) {
+            // Android 10+ MediaStore writes directly to Pictures/Sakura Dry Cleaners with ZERO runtime permission!
+            return true;
         }
+        return ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
     }
 
-    private boolean hasStartupStoragePermissions() {
-        String[] req = getRequiredStoragePermissionsForSdk();
-        for (String p : req) {
-            if (ContextCompat.checkSelfPermission(MainActivity.this, p) != PackageManager.PERMISSION_GRANTED) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private void requestStartupStoragePermissionsInternal() {
-        if (hasStartupStoragePermissions()) {
+    private void requestLegacyStoragePermissionInternal(boolean isManualUserTap) {
+        if (hasLegacyWriteStoragePermission()) {
             flushPendingGalleryBillSaves();
             return;
         }
@@ -1109,17 +1097,14 @@ public class MainActivity extends BridgeActivity {
             pendingStoragePermQueued = true;
             return;
         }
-        String[] req = getRequiredStoragePermissionsForSdk();
+        String[] req = new String[]{ Manifest.permission.WRITE_EXTERNAL_STORAGE };
         SharedPreferences sp = getSharedPreferences(SakuraNotificationHelper.PREFS_NAME, MODE_PRIVATE);
         int askedCount = sp.getInt("storage_asked_count", 0);
-        boolean anyRat = false;
-        for (String p : req) {
-            if (ActivityCompat.shouldShowRequestPermissionRationale(MainActivity.this, p)) {
-                anyRat = true;
-                break;
+        boolean showRat = ActivityCompat.shouldShowRequestPermissionRationale(MainActivity.this, Manifest.permission.WRITE_EXTERNAL_STORAGE);
+        if (askedCount >= 1 && !showRat) {
+            if (isManualUserTap) {
+                openAppDetailsSettingsInternal();
             }
-        }
-        if (askedCount >= 1 && !anyRat) {
             return;
         }
         sp.edit().putInt("storage_asked_count", askedCount + 1).apply();
@@ -1130,7 +1115,7 @@ public class MainActivity extends BridgeActivity {
     private void maybeRequestQueuedStoragePerm() {
         if (!pendingStoragePermQueued || permRequestInFlight) return;
         pendingStoragePermQueued = false;
-        requestStartupStoragePermissionsInternal();
+        requestLegacyStoragePermissionInternal(false);
     }
 
     private void notifyJsBillSaved(final String orderId, final String billSig, final boolean ok, final boolean alreadySaved) {
@@ -1230,11 +1215,18 @@ public class MainActivity extends BridgeActivity {
                 } else {
                     if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
                         synchronized (pendingGalleryBillSaves) {
-                            if (pendingGalleryBillSaves.size() < 10) {
+                            boolean exists = false;
+                            for (String[] ex : pendingGalleryBillSaves) {
+                                if (ex != null && ex.length >= 3 && billSig != null && billSig.equals(ex[2])) {
+                                    exists = true;
+                                    break;
+                                }
+                            }
+                            if (!exists && pendingGalleryBillSaves.size() < 10) {
                                 pendingGalleryBillSaves.add(new String[]{ orderId, dataUrl, billSig, forceOverwrite ? "1" : "0" });
                             }
                         }
-                        runOnUiThread(() -> requestStartupStoragePermissionsInternal());
+                        runOnUiThread(() -> requestLegacyStoragePermissionInternal(forceOverwrite));
                         return;
                     }
                     File picsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES);
@@ -1317,7 +1309,7 @@ public class MainActivity extends BridgeActivity {
         } else if (requestCode == REQ_MEDIA_PERM) {
             maybeRequestQueuedNotificationPerm();
         } else if (requestCode == REQ_STORAGE_PERM) {
-            if (hasStartupStoragePermissions()) {
+            if (hasLegacyWriteStoragePermission()) {
                 flushPendingGalleryBillSaves();
             }
             maybeRequestQueuedNotificationPerm();
@@ -1508,7 +1500,7 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void requestStartupStoragePermission() {
-            runOnUiThread(() -> requestStartupStoragePermissionsInternal());
+            runOnUiThread(() -> requestLegacyStoragePermissionInternal(false));
         }
 
         @JavascriptInterface
