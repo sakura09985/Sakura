@@ -1910,7 +1910,12 @@ function renderCustomerOrders() {
             (hasFinalAmt ? '<div style="font-size:13.5px;font-weight:900;color:var(--black);">🧾 Final Bill: ' + formatINR(ord.finalBillAmount) + '</div>' : '<div style="font-size:13px;font-weight:800;">🧾 Official Bill Attached</div>') +
             '<div style="margin-top:3px;">' + payPillC + '</div>' +
           '</div>' +
-          (hasBillImg ? '<button type="button" class="btn btn-royal btn-sm" data-open-bill-lightbox="' + esc(ord.orderId) + '">🧾 View Bill</button>' : '') +
+          (hasBillImg
+            ? '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
+                '<button type="button" class="btn btn-royal btn-sm" data-open-bill-lightbox="' + esc(ord.orderId) + '">🧾 View Bill</button>' +
+                '<button type="button" class="btn btn-outline btn-sm" data-save-bill-order="' + esc(ord.orderId) + '">⬇️ Save Bill</button>' +
+              '</div>'
+            : '') +
         '</div>';
     }
     var pieceSummaryHtml = (!ord.items || !ord.items.length) && Number(ord.pieceCount || 0) > 0

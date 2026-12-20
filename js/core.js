@@ -1756,9 +1756,33 @@ window.__sakuraOnBillSavedToGallery = function (orderId, billSig, ok, alreadySav
       if (!alreadySaved) {
         showToast('🧾 Bill (' + (orderId || '') + ') saved to Gallery — ready for GPay/UPI scan!');
       }
+    } else {
+      showToast('Could not save bill to Gallery. Please allow Storage permission and try again.');
     }
   } catch (e) {}
 };
+
+function downloadOrSaveBillForOrder(orderId) {
+  var ord = (state.orders || []).find(function (o) { return o && o.orderId === orderId; });
+  if (!ord) return;
+  var expectedSentAt = String(ord.billPhotoSentAt || '');
+  var loadedSentAt = String(ord.billPhotoLoadedSentAt || '');
+  var isFreshCached = !!ord.billPhotoDataUrl && (!expectedSentAt || loadedSentAt === expectedSentAt);
+  if (isFreshCached) {
+    saveBillPhotoToDeviceGallery(ord, true);
+    return;
+  }
+  showToast('Saving bill to Gallery...');
+  orderPhotosFetchedMap[orderId] = 0;
+  fetchOrderPhotosFromCloud(orderId, function () {
+    var latestOrd = (state.orders || []).find(function (x) { return x && x.orderId === orderId; }) || ord;
+    if (latestOrd && latestOrd.billPhotoDataUrl) {
+      saveBillPhotoToDeviceGallery(latestOrd, true);
+    } else {
+      showToast('Bill photo could not be loaded. Please try again.');
+    }
+  });
+}
 
 function autoSyncCustomerBillPhotosToGallery() {
   try {
