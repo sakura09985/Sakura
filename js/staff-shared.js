@@ -40,6 +40,7 @@ function enterStaffRole(role) {
   if (typeof syncRiderBottomNavUI === 'function') syncRiderBottomNavUI();
   if (typeof syncEmployeeBottomNavUI === 'function') syncEmployeeBottomNavUI();
   syncNativeNotificationConfig();
+  window.__sakuraPwaNotifLaterSession = false;
   setTimeout(function () { checkAndPromptNotificationPermission(true); }, 950);
   setTimeout(consumePendingAndroidNotifTap, 350);
   ensureMandatoryLocationPermission(role.toUpperCase());

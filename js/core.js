@@ -2883,94 +2883,152 @@ function openNativeAppSettings(kind) {
   return false;
 }
 
-function attachOneTimeWebNotifGestureFallback() {
-  if (window.__sakuraWebNotifGestureBound) return;
-  if (typeof Notification === 'undefined' || Notification.permission !== 'default') return;
-  window.__sakuraWebNotifGestureBound = true;
-  var onFirstTap = function () {
-    window.__sakuraWebNotifGestureBound = false;
-    try {
-      if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-        Notification.requestPermission().then(function (perm) {
-          if (perm === 'granted') showToast('Notifications enabled!');
-        }).catch(function () {});
-      }
-    } catch (e) {}
-  };
-  document.addEventListener('pointerdown', onFirstTap, { once: true, passive: true });
+function openPwaTwoStepNotificationCard(isBlocked) {
+  var modal = document.getElementById('modal-enable-notifications');
+  if (!modal) return;
+  var copy = getNotifGateCopyForCurrentRole();
+  var titleEl = document.getElementById('notif-gate-title');
+  var descEl = document.getElementById('notif-gate-desc');
+  var statusEl = document.getElementById('notif-gate-status');
+  var allowBtn = document.getElementById('enable-notif-allow-btn');
+  var settingsBtn = document.getElementById('enable-notif-settings-btn');
+  var laterBtn = document.getElementById('enable-notif-later-btn');
+
+  if (titleEl) titleEl.textContent = copy.title;
+  if (descEl) descEl.textContent = copy.desc;
+  if (settingsBtn) settingsBtn.style.display = 'none'; // Never show dead Settings button in PWA!
+
+  if (isBlocked) {
+    var isIos = (typeof isIosDeviceUser === 'function') ? isIosDeviceUser() : /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    var guideTxt = isIos
+      ? 'Notifications are blocked. Open iPhone Settings -> Notifications -> Sakura Dry Cleaners -> Allow Notifications.'
+      : 'Notifications are blocked. Open Browser Site Settings -> Notifications -> Allow for Sakura.';
+    if (statusEl) {
+      statusEl.textContent = guideTxt;
+      statusEl.style.display = 'block';
+    }
+    if (allowBtn) allowBtn.style.display = 'none';
+    if (laterBtn) laterBtn.textContent = 'OK';
+  } else {
+    if (statusEl) {
+      statusEl.textContent = '';
+      statusEl.style.display = 'none';
+    }
+    if (allowBtn) {
+      allowBtn.textContent = copy.allow;
+      allowBtn.style.display = 'block';
+    }
+    if (laterBtn) laterBtn.textContent = copy.later;
+  }
+  modal.classList.add('open');
 }
 
-// Direct Native OS / Browser Notification Prompt (ZERO in-app modal popup!)
-// Repeats on EVERY app open and EVERY login until user Allows Notifications!
+// Android APK -> Direct Native OS Dialog / Settings (NO 2-step modal!)
+// Web / PWA / iOS Safari -> 2-Step Safe Pre-Prompt Card (prevents accidental permanent Block!)
 function checkAndPromptNotificationPermission(forceShow) {
   syncNativeNotificationConfig();
   var modal = document.getElementById('modal-enable-notifications');
-  if (modal) modal.classList.remove('open');
 
-  // Clear legacy persisted dismiss flag so native OS prompt / Android Settings works every time until granted
+  // Clear legacy persisted dismiss flag so prompt keeps working on every app open / login until granted
   try { localStorage.removeItem(KEYS.NOTIF_GATE_DISMISSED); } catch (e) {}
 
-  if (!isNotificationPermissionSupportedHere() || isNotificationPermissionGrantedNow()) return;
+  if (!isNotificationPermissionSupportedHere() || isNotificationPermissionGrantedNow()) {
+    if (modal) modal.classList.remove('open');
+    return;
+  }
   var termsScr = document.getElementById('screen-terms');
   if (termsScr && termsScr.classList.contains('active')) return;
 
-  // Short 2.5s burst guard prevents double-firing on the same screen, while still prompting on EVERY login & app open!
-  var nowTs = Date.now();
-  if (!forceShow && window.__sakuraLastNotifPromptAt && (nowTs - window.__sakuraLastNotifPromptAt) < 2500) {
-    return;
-  }
-  window.__sakuraLastNotifPromptAt = nowTs;
+  // 1. Native Android APK -> NEVER show 2-step modal; call direct OS System Dialog / Notification Settings!
+  var br = null;
+  try { br = window.SakuraAndroid || window.Android || window.AndroidInterface; } catch (e) {}
+  var isNativeApk = (typeof isRunningAsNativeApk === 'function' && isRunningAsNativeApk()) ||
+    !!(br && (typeof br.requestNotificationPermissionPrompt === 'function' || typeof br.ensureNotificationPermission === 'function'));
 
-  // 1. Native Android APK -> Direct OS System Dialog (or direct Android Notification Settings if previously denied)
-  try {
-    var br = window.SakuraAndroid || window.Android || window.AndroidInterface;
-    if (br && typeof br.requestNotificationPermissionPrompt === 'function') {
-      br.requestNotificationPermissionPrompt();
+  if (isNativeApk) {
+    if (modal) modal.classList.remove('open');
+    var nowTs = Date.now();
+    if (!forceShow && window.__sakuraLastNotifPromptAt && (nowTs - window.__sakuraLastNotifPromptAt) < 2500) {
       return;
     }
-    if (br && typeof br.ensureNotificationPermission === 'function') {
-      br.ensureNotificationPermission();
-      return;
-    }
-  } catch (e) {}
-
-  // 2. Web / PWA -> Direct Native Browser Notification Prompt
-  try {
-    if (typeof Notification !== 'undefined') {
-      if (Notification.permission === 'denied') {
-        if (forceShow) {
-          if (!openNativeAppSettings('notification')) {
-            showToast('Notifications are blocked. Please allow Notifications in your device/browser settings.');
-          }
-        }
+    window.__sakuraLastNotifPromptAt = nowTs;
+    try {
+      if (br && typeof br.requestNotificationPermissionPrompt === 'function') {
+        br.requestNotificationPermissionPrompt();
         return;
       }
-      if (Notification.permission === 'default' && typeof Notification.requestPermission === 'function') {
-        var reqRes = Notification.requestPermission();
-        if (reqRes && typeof reqRes.then === 'function') {
-          reqRes.then(function (perm) {
-            if (perm === 'granted') {
-              showToast('Notifications enabled!');
-            } else if (perm === 'default') {
-              attachOneTimeWebNotifGestureFallback();
-            }
-          }).catch(function () {
-            attachOneTimeWebNotifGestureFallback();
-          });
-        }
-        setTimeout(function () {
-          if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-            attachOneTimeWebNotifGestureFallback();
-          }
-        }, 900);
+      if (br && typeof br.ensureNotificationPermission === 'function') {
+        br.ensureNotificationPermission();
+        return;
       }
-    }
-  } catch (e) {}
+    } catch (e) {}
+    return;
+  }
+
+  // 2. Web / PWA / iOS Safari ONLY -> 2-Step Soft Pre-Prompt Card!
+  if (typeof Notification === 'undefined') return;
+  if (!forceShow && window.__sakuraPwaNotifLaterSession) return;
+  if (modal && modal.classList.contains('open')) return;
+
+  if (Notification.permission === 'denied') {
+    // Only remind blocked users on explicit login/forceShow so browsing stays smooth
+    if (forceShow) openPwaTwoStepNotificationCard(true);
+    return;
+  }
+  if (Notification.permission === 'default') {
+    openPwaTwoStepNotificationCard(false);
+  }
 }
 
+// Step 2: Trigger real native browser/iOS Notification.requestPermission() ONLY when user taps "Allow Notifications"
 function triggerAllowNotificationsAction() {
-  window.__sakuraLastNotifPromptAt = 0;
-  checkAndPromptNotificationPermission(true);
+  var modal = document.getElementById('modal-enable-notifications');
+  var br = null;
+  try { br = window.SakuraAndroid || window.Android || window.AndroidInterface; } catch (e) {}
+  if (br && typeof br.requestNotificationPermissionPrompt === 'function') {
+    if (modal) modal.classList.remove('open');
+    window.__sakuraLastNotifPromptAt = 0;
+    br.requestNotificationPermissionPrompt();
+    return;
+  }
+
+  if (typeof Notification === 'undefined') {
+    if (modal) modal.classList.remove('open');
+    return;
+  }
+  if (Notification.permission === 'granted') {
+    if (modal) modal.classList.remove('open');
+    showToast(getNotifGateCopyForCurrentRole().grantedToast);
+    return;
+  }
+  if (Notification.permission === 'denied') {
+    openPwaTwoStepNotificationCard(true);
+    return;
+  }
+
+  // Synchronous call inside click handler (required by iOS Safari 16.4+ PWA!)
+  try {
+    var handlePermResult = function (perm) {
+      if (perm === 'granted') {
+        if (modal) modal.classList.remove('open');
+        window.__sakuraPwaNotifLaterSession = false;
+        showToast(getNotifGateCopyForCurrentRole().grantedToast);
+      } else if (perm === 'denied') {
+        openPwaTwoStepNotificationCard(true);
+      } else {
+        if (modal) modal.classList.remove('open');
+        window.__sakuraPwaNotifLaterSession = true;
+      }
+    };
+    var reqRes = Notification.requestPermission(handlePermResult);
+    if (reqRes && typeof reqRes.then === 'function') {
+      reqRes.then(handlePermResult).catch(function () {
+        if (modal) modal.classList.remove('open');
+      });
+    }
+  } catch (e) {
+    if (modal) modal.classList.remove('open');
+  }
 }
 
 window.__sakuraOnNotifPermChanged = function (granted, permanentlyDenied) {
@@ -3600,7 +3658,7 @@ document.getElementById('enable-notif-settings-btn').addEventListener('click', f
 });
 document.getElementById('enable-notif-later-btn').addEventListener('click', function () {
   window.__sakuraNotifDismissedThisSession = true;
-  try { localStorage.setItem(KEYS.NOTIF_GATE_DISMISSED, '1'); } catch (e) {}
+  window.__sakuraPwaNotifLaterSession = true;
   var m = document.getElementById('modal-enable-notifications');
   if (m) m.classList.remove('open');
 });

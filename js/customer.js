@@ -334,6 +334,7 @@ function enterCustomerApp() {
   switchCustomerTab('home');
   refreshCustomerUI();
   syncNativeNotificationConfig();
+  window.__sakuraPwaNotifLaterSession = false;
   setTimeout(function () { checkAndPromptNotificationPermission(true); }, 950);
   setTimeout(consumePendingAndroidNotifTap, 350);
   setTimeout(function () {
