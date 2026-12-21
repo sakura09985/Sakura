@@ -12,7 +12,7 @@
   <link id="sakura-favicon" rel="icon" type="image/png" href="./icon-192.png" />
   <link id="sakura-apple-icon" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="sakura-manifest" rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css?v=23-39" />
+  <link rel="stylesheet" href="./styles.css?v=23-41" />
 
   <script>
     (function () {
@@ -224,14 +224,14 @@
 
             <details id="login-optional-loc-details" style="margin-bottom:12px;padding:10px 12px;border-radius:12px;background:var(--pearl);border:1px solid var(--border);">
               <summary style="font-size:12.5px;font-weight:800;color:var(--royal-deep);cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                <span><span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="14" height="17" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.1" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.3"/></svg></span> Add Doorstep Pin &amp; Address Now (Optional)</span>
+                <span><span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="14" height="17" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.3" fill="#FFFFFF"/></svg></span> Add Doorstep Pin &amp; Address Now (Optional)</span>
                 <span style="font-size:11px;color:var(--muted);">Skip for now ▾</span>
               </summary>
               <div style="margin-top:10px;">
                 <div class="form-group">
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
                     <label class="form-label" style="margin-bottom:0;">Doorstep Location Pin (Optional)</label>
-                    <button type="button" id="login-gps-btn" class="btn btn-royal btn-sm"><span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="14" height="17" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.1" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.3"/></svg></span> Locate Me (GPS)</button>
+                    <button type="button" id="login-gps-btn" class="btn btn-royal btn-sm"><span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="14" height="17" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.3" fill="#FFFFFF"/></svg></span> Locate Me (GPS)</button>
                   </div>
                   <div style="font-size:11.5px;color:var(--muted);">You can skip this now and pin when booking your first order.</div>
                   <div id="login-map-box" class="map-picker-box"></div>
@@ -269,7 +269,7 @@
             <img id="cust-topbar-logo" data-sakura-logo src="./icon-192.png" alt="Sakura Dry Cleaners" class="sakura-logo-img" style="width:38px;height:38px;flex-shrink:0;" />
             <div style="min-width:0;flex:1;">
               <div id="cust-topbar-title" class="topbar-title">Sakura Dry Cleaners</div>
-              <div class="topbar-sub" id="topbar-address-trigger" title="Tap to switch address"><span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="14" height="17" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.1" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.3"/></svg></span> <span id="topbar-address-text">Saved Address</span> ▾</div>
+              <div class="topbar-sub" id="topbar-address-trigger" title="Tap to switch address"><span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="14" height="17" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.3" fill="#FFFFFF"/></svg></span> <span id="topbar-address-text">Saved Address</span> ▾</div>
             </div>
           </div>
           <div id="topbar-weather-pill" class="topbar-wx-right" role="button" tabindex="0" title="Live Weather & Moon Phase">
@@ -462,6 +462,7 @@
                 <div><strong>WhatsApp / Phone:</strong> <a id="contact-phone-link" href="https://wa.me/919350726785" target="_blank" rel="noopener" style="color:var(--royal-deep);font-weight:700;text-decoration:none !important;">9350726785 (@sakuradrycleaners)</a></div>
                 <div><strong>Instagram:</strong> <a id="contact-ig-link" href="https://instagram.com/sakuradrycleaner" target="_blank" rel="noopener" style="color:var(--royal-deep);font-weight:700;text-decoration:none !important;">@sakuradrycleaner</a></div>
                 <div><strong>Gmail:</strong> <a id="contact-email-link" href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=sakuradrycleaner@gmail.com&amp;su=Sakura%20Dry%20Cleaners%20Support" target="_blank" rel="noopener" style="color:var(--royal-deep);font-weight:700;text-decoration:none !important;">sakuradrycleaner@gmail.com</a></div>
+                <div id="contact-website-row" style="display:none;"><strong>Website:</strong> <a id="contact-website-link" href="https://official.sakuradrycleaner.workers.dev" target="_blank" rel="noopener" style="color:var(--royal-deep);font-weight:700;text-decoration:none !important;word-break:break-all;">Visit Official Website</a></div>
               </div>
               <button type="button" id="open-gemini-support-btn" class="btn btn-royal btn-block btn-sm" style="margin-top:10px;padding:10px 12px;display:flex;align-items:center;justify-content:center;gap:6px;">
                 <span>✨ Chat with Support</span>
@@ -704,7 +705,7 @@
           <div class="form-group">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
               <label class="form-label" style="margin:0;">Pin House on Map *</label>
-              <button type="button" id="modal-gps-btn" class="btn btn-royal btn-sm"><span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="14" height="17" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.1" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.3"/></svg></span> Locate Me (GPS)</button>
+              <button type="button" id="modal-gps-btn" class="btn btn-royal btn-sm"><span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="14" height="17" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.3" fill="#FFFFFF"/></svg></span> Locate Me (GPS)</button>
             </div>
             <div id="modal-map-box" class="map-picker-box" style="height:190px;"></div>
             <div id="modal-pin-status" class="pin-status-pill">🔒 Turn ON GPS and tap "Locate Me" to lock your exact location.</div>
@@ -832,7 +833,7 @@
     <div class="modal-card" style="max-width:440px;">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
         <div style="display:flex;align-items:center;gap:8px;">
-          <span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="14" height="17" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.1" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.3"/></svg></span>
+          <span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="14" height="17" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.3" fill="#FFFFFF"/></svg></span>
           <div style="font-size:16.5px;font-weight:900;">Pin Your Booking Location *</div>
         </div>
         <button type="button" id="booking-gps-x-btn" class="btn btn-subtle btn-sm" aria-label="Close">✕</button>
@@ -843,7 +844,7 @@
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
         <span style="font-size:12px;font-weight:800;color:var(--black);">Tap map or use live GPS:</span>
         <button type="button" id="booking-gps-retry-btn" class="btn btn-royal btn-sm" style="padding:6px 10px;font-size:12px;">
-          <span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="14" height="17" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.1" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.3"/></svg></span> Locate Me (GPS)
+          <span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="14" height="17" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.3" fill="#FFFFFF"/></svg></span> Locate Me (GPS)
         </button>
       </div>
       <div id="booking-gps-map-box" class="map-picker-box" style="height:190px;margin-bottom:8px;"></div>
@@ -1062,7 +1063,7 @@
   <!-- 6. Minimalistic Mandatory Location Gate -->
   <div id="modal-mandatory-location" class="modal-backdrop" style="z-index:980;">
     <div class="modal-card" style="text-align:center;max-width:360px;">
-      <div style="margin-bottom:8px;display:flex;justify-content:center;"><span class="sakura-drop-pin-ico is-lg" aria-hidden="true"><svg viewBox="0 0 24 30" width="32" height="40" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.6"/><circle cx="12" cy="11.5" r="4.2" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.2"/></svg></span></div>
+      <div style="margin-bottom:8px;display:flex;justify-content:center;"><span class="sakura-drop-pin-ico is-lg" aria-hidden="true"><svg viewBox="0 0 24 30" width="32" height="40" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.6"/><circle cx="12" cy="11.5" r="4.4" fill="#FFFFFF"/></svg></span></div>
       <div style="font-size:18px;font-weight:800;margin-bottom:6px;">Location Access</div>
       <div id="mandatory-loc-desc" style="font-size:13px;color:var(--muted);margin-bottom:14px;line-height:1.45;">
         Allow location access to pin your address accurately for doorstep pickup.
@@ -1151,7 +1152,7 @@
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
             <label class="form-label" style="margin:0;">Permanent Map Pin Location</label>
             <div style="display:flex;gap:6px;">
-              <button type="button" id="staff-prof-gps-btn" class="btn btn-royal btn-sm" style="padding:5px 10px;font-size:11.5px;"><span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="14" height="17" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.1" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.3"/></svg></span> Locate Me (GPS)</button>
+              <button type="button" id="staff-prof-gps-btn" class="btn btn-royal btn-sm" style="padding:5px 10px;font-size:11.5px;"><span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="14" height="17" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.3" fill="#FFFFFF"/></svg></span> Locate Me (GPS)</button>
               <button type="button" id="staff-prof-clear-pin-btn" class="btn btn-subtle btn-sm" style="padding:5px 9px;font-size:11.5px;color:var(--red);border-color:var(--danger-border);display:none;">🗑️ Remove Pin</button>
             </div>
           </div>
@@ -1200,7 +1201,7 @@
         <div style="border-top:1px solid var(--border);padding-top:12px;margin-top:4px;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
             <label class="form-label" style="margin:0;">New Address &amp; Location Pin *</label>
-            <button type="button" id="edit-prof-gps-btn" class="btn btn-outline btn-sm" style="padding:5px 9px;font-size:11.5px;"><span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="14" height="17" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.1" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.3"/></svg></span> Locate Me</button>
+            <button type="button" id="edit-prof-gps-btn" class="btn btn-outline btn-sm" style="padding:5px 9px;font-size:11.5px;"><span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="14" height="17" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.3" fill="#FFFFFF"/></svg></span> Locate Me</button>
           </div>
           <div style="display:grid;grid-template-columns:110px 1fr;gap:8px;margin-bottom:8px;">
             <select class="form-select" id="edit-prof-addr-label" style="padding:9px 10px;font-size:13px;">
@@ -1288,15 +1289,15 @@
   <div id="edge-swipe-back-pill" class="edge-swipe-back-pill" aria-hidden="true">←</div>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/catalog-data.js?v=23-39"></script>
-  <script src="./js/core.js?v=23-39"></script>
-  <script src="./js/map.js?v=23-39"></script>
-  <script src="./js/map-satellite.js?v=23-39"></script>
-  <script src="./js/weather.js?v=23-39"></script>
-  <script src="./js/customer.js?v=23-39"></script>
-  <script src="./js/chatbot.js?v=23-39"></script>
-  <script src="./js/boot.js?v=23-39"></script>
-  <script src="./js/ai-ops-bot.js?v=23-39" defer></script>
+  <script src="./js/catalog-data.js?v=23-41"></script>
+  <script src="./js/core.js?v=23-41"></script>
+  <script src="./js/map.js?v=23-41"></script>
+  <script src="./js/map-satellite.js?v=23-41"></script>
+  <script src="./js/weather.js?v=23-41"></script>
+  <script src="./js/customer.js?v=23-41"></script>
+  <script src="./js/chatbot.js?v=23-41"></script>
+  <script src="./js/boot.js?v=23-41"></script>
+  <script src="./js/ai-ops-bot.js?v=23-41" defer></script>
   <script>
     (function () {
       function forceHideSplashFallback() {

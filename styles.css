@@ -2077,8 +2077,8 @@
       width: 10px;
       height: 10px;
       border-radius: 50%;
-      background: #22C55E;
-      border: 1.5px solid #FFFFFF;
+      background: #FFFFFF;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
       transform: rotate(45deg);
     }
     .sakura-shop-pin {
@@ -3954,7 +3954,7 @@
       transform: translateX(-50%);
       background: #0F172A;
       color: #FFFFFF;
-      border: 1.5px solid #22C55E;
+      border: 1.5px solid #FFFFFF;
       font-size: 10.5px;
       font-weight: 900;
       padding: 2px 7px;
@@ -4011,4 +4011,248 @@
     [data-theme="dark"] .order-split-pill.is-upholstery {
       color: #5EEAD4;
       border-color: rgba(45, 212, 191, 0.50);
+    }
+
+
+    /* =========================================================
+       v23.41: LUXURY ADMIN COMMAND CENTER & POWER CONTROLS GRID
+       + RIDER COUNT STEPPER (+/-) & MULTI-RIDER MANAGEMENT
+       ========================================================= */
+    .admin-acc-hero {
+      background: linear-gradient(135deg, #090C14 0%, #111827 52%, #1E3A8A 100%);
+      border: 1.5px solid rgba(59, 130, 246, 0.55);
+      border-radius: 18px;
+      padding: 16px;
+      color: #FFFFFF;
+      margin-bottom: 14px;
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.28);
+    }
+    .admin-acc-hero-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .admin-acc-hero-stats {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .admin-acc-stat-pill {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 12px;
+      padding: 9px 10px;
+      text-align: center;
+    }
+    .admin-acc-stat-num {
+      font-size: 18px;
+      font-weight: 900;
+      color: #FFFFFF;
+      line-height: 1.1;
+    }
+    .admin-acc-stat-lbl {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #BFDBFE;
+      margin-top: 3px;
+      letter-spacing: 0.02em;
+    }
+
+    .admin-power-shell {
+      border-radius: 18px;
+      padding: 14px;
+      margin-bottom: 14px;
+      background: var(--white);
+      border: 1.5px solid var(--royal-border);
+      box-shadow: var(--shadow-sm);
+    }
+    .admin-power-toggle-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      border: 1.5px solid #3B82F6;
+      background: linear-gradient(135deg, #1D4ED8 0%, #1E40AF 100%);
+      color: #FFFFFF;
+      cursor: pointer;
+      text-align: left;
+      box-shadow: 0 8px 20px rgba(29, 78, 216, 0.30);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+    .admin-power-toggle-btn:active {
+      transform: scale(0.985);
+    }
+    .admin-power-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 11px;
+    }
+    .admin-power-tile {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 122px;
+      padding: 14px 13px;
+      border-radius: 16px;
+      border: 1.5px solid var(--border);
+      background: var(--pearl);
+      color: var(--black);
+      text-align: left;
+      cursor: pointer;
+      transition: transform 0.16s ease, border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+      position: relative;
+      overflow: hidden;
+    }
+    .admin-power-tile:hover {
+      border-color: var(--royal);
+      box-shadow: 0 6px 18px rgba(37, 99, 235, 0.14);
+      transform: translateY(-1px);
+    }
+    .admin-power-tile:active {
+      transform: scale(0.98);
+    }
+    .admin-power-tile-top {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .admin-power-ico {
+      width: 42px;
+      height: 42px;
+      border-radius: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 21px;
+      flex-shrink: 0;
+      border: 1px solid rgba(0, 0, 0, 0.06);
+    }
+    .admin-power-ico.tone-blue { background: rgba(37, 99, 235, 0.14); border-color: rgba(37, 99, 235, 0.32); }
+    .admin-power-ico.tone-green { background: rgba(22, 163, 74, 0.14); border-color: rgba(22, 163, 74, 0.34); }
+    .admin-power-ico.tone-cyan { background: rgba(6, 182, 212, 0.14); border-color: rgba(6, 182, 212, 0.34); }
+    .admin-power-ico.tone-amber { background: rgba(245, 158, 11, 0.15); border-color: rgba(245, 158, 11, 0.36); }
+    .admin-power-ico.tone-purple { background: rgba(139, 92, 246, 0.15); border-color: rgba(139, 92, 246, 0.36); }
+    .admin-power-ico.tone-rose { background: rgba(225, 29, 72, 0.13); border-color: rgba(225, 29, 72, 0.32); }
+
+    .admin-power-arrow-chip {
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      background: var(--white);
+      border: 1px solid var(--border);
+      color: var(--royal-deep);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 900;
+      flex-shrink: 0;
+    }
+    .admin-power-tile-title {
+      font-size: 14px;
+      font-weight: 900;
+      color: var(--black);
+      line-height: 1.24;
+      letter-spacing: -0.01em;
+    }
+    .admin-power-tile-sub {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--muted);
+      line-height: 1.38;
+      margin-top: 3px;
+    }
+    .admin-power-danger-box {
+      margin-top: 12px;
+      padding: 14px;
+      border-radius: 15px;
+      background: var(--danger-soft);
+      border: 1.5px solid var(--danger-border);
+    }
+
+    html[data-theme="dark"] .admin-power-shell {
+      background: #11131A;
+      border-color: rgba(59, 130, 246, 0.40);
+    }
+    html[data-theme="dark"] .admin-power-tile {
+      background: #181C27;
+      border-color: #2A3144;
+      color: #F8FAFC;
+    }
+    html[data-theme="dark"] .admin-power-tile:hover {
+      background: #1E2434;
+      border-color: #3B82F6;
+    }
+    html[data-theme="dark"] .admin-power-arrow-chip {
+      background: #11131A;
+      border-color: #2A3144;
+      color: #93C5FD;
+    }
+    html[data-theme="dark"] .admin-power-tile-title {
+      color: #F8FAFC;
+    }
+    html[data-theme="dark"] .admin-power-tile-sub {
+      color: #CBD5E1;
+    }
+
+    .rider-count-stepper-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 12px;
+      border-radius: 13px;
+      background: var(--royal-soft);
+      border: 1.5px solid var(--royal-border);
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .rider-count-ctrl {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--white);
+      border: 1.5px solid var(--royal-border);
+      border-radius: 11px;
+      padding: 4px;
+    }
+    .rider-count-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      border: none;
+      background: var(--royal);
+      color: #FFFFFF;
+      font-size: 19px;
+      font-weight: 900;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .rider-count-btn.is-minus {
+      background: var(--danger-soft);
+      color: var(--red);
+      border: 1px solid var(--danger-border);
+    }
+    .rider-count-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .rider-count-val {
+      min-width: 34px;
+      text-align: center;
+      font-size: 16px;
+      font-weight: 900;
+      color: var(--black);
     }
