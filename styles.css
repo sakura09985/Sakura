@@ -2064,20 +2064,21 @@
       width: 28px;
       height: 28px;
       border-radius: 50% 50% 50% 0;
-      background: #1D4ED8;
-      border: 3px solid #FFFFFF;
+      background: #DC2626;
+      border: 2.5px solid #FFFFFF;
       transform: rotate(-45deg);
-      box-shadow: 0 4px 12px rgba(29, 78, 216, 0.55);
+      box-shadow: 0 4px 12px rgba(220, 38, 38, 0.52);
       display: flex;
       align-items: center;
       justify-content: center;
     }
     .sakura-custom-pin::after {
       content: "";
-      width: 8px;
-      height: 8px;
+      width: 10px;
+      height: 10px;
       border-radius: 50%;
-      background: #FFFFFF;
+      background: #22C55E;
+      border: 1.5px solid #FFFFFF;
       transform: rotate(45deg);
     }
     .sakura-shop-pin {
@@ -3036,9 +3037,9 @@
       height: 28px;
       border-radius: 50% 50% 50% 0;
       transform: rotate(-45deg);
-      background: #1D4ED8;
+      background: #DC2626;
       border: 2.5px solid #FFFFFF;
-      box-shadow: 0 4px 12px rgba(29, 78, 216, 0.45);
+      box-shadow: 0 4px 12px rgba(220, 38, 38, 0.50);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -3917,4 +3918,97 @@
       color: #93C5FD;
       background: rgba(37, 99, 235, 0.20);
       border-color: rgba(59, 130, 246, 0.50);
+    }
+
+
+    /* v23.39 Red Water-Drop Pin (Green Center Dot), Staff Named Pins & Mixed Upholstery Split Cards */
+    .sakura-drop-pin-ico {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      vertical-align: -3px;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+    .sakura-drop-pin-ico svg {
+      display: block;
+      filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.28));
+    }
+    .sakura-drop-pin-ico.is-lg {
+      vertical-align: middle;
+    }
+    .staff-named-pin-wrap {
+      position: relative;
+      width: 28px;
+      height: 34px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      pointer-events: none;
+    }
+    .staff-named-pin-tag {
+      position: absolute;
+      bottom: 34px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #0F172A;
+      color: #FFFFFF;
+      border: 1.5px solid #22C55E;
+      font-size: 10.5px;
+      font-weight: 900;
+      padding: 2px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+      max-width: 150px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+      letter-spacing: 0.01em;
+    }
+    .order-split-section {
+      padding: 9px 10px;
+      border-radius: 10px;
+      background: var(--pearl);
+      border: 1.5px solid var(--border);
+      margin-top: 6px;
+    }
+    .order-split-section.is-upholstery {
+      margin-top: 10px;
+      background: rgba(20, 184, 166, 0.08);
+      border-color: rgba(20, 184, 166, 0.42);
+    }
+    [data-theme="dark"] .order-split-section.is-upholstery {
+      background: rgba(20, 184, 166, 0.12);
+      border-color: rgba(45, 212, 191, 0.45);
+    }
+    .order-split-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 6px;
+      padding-bottom: 5px;
+      border-bottom: 1px dashed var(--border);
+    }
+    .order-split-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10.5px;
+      font-weight: 900;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--royal-soft);
+      color: var(--royal-deep);
+      border: 1px solid var(--royal-border);
+    }
+    .order-split-pill.is-upholstery {
+      background: rgba(20, 184, 166, 0.16);
+      color: #0F766E;
+      border-color: rgba(20, 184, 166, 0.45);
+    }
+    [data-theme="dark"] .order-split-pill.is-upholstery {
+      color: #5EEAD4;
+      border-color: rgba(45, 212, 191, 0.50);
     }

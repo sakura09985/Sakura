@@ -12,7 +12,7 @@
   <link id="sakura-favicon" rel="icon" type="image/png" href="./icon-192.png" />
   <link id="sakura-apple-icon" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="sakura-manifest" rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css?v=23-38" />
+  <link rel="stylesheet" href="./styles.css?v=23-39" />
 
   <script>
     (function () {
@@ -185,7 +185,7 @@
 
         <div class="card card-royal">
           <div style="font-size:16px;font-weight:800;margin-bottom:4px;">Quick Customer Setup</div>
-          <div style="font-size:12.5px;color:var(--muted);margin-bottom:14px;">Pin your exact doorstep on the map once for 1-tap pickup &amp; automatic distance delivery fee.</div>
+          <div style="font-size:12.5px;color:var(--muted);margin-bottom:14px;">Enter your name &amp; mobile to browse rates freely — doorstep pin is only needed when you book.</div>
 
           <form id="login-form">
             <div class="form-group">
@@ -222,20 +222,28 @@
               </select>
             </div>
 
-            <div class="form-group">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
-                <label class="form-label" style="margin-bottom:0;">Doorstep Location Pin on Map (Mandatory) *</label>
-                <button type="button" id="login-gps-btn" class="btn btn-royal btn-sm">📍 Locate Me (GPS)</button>
-              </div>
-              <div style="font-size:11.5px;color:var(--muted);">Tap on the map or drag the blue pin directly onto your house/street entrance:</div>
-              <div id="login-map-box" class="map-picker-box"></div>
-              <div id="login-pin-status" class="pin-status-pill">🔒 Live GPS pin required: Turn ON GPS and tap "Locate Me" to lock your exact location.</div>
-            </div>
+            <details id="login-optional-loc-details" style="margin-bottom:12px;padding:10px 12px;border-radius:12px;background:var(--pearl);border:1px solid var(--border);">
+              <summary style="font-size:12.5px;font-weight:800;color:var(--royal-deep);cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span><span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="14" height="17" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.1" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.3"/></svg></span> Add Doorstep Pin &amp; Address Now (Optional)</span>
+                <span style="font-size:11px;color:var(--muted);">Skip for now ▾</span>
+              </summary>
+              <div style="margin-top:10px;">
+                <div class="form-group">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+                    <label class="form-label" style="margin-bottom:0;">Doorstep Location Pin (Optional)</label>
+                    <button type="button" id="login-gps-btn" class="btn btn-royal btn-sm"><span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="14" height="17" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.1" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.3"/></svg></span> Locate Me (GPS)</button>
+                  </div>
+                  <div style="font-size:11.5px;color:var(--muted);">You can skip this now and pin when booking your first order.</div>
+                  <div id="login-map-box" class="map-picker-box"></div>
+                  <div id="login-pin-status" class="pin-status-pill">Optional during signup — required only when booking.</div>
+                </div>
 
-            <div class="form-group">
-              <label class="form-label" for="login-address">House / Street / Landmark Address *</label>
-              <textarea class="form-textarea" id="login-address" rows="2" placeholder="House/Flat No., Street, Landmark, Sector / Colony, Panipat" required></textarea>
-            </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label class="form-label" for="login-address">House / Street / Landmark Address (Optional)</label>
+                  <textarea class="form-textarea" id="login-address" rows="2" placeholder="House/Flat No., Street, Landmark, Sector / Colony, Panipat"></textarea>
+                </div>
+              </div>
+            </details>
 
             <div class="form-group">
               <label class="form-label" for="login-ref">Sakura Referral / Code (Optional)</label>
@@ -261,7 +269,7 @@
             <img id="cust-topbar-logo" data-sakura-logo src="./icon-192.png" alt="Sakura Dry Cleaners" class="sakura-logo-img" style="width:38px;height:38px;flex-shrink:0;" />
             <div style="min-width:0;flex:1;">
               <div id="cust-topbar-title" class="topbar-title">Sakura Dry Cleaners</div>
-              <div class="topbar-sub" id="topbar-address-trigger" title="Tap to switch address">📍 <span id="topbar-address-text">Saved Address</span> ▾</div>
+              <div class="topbar-sub" id="topbar-address-trigger" title="Tap to switch address"><span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="14" height="17" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.1" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.3"/></svg></span> <span id="topbar-address-text">Saved Address</span> ▾</div>
             </div>
           </div>
           <div id="topbar-weather-pill" class="topbar-wx-right" role="button" tabindex="0" title="Live Weather & Moon Phase">
@@ -696,7 +704,7 @@
           <div class="form-group">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
               <label class="form-label" style="margin:0;">Pin House on Map *</label>
-              <button type="button" id="modal-gps-btn" class="btn btn-royal btn-sm">📍 Locate Me (GPS)</button>
+              <button type="button" id="modal-gps-btn" class="btn btn-royal btn-sm"><span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="14" height="17" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.1" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.3"/></svg></span> Locate Me (GPS)</button>
             </div>
             <div id="modal-map-box" class="map-picker-box" style="height:190px;"></div>
             <div id="modal-pin-status" class="pin-status-pill">🔒 Turn ON GPS and tap "Locate Me" to lock your exact location.</div>
@@ -819,17 +827,37 @@
     </div>
   </div>
 
-  <!-- 4z. Mandatory Live Accurate GPS Verification Gate (Before Every Booking) -->
+  <!-- 4z. Mandatory Location Pin & Address Verification Gate (Before Booking — Instant or Scheduled) -->
   <div id="modal-booking-gps-gate" class="modal-backdrop" style="z-index:976;">
-    <div class="modal-card" style="text-align:center;max-width:390px;">
-      <div style="font-size:34px;margin-bottom:6px;">🛰️</div>
-      <div style="font-size:17.5px;font-weight:900;margin-bottom:6px;">Verify Live GPS Location</div>
-      <div id="booking-gps-desc" style="font-size:13px;color:var(--muted);margin-bottom:12px;line-height:1.48;">
-        Accurate live GPS is required before booking to prevent fake orders and confirm doorstep pickup availability in your area.
+    <div class="modal-card" style="max-width:440px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="14" height="17" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.1" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.3"/></svg></span>
+          <div style="font-size:16.5px;font-weight:900;">Pin Your Booking Location *</div>
+        </div>
+        <button type="button" id="booking-gps-x-btn" class="btn btn-subtle btn-sm" aria-label="Close">✕</button>
       </div>
-      <div id="booking-gps-status" class="pin-status-pill" style="margin-bottom:14px;">Checking your live GPS location...</div>
-      <button type="button" id="booking-gps-retry-btn" class="btn btn-royal btn-block" style="font-size:14px;margin-bottom:8px;">
-        📍 Turn ON GPS &amp; Retry
+      <div id="booking-gps-desc" style="font-size:12.5px;color:var(--muted);margin-bottom:10px;line-height:1.45;">
+        Pin your exact doorstep on the map &amp; enter your address to complete booking.
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+        <span style="font-size:12px;font-weight:800;color:var(--black);">Tap map or use live GPS:</span>
+        <button type="button" id="booking-gps-retry-btn" class="btn btn-royal btn-sm" style="padding:6px 10px;font-size:12px;">
+          <span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="14" height="17" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.1" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.3"/></svg></span> Locate Me (GPS)
+        </button>
+      </div>
+      <div id="booking-gps-map-box" class="map-picker-box" style="height:190px;margin-bottom:8px;"></div>
+      <div id="booking-gps-status" class="pin-status-pill" style="margin-bottom:10px;">Tap "Locate Me (GPS)" or tap on the map to place your pin.</div>
+      <div style="display:grid;grid-template-columns:105px 1fr;gap:8px;margin-bottom:10px;">
+        <select id="booking-gps-label-select" class="form-select" style="padding:9px 8px;font-size:12.5px;">
+          <option value="Home">Home</option>
+          <option value="Office">Office</option>
+          <option value="Other">Other</option>
+        </select>
+        <input id="booking-gps-address-input" type="text" class="form-input" style="padding:9px 11px;font-size:13px;" placeholder="House / Flat No., Street, Landmark *" />
+      </div>
+      <button type="button" id="booking-gps-confirm-btn" class="btn btn-royal btn-block" style="font-size:14.5px;margin-bottom:8px;" disabled>
+        ✓ Confirm Pin &amp; Continue Booking
       </button>
       <button type="button" id="booking-gps-settings-btn" class="btn btn-outline btn-block btn-sm" style="display:none;margin-bottom:8px;">
         ⚙️ Open App Location Settings
@@ -1034,7 +1062,7 @@
   <!-- 6. Minimalistic Mandatory Location Gate -->
   <div id="modal-mandatory-location" class="modal-backdrop" style="z-index:980;">
     <div class="modal-card" style="text-align:center;max-width:360px;">
-      <div style="font-size:34px;margin-bottom:6px;">📍</div>
+      <div style="margin-bottom:8px;display:flex;justify-content:center;"><span class="sakura-drop-pin-ico is-lg" aria-hidden="true"><svg viewBox="0 0 24 30" width="32" height="40" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.6"/><circle cx="12" cy="11.5" r="4.2" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.2"/></svg></span></div>
       <div style="font-size:18px;font-weight:800;margin-bottom:6px;">Location Access</div>
       <div id="mandatory-loc-desc" style="font-size:13px;color:var(--muted);margin-bottom:14px;line-height:1.45;">
         Allow location access to pin your address accurately for doorstep pickup.
@@ -1088,6 +1116,54 @@
   </div>
 
   
+
+  <!-- 6d. Staff (Vendor / Rider) Edit Profile & Permanent Map Pin Modal (Also Used by Admin to Edit/Remove Pins) -->
+  <div id="modal-staff-profile-edit" class="modal-backdrop" style="z-index:980;">
+    <div class="modal-card" style="max-width:480px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+        <div id="staff-prof-modal-title" style="font-size:16.5px;font-weight:900;">✏️ Edit Profile &amp; Map Pin</div>
+        <button type="button" class="btn btn-subtle btn-sm" data-close-modal="modal-staff-profile-edit">✕</button>
+      </div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:12px;line-height:1.42;">
+        Update your name, contact details, and pin your location. Your pinned location will appear permanently on Rider &amp; Admin maps under your saved name.
+      </div>
+      <form id="staff-prof-edit-form">
+        <div id="staff-prof-photo-row" style="display:none;align-items:center;gap:12px;margin-bottom:12px;padding:10px;border-radius:11px;background:var(--pearl);border:1px solid var(--border);">
+          <img id="staff-prof-photo-preview" src="./icon-192.png" alt="Staff Photo" style="width:56px;height:56px;border-radius:50%;object-fit:cover;border:2px solid var(--royal);" />
+          <label class="btn btn-outline btn-sm" style="margin:0;cursor:pointer;display:inline-flex;">
+            📷 Change Photo
+            <input type="file" id="staff-prof-photo-input" accept="image/*" style="display:none;" />
+          </label>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="staff-prof-name-input">Display Name / Shop Name (Shown on Map Pin) *</label>
+          <input id="staff-prof-name-input" type="text" class="form-input" placeholder="e.g. Chauhan" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="staff-prof-phone-input">Mobile Number (10 digits)</label>
+          <input id="staff-prof-phone-input" type="tel" inputmode="numeric" maxlength="15" class="form-input" placeholder="e.g. 9876543210" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="staff-prof-addr-input">Shop / Base Address (Optional)</label>
+          <textarea id="staff-prof-addr-input" class="form-textarea" rows="2" placeholder="Shop / Landmark / Sector, Panipat"></textarea>
+        </div>
+        <div class="form-group">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
+            <label class="form-label" style="margin:0;">Permanent Map Pin Location</label>
+            <div style="display:flex;gap:6px;">
+              <button type="button" id="staff-prof-gps-btn" class="btn btn-royal btn-sm" style="padding:5px 10px;font-size:11.5px;"><span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="14" height="17" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.1" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.3"/></svg></span> Locate Me (GPS)</button>
+              <button type="button" id="staff-prof-clear-pin-btn" class="btn btn-subtle btn-sm" style="padding:5px 9px;font-size:11.5px;color:var(--red);border-color:var(--danger-border);display:none;">🗑️ Remove Pin</button>
+            </div>
+          </div>
+          <div style="font-size:11.5px;color:var(--muted);margin-bottom:4px;">Tap on the map or tap "Locate Me (GPS)" to drop/move the pin:</div>
+          <div id="staff-prof-map-box" class="map-picker-box" style="height:195px;"></div>
+          <div id="staff-prof-pin-status" class="pin-status-pill">No location pin set yet.</div>
+        </div>
+        <button type="submit" id="staff-prof-save-btn" class="btn btn-royal btn-block" style="font-size:14.5px;">✓ Save Profile &amp; Pin</button>
+      </form>
+    </div>
+  </div>
+
   <!-- Edit Profile Page / Modal (Name, Number, Address & Location Pin) -->
   <div id="modal-edit-profile" class="modal-backdrop">
     <div class="modal-card" style="max-width:480px;">
@@ -1124,7 +1200,7 @@
         <div style="border-top:1px solid var(--border);padding-top:12px;margin-top:4px;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
             <label class="form-label" style="margin:0;">New Address &amp; Location Pin *</label>
-            <button type="button" id="edit-prof-gps-btn" class="btn btn-outline btn-sm" style="padding:5px 9px;font-size:11.5px;">📍 Locate Me</button>
+            <button type="button" id="edit-prof-gps-btn" class="btn btn-outline btn-sm" style="padding:5px 9px;font-size:11.5px;"><span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="14" height="17" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.1" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.3"/></svg></span> Locate Me</button>
           </div>
           <div style="display:grid;grid-template-columns:110px 1fr;gap:8px;margin-bottom:8px;">
             <select class="form-select" id="edit-prof-addr-label" style="padding:9px 10px;font-size:13px;">
@@ -1212,15 +1288,15 @@
   <div id="edge-swipe-back-pill" class="edge-swipe-back-pill" aria-hidden="true">←</div>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/catalog-data.js?v=23-38"></script>
-  <script src="./js/core.js?v=23-38"></script>
-  <script src="./js/map.js?v=23-38"></script>
-  <script src="./js/map-satellite.js?v=23-38"></script>
-  <script src="./js/weather.js?v=23-38"></script>
-  <script src="./js/customer.js?v=23-38"></script>
-  <script src="./js/chatbot.js?v=23-38"></script>
-  <script src="./js/boot.js?v=23-38"></script>
-  <script src="./js/ai-ops-bot.js?v=23-38" defer></script>
+  <script src="./js/catalog-data.js?v=23-39"></script>
+  <script src="./js/core.js?v=23-39"></script>
+  <script src="./js/map.js?v=23-39"></script>
+  <script src="./js/map-satellite.js?v=23-39"></script>
+  <script src="./js/weather.js?v=23-39"></script>
+  <script src="./js/customer.js?v=23-39"></script>
+  <script src="./js/chatbot.js?v=23-39"></script>
+  <script src="./js/boot.js?v=23-39"></script>
+  <script src="./js/ai-ops-bot.js?v=23-39" defer></script>
   <script>
     (function () {
       function forceHideSplashFallback() {
