@@ -251,17 +251,35 @@ function buildAdminHomeDetailHtml(categoryKey) {
       var cleanPh = String(ord.customerPhone || '').replace(/\D/g, '');
       var waPh = cleanPh.length === 10 ? ('91' + cleanPh) : cleanPh;
       var mapHref = ord.mapsUrl || (ord.lat != null ? ('https://maps.google.com/?q=' + ord.lat + ',' + ord.lng) : '');
-      var itemsListHtml = (ord.items && ord.items.length)
-        ? ord.items.map(function (it) {
-            return '<div style="font-size:12px;display:flex;justify-content:space-between;gap:6px;padding:2px 0;border-bottom:1px dashed var(--border);">' +
-              '<span>' + esc(it.name) + ' <span style="color:var(--muted);">(' + esc(it.service) + ')</span> × ' + it.qty + '</span>' +
-              '<strong>' + esc(it.confirmedUnitPrice != null ? formatINR(it.confirmedUnitPrice) : formatPriceDisplay(it.minPrice, it.maxPrice, it.unitLabel, it.discountPct)) + '</strong>' +
+      var homeUphMode = ord.upholsteryMode || getOrderUpholsteryKind(ord.items);
+      function renderAdminHomeItemRow(it) {
+        return '<div style="font-size:12px;display:flex;justify-content:space-between;gap:6px;padding:2px 0;border-bottom:1px dashed var(--border);">' +
+          '<span>' + esc(it.name) + ' <span style="color:var(--muted);">(' + esc(it.service) + ')</span> × ' + it.qty + '</span>' +
+          '<strong>' + esc(it.confirmedUnitPrice != null ? formatINR(it.confirmedUnitPrice) : formatPriceDisplay(it.minPrice, it.maxPrice, it.unitLabel, it.discountPct)) + '</strong>' +
+        '</div>';
+      }
+      var itemsListHtml = '';
+      if (ord.items && ord.items.length) {
+        if (homeUphMode === 'mixed') {
+          var hSplit = splitOrderItemsByUpholstery(ord.items);
+          itemsListHtml =
+            '<div class="order-split-section">' +
+              '<div class="order-split-head"><span style="font-size:11px;font-weight:900;">🧺 Pickup Items</span><span class="order-split-pill">' + esc(ord.status) + '</span></div>' +
+              hSplit.pickupItems.map(renderAdminHomeItemRow).join('') +
+            '</div>' +
+            '<div class="order-split-section is-upholstery">' +
+              '<div class="order-split-head"><span style="font-size:11px;font-weight:900;">🛋️ Onsite Upholstery</span><span class="order-split-pill is-upholstery">' + esc(ord.status === 'Cancelled' ? 'Cancelled' : (ord.status === 'Delivered' ? 'Completed' : 'Booking Requested')) + '</span></div>' +
+              hSplit.upholsteryItems.map(renderAdminHomeItemRow).join('') +
             '</div>';
-          }).join('')
-        : '<div style="font-size:12px;color:var(--muted);">⚡ Instant Doorstep Pickup' + (ord.note ? (' • Note: ' + esc(ord.note)) : '') + '</div>';
+        } else {
+          itemsListHtml = ord.items.map(renderAdminHomeItemRow).join('');
+        }
+      } else {
+        itemsListHtml = '<div style="font-size:12px;color:var(--muted);">⚡ Instant Doorstep Pickup' + (ord.note ? (' • Note: ' + esc(ord.note)) : '') + '</div>';
+      }
 
       var opsTags = [];
-      if (ord.riderAppointed) opsTags.push(ord.riderArrivedAtLocation ? '📍 Rider Reached' : '🛵 Rider On Way');
+      if (ord.riderAppointed) opsTags.push(ord.riderArrivedAtLocation ? 'Rider Reached' : '🛵 Rider On Way');
       if (ord.handoverConfirmed) opsTags.push('🤝 Handover: ' + (ord.assignedEmployeeId || 'Staff'));
       if (Array.isArray(ord.pendingPhotos) && ord.pendingPhotos.length) opsTags.push('📷 ' + ord.pendingPhotos.length + ' Pending Photo');
 
@@ -271,10 +289,10 @@ function buildAdminHomeDetailHtml(categoryKey) {
             '<div style="min-width:0;flex:1;">' +
               '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
                 '<strong style="font-size:14px;">' + esc(ord.orderId) + '</strong>' +
-                '<span class="status-pill' + (ord.status === 'Cancelled' ? ' cancelled' : '') + '">' + esc(ord.status) + '</span>' +
+                '<span class="status-pill' + (ord.status === 'Cancelled' ? ' cancelled' : '') + '">' + esc(getOrderDisplayStatus(ord)) + '</span>' +
               '</div>' +
               '<div style="font-size:13.5px;font-weight:800;margin-top:3px;">' + esc(ord.customerName) + ' • +91 ' + esc(ord.customerPhone) + '</div>' +
-              '<div style="font-size:11.5px;color:var(--muted);margin-top:1px;">🕒 ' + esc(createdTxt) + ' • 📍 ' + esc(ord.addressText) + '</div>' +
+              '<div style="font-size:11.5px;color:var(--muted);margin-top:1px;">🕒 ' + esc(createdTxt) + ' • ' + sakuraDropPinHtml(12) + ' ' + esc(ord.addressText) + '</div>' +
               (getOrderScheduledPickupText(ord) ? '<div class="sched-order-pill" style="margin-top:5px;margin-bottom:2px;">📅 Scheduled: ' + esc(getOrderScheduledPickupText(ord)) + '</div>' : '') +
             '</div>' +
             renderStaffDeliveryBadge(ord.deliveryType, ord.createdAt) +
@@ -529,7 +547,7 @@ function buildAdminRiderPageHtml() {
               renderStaffDeliveryBadge(ord.deliveryType, ord.createdAt) +
             '</div>' +
             (getOrderScheduledPickupText(ord) ? '<div class="sched-order-pill">📅 Scheduled: ' + esc(getOrderScheduledPickupText(ord)) + '</div>' : '') +
-            '<div style="font-size:12px;color:var(--muted);margin-bottom:6px;">📍 ' + esc(ord.addressText) + '</div>' +
+            '<div style="font-size:12px;color:var(--muted);margin-bottom:6px;">' + sakuraDropPinHtml(12) + ' ' + esc(ord.addressText) + '</div>' +
             '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
               '<span class="status-pill">' + esc(ord.status) + '</span>' +
               '<button type="button" class="btn btn-royal btn-sm" data-open-live-rider="' + esc(ord.orderId) + '">🗺️ Track Order Pin</button>' +
@@ -562,6 +580,7 @@ function buildAdminRiderPageHtml() {
         '</div>' +
       '</div>' +
     '</div>' +
+    buildAdminPinnedStaffMapListHtml() +
     buildAdminRiderVerificationPanelHtml() +
     '<div style="font-size:14px;font-weight:800;margin-bottom:8px;">Active Rider Tasks (' + activeRiderOrders.length + ')</div>' +
     '<div style="display:flex;flex-direction:column;gap:10px;">' + ordersHtml + '</div>'
@@ -597,6 +616,8 @@ function initAdminEmbeddedRiderMap() {
   if (adminEmbeddedRiderMap) {
     adminEmbeddedRiderMap.setMarker('shop', shopLat, shopLng, '<div class="sakura-shop-pin"></div>', 12, 12, 'Sakura Shop');
     adminEmbeddedRiderMap.setMarker('rider', rLat, rLng, riderPinHtml, 15, 15, 'Rider (' + (rl.riderId || 'RDR-01') + ')');
+  if (typeof applyPinnedStaffMarkersToMap === 'function') applyPinnedStaffMarkersToMap(adminEmbeddedRiderMap);
+    if (typeof applyPinnedStaffMarkersToMap === 'function') applyPinnedStaffMarkersToMap(adminEmbeddedRiderMap);
   }
 }
 
@@ -779,7 +800,7 @@ function buildAdminOrderFullPageHtml(ord) {
   var mapPinHref = ord.mapsUrl || (ord.lat != null && ord.lng != null ? ('https://maps.google.com/?q=' + ord.lat + ',' + ord.lng) : '');
   var createdFmt = ord.createdAt ? new Date(ord.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '';
 
-  var itemsHtml = (ord.items || []).map(function (it, idx) {
+  function renderAdminDetailItemCard(it, idx) {
     var isRange = (it.maxPrice != null && Number(it.maxPrice) > Number(it.minPrice)) || !!it.unitLabel;
     var snapPrice = formatPriceDisplay(it.minPrice, it.maxPrice, it.unitLabel, it.discountPct);
     var stepperHtml = isUnlocked
@@ -808,7 +829,37 @@ function buildAdminOrderFullPageHtml(ord) {
           : '') +
       '</div>'
     );
-  }).join('');
+  }
+  var detailUphMode = ord.upholsteryMode || getOrderUpholsteryKind(ord.items);
+  var itemsHtml = '';
+  if (Array.isArray(ord.items) && ord.items.length) {
+    if (detailUphMode === 'mixed') {
+      var pickCards = [], uphCards = [];
+      for (var dIdx = 0; dIdx < ord.items.length; dIdx++) {
+        var dIt = ord.items[dIdx];
+        if (!dIt) continue;
+        if (isOnsiteUpholsteryItem(dIt)) uphCards.push(renderAdminDetailItemCard(dIt, dIdx));
+        else pickCards.push(renderAdminDetailItemCard(dIt, dIdx));
+      }
+      itemsHtml =
+        '<div class="order-split-section">' +
+          '<div class="order-split-head"><span style="font-size:12px;font-weight:900;">🧺 Pickup Garments</span><span class="order-split-pill">' + esc(ord.status) + '</span></div>' +
+          pickCards.join('') +
+        '</div>' +
+        '<div class="order-split-section is-upholstery">' +
+          '<div class="order-split-head"><span style="font-size:12px;font-weight:900;">🛋️ Onsite Upholstery</span><span class="order-split-pill is-upholstery">' + esc(ord.status === 'Cancelled' ? 'Cancelled' : (ord.status === 'Delivered' ? 'Completed' : 'Booking Requested')) + '</span></div>' +
+          uphCards.join('') +
+        '</div>';
+    } else if (detailUphMode === 'upholstery_only') {
+      itemsHtml =
+        '<div class="order-split-section is-upholstery">' +
+          '<div class="order-split-head"><span style="font-size:12px;font-weight:900;">🛋️ Onsite Home Upholstery</span><span class="order-split-pill is-upholstery">' + esc(getOrderDisplayStatus(ord)) + '</span></div>' +
+          ord.items.map(renderAdminDetailItemCard).join('') +
+        '</div>';
+    } else {
+      itemsHtml = ord.items.map(renderAdminDetailItemCard).join('');
+    }
+  }
 
   if (!itemsHtml) {
     itemsHtml = '<div style="font-size:12.5px;font-weight:800;color:var(--royal-deep);padding:8px 10px;border-radius:9px;background:var(--pearl);border:1px solid var(--border);margin-bottom:6px;">👕 Instant Pickup' + (pcs > 0 ? (' • Rider Count: ' + pcs + ' piece(s)') : ' • Items itemized at shop') + '</div>';
@@ -951,7 +1002,7 @@ function buildAdminOrderFullPageHtml(ord) {
         '</div>' +
         renderFirstOrderBadgeHtml(ord, false) +
         (getOrderScheduledPickupText(ord) ? '<div class="sched-order-pill" style="margin-top:4px;">📅 Scheduled Pickup: ' + esc(getOrderScheduledPickupText(ord)) + '</div>' : '') +
-        '<div style="font-size:12.5px;color:var(--text-secondary);margin:4px 0;">📍 ' + esc(ord.addressLabel ? (ord.addressLabel + ': ') : '') + esc(ord.addressText || '') + '</div>' +
+        '<div style="font-size:12.5px;color:var(--text-secondary);margin:4px 0;">' + sakuraDropPinHtml(12) + ' ' + esc(ord.addressLabel ? (ord.addressLabel + ': ') : '') + esc(ord.addressText || '') + '</div>' +
         '<div style="font-size:12px;color:var(--royal-deep);font-weight:800;margin-bottom:8px;">🚚 ' + (ord.distanceKm != null ? (Number(ord.distanceKm).toFixed(2) + ' km • ') : '') + (delFee === 0 ? 'Free Delivery' : '₹' + delFee + ' Delivery') + '</div>' +
         (ord.note ? '<div style="font-size:12px;color:#B45309;font-weight:700;padding:6px 9px;border-radius:8px;background:#FFFBEB;border:1px solid #FDE68A;margin-bottom:8px;">📝 Note: ' + esc(ord.note) + '</div>' : '') +
         '<div style="display:grid;grid-template-columns:repeat(4, 1fr);gap:6px;">' +
@@ -1060,7 +1111,7 @@ function buildAdminOrdersHtml() {
               '<strong style="font-size:13.5px;white-space:nowrap;">' + esc(ord.orderId) + '</strong>' +
               '<span style="font-size:13.5px;font-weight:800;color:var(--black);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(ord.customerName || 'Customer') + '</span>' +
             '</div>' +
-            '<span class="status-pill' + (ord.status === 'Cancelled' ? ' cancelled' : '') + '" style="flex-shrink:0;">' + esc(ord.status) + '</span>' +
+            '<span class="status-pill' + (ord.status === 'Cancelled' ? ' cancelled' : '') + '" style="flex-shrink:0;">' + esc(getOrderDisplayStatus(ord)) + '</span>' +
           '</div>' +
           '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--muted);margin-bottom:6px;flex-wrap:wrap;">' +
             '<span>📞 ' + esc(ord.customerPhone) + (pcs > 0 ? (' • ' + pcs + ' pcs') : '') + (dtShort ? (' • ' + esc(dtShort)) : '') + '</span>' +
@@ -1341,7 +1392,7 @@ function buildAdminBrandingHtml() {
     '<div class="card card-royal">' +
       '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">' +
         '<div style="font-size:15px;font-weight:800;">Sakura Shop Location Pin &amp; Delivery Slabs</div>' +
-        '<button type="button" id="admin-gps-shop-btn" class="btn btn-royal btn-sm">📍 Pin My Current Shop GPS</button>' +
+        '<button type="button" id="admin-gps-shop-btn" class="btn btn-royal btn-sm">' + sakuraDropPinHtml(13) + ' Pin My Current Shop GPS</button>' +
       '</div>' +
       '<div style="font-size:12px;color:var(--muted);margin-bottom:6px;">All customer pickup distances &amp; ₹15/km charges calculate automatically from this pinned shop location:</div>' +
       '<div id="admin-shop-map-box" class="map-picker-box" style="height:190px;margin-bottom:10px;"></div>' +
@@ -1421,7 +1472,7 @@ function buildAdminCloudHtml() {
           '<strong style="font-size:13px;">' + esc(c.name || 'Customer') + '</strong>' +
           '<span class="royal-badge">' + ordCount + ' orders</span>' +
         '</div>' +
-        '<div style="font-size:12px;color:var(--muted);margin-top:2px;">📞 +91 ' + esc(ph) + (addr ? (' • 📍 ' + esc(addr.text)) : '') + '</div>' +
+        '<div style="font-size:12px;color:var(--muted);margin-top:2px;">📞 +91 ' + esc(ph) + (addr ? (' • ' + sakuraDropPinHtml(12) + ' ' + esc(addr.text)) : '') + '</div>' +
         '<div style="display:flex;gap:6px;margin-top:7px;">' +
           '<a href="tel:+91' + esc(cleanPh) + '" class="btn btn-primary btn-sm" style="padding:4px 9px;font-size:11px;">📞 Call</a>' +
           '<a href="https://wa.me/' + esc(waPh) + '" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm" style="padding:4px 9px;font-size:11px;">💬 WhatsApp</a>' +
@@ -3515,6 +3566,8 @@ function buildAdminRosterHtml() {
         '</div>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
           '<button type="button" class="btn btn-primary btn-sm" style="flex:1;padding:6px 10px;font-size:11.5px;" data-roster-save-vendor="' + esc(v.id) + '">✓ Save Name &amp; PIN</button>' +
+          '<button type="button" class="btn btn-outline btn-sm" style="padding:6px 10px;font-size:11.5px;" data-admin-edit-staff-pin="employee::' + esc(v.id) + '">' + sakuraDropPinHtml(12) + (v.pinLat != null ? ' Edit Pin' : ' Set Pin') + '</button>' +
+          (v.pinLat != null ? '<button type="button" class="btn btn-subtle btn-sm" style="padding:6px 9px;font-size:11px;color:var(--red);border-color:var(--danger-border);" data-admin-remove-staff-pin="employee::' + esc(v.id) + '">✕ Pin</button>' : '') +
           '<button type="button" class="btn btn-outline btn-sm" style="padding:6px 10px;font-size:11.5px;" data-copy-staff-code="' + esc(inviteCode) + '">📋 Copy Code</button>' +
           (vendors.length > 1 ? '<button type="button" class="btn btn-subtle btn-sm" style="padding:6px 9px;color:var(--red);border-color:var(--danger-border);" data-roster-del-vendor="' + esc(v.id) + '" title="Remove Vendor">🗑️</button>' : '') +
         '</div>' +
@@ -3541,6 +3594,8 @@ function buildAdminRosterHtml() {
         '</div>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
           '<button type="button" class="btn btn-primary btn-sm" style="flex:1;padding:6px 10px;font-size:11.5px;" data-roster-save-rider="' + esc(r.id) + '">✓ Save Name &amp; PIN</button>' +
+          '<button type="button" class="btn btn-outline btn-sm" style="padding:6px 10px;font-size:11.5px;" data-admin-edit-staff-pin="rider::' + esc(r.id) + '">' + sakuraDropPinHtml(12) + (r.pinLat != null ? ' Edit Pin' : ' Set Pin') + '</button>' +
+          (r.pinLat != null ? '<button type="button" class="btn btn-subtle btn-sm" style="padding:6px 9px;font-size:11px;color:var(--red);border-color:var(--danger-border);" data-admin-remove-staff-pin="rider::' + esc(r.id) + '">✕ Pin</button>' : '') +
           '<button type="button" class="btn btn-outline btn-sm" style="padding:6px 10px;font-size:11.5px;" data-copy-staff-code="' + esc(inviteCode) + '">📋 Copy Code</button>' +
           (riders.length > 1 ? '<button type="button" class="btn btn-subtle btn-sm" style="padding:6px 9px;color:var(--red);border-color:var(--danger-border);" data-roster-del-rider="' + esc(r.id) + '" title="Remove Rider">🗑️</button>' : '') +
         '</div>' +
@@ -4070,6 +4125,73 @@ document.addEventListener('click', function (e) {
     pushStaffRosterToCloud(function () {
       renderAdminPortal();
       showToast('Rider access locked / sent back for re-verification.');
+    });
+    return;
+  }
+});
+
+
+/* =========================================================
+   ADMIN PERMANENT STAFF MAP PINS MANAGEMENT (EDIT / REMOVE) (v23.39)
+   ========================================================= */
+function buildAdminPinnedStaffMapListHtml() {
+  var pinned = (typeof getAllPinnedStaffLocations === 'function') ? getAllPinnedStaffLocations() : [];
+  var rowsHtml = pinned.length
+    ? pinned.map(function (p) {
+        var roleTag = (p.role === 'rider') ? '🛵 Rider' : '🏭 Vendor';
+        return (
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;border-radius:10px;background:var(--pearl);border:1px solid var(--border);margin-bottom:6px;flex-wrap:wrap;">' +
+            '<div style="min-width:0;flex:1;">' +
+              '<div style="font-size:13px;font-weight:900;">' + sakuraDropPinHtml(13) + ' ' + esc(p.label) + ' <span class="royal-badge" style="font-size:10px;margin-left:4px;">' + roleTag + '</span></div>' +
+              '<div style="font-size:11px;color:var(--muted);margin-top:2px;">' + (p.phone ? ('📞 ' + esc(p.phone) + ' • ') : '') + p.lat.toFixed(5) + ', ' + p.lng.toFixed(5) + (p.addressText ? (' • ' + esc(p.addressText)) : '') + '</div>' +
+            '</div>' +
+            '<div style="display:flex;gap:6px;flex-shrink:0;">' +
+              '<button type="button" class="btn btn-outline btn-sm" style="padding:5px 9px;font-size:11px;" data-admin-edit-staff-pin="' + esc(p.role + '::' + p.id) + '">✏️ Edit</button>' +
+              '<button type="button" class="btn btn-subtle btn-sm" style="padding:5px 9px;font-size:11px;color:var(--red);border-color:var(--danger-border);" data-admin-remove-staff-pin="' + esc(p.role + '::' + p.id) + '">🗑️ Remove</button>' +
+            '</div>' +
+          '</div>'
+        );
+      }).join('')
+    : '<div style="font-size:12px;color:var(--muted);padding:8px 0;">No Vendor/Rider map pins saved yet. Vendors &amp; Riders can pin their location in their Settings, or you can set/edit pins in Manage Vendors &amp; Riders.</div>';
+
+  return (
+    '<div class="card card-royal" style="margin-bottom:14px;">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
+        '<div style="font-size:14px;font-weight:900;">' + sakuraDropPinHtml(14) + ' Pinned Vendors &amp; Riders on Map (' + pinned.length + ')</div>' +
+      '</div>' +
+      rowsHtml +
+    '</div>'
+  );
+}
+
+document.addEventListener('click', function (e) {
+  var editBtn = e.target.closest('[data-admin-edit-staff-pin]');
+  if (editBtn) {
+    var parts = String(editBtn.getAttribute('data-admin-edit-staff-pin') || '').split('::');
+    if (parts.length === 2 && typeof openStaffProfileEditModal === 'function') {
+      openStaffProfileEditModal(parts[0], parts[1], true);
+    }
+    return;
+  }
+  var remBtn = e.target.closest('[data-admin-remove-staff-pin]');
+  if (remBtn) {
+    var rParts = String(remBtn.getAttribute('data-admin-remove-staff-pin') || '').split('::');
+    if (rParts.length !== 2) return;
+    var rRole = rParts[0];
+    var rId = rParts[1];
+    if (rRole === 'rider') {
+      state.settings.riders = getConfiguredRidersList().map(function (r) {
+        return r.id === rId ? Object.assign({}, r, { pinLat: null, pinLng: null, pinMapsUrl: '', locationPinnedAt: '' }) : r;
+      });
+    } else {
+      state.settings.vendors = getConfiguredVendorsList().map(function (v) {
+        return v.id === rId ? Object.assign({}, v, { pinLat: null, pinLng: null, pinMapsUrl: '', locationPinnedAt: '' }) : v;
+      });
+    }
+    pushStaffRosterToCloud(function () {
+      if (typeof refreshAllTrackedStaffMaps === 'function') refreshAllTrackedStaffMaps();
+      renderAdminPortal();
+      showToast('🗑️ Location pin removed from Admin & Rider maps.');
     });
     return;
   }

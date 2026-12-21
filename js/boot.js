@@ -33,14 +33,14 @@ function ensureStaffModuleLoaded(roleArg, onReadyArg) {
   var role = (typeof roleArg === 'string' && roleArg) ? roleArg.toLowerCase() : String(state.staffRole || 'admin').toLowerCase();
   var onReady = (typeof roleArg === 'function') ? roleArg : onReadyArg;
   var needed = [];
-  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=23-38');
+  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=23-39');
   if (role === 'rider') {
-    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=23-38');
+    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=23-39');
   } else if (role === 'employee') {
-    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=23-38');
+    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=23-39');
   } else {
-    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=23-38');
-    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=23-38');
+    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=23-39');
+    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=23-39');
   }
   if (!needed.length) {
     if (onReady) onReady();
@@ -91,11 +91,9 @@ function routeAfterSplash() {
   if (!customer) {
     renderLoginScreen();
     showScreen('screen-login');
-    ensureMandatoryLocationPermission('Customer');
     return;
   }
   enterCustomerApp();
-  ensureMandatoryLocationPermission('Customer');
 }
 
 (function detectUrlReferral() {
@@ -522,7 +520,7 @@ function ensureChatbotModuleLoaded(onReady) {
     if (onReady) onReady();
     return;
   }
-  loadScriptsSequential(['./js/chatbot.js?v=23-38'], function () {
+  loadScriptsSequential(['./js/chatbot.js?v=23-39'], function () {
     if (onReady) { try { onReady(); } catch (err) {} }
   }, function () {
     showToast('Could not open support chat. Please check your connection.');
@@ -813,6 +811,69 @@ function performAppSmartBack() {
           performAppSmartBack();
         });
       }
+    }
+  } catch (e) {}
+})();
+
+
+/* =========================================================
+   SAFE STAFF-MAP PIN INJECTOR & PIN EMOJI UPGRADER (v23.39)
+   - Never alters map coordinates, tiles, zoom, or controls!
+   - Automatically displays permanent named Vendor/Rider pins
+     on ALL Rider & Admin live maps (including rider.js maps).
+   ========================================================= */
+(function installSafeStaffMapPinDecorator() {
+  if (window.__sakuraStaffMapHookInstalled) return;
+  window.__sakuraStaffMapHookInstalled = true;
+  var PICKER_IDS = {
+    'login-map-box': 1,
+    'modal-map-box': 1,
+    'edit-prof-map-box': 1,
+    'admin-shop-map-box': 1,
+    'booking-gps-map-box': 1,
+    'staff-prof-map-box': 1
+  };
+  window.__sakuraTrackedStaffMaps = window.__sakuraTrackedStaffMaps || {};
+
+  function wrapCreator() {
+    if (typeof window.createSakuraSlippyMap !== 'function' || window.createSakuraSlippyMap.__sakuraWrapped) return;
+    var origCreate = window.createSakuraSlippyMap;
+    var wrappedCreate = function (containerId, opts) {
+      var inst = origCreate.apply(this, arguments);
+      try {
+        if (inst && containerId && !PICKER_IDS[containerId] && (state.staffRole === 'rider' || state.staffRole === 'admin')) {
+          window.__sakuraTrackedStaffMaps[containerId] = inst;
+          if (typeof applyPinnedStaffMarkersToMap === 'function') {
+            applyPinnedStaffMarkersToMap(inst);
+          }
+          if (typeof inst.destroy === 'function' && !inst.__sakuraDestroyWrapped) {
+            var origDestroy = inst.destroy;
+            inst.destroy = function () {
+              try { delete window.__sakuraTrackedStaffMaps[containerId]; } catch (e) {}
+              return origDestroy.apply(this, arguments);
+            };
+            inst.__sakuraDestroyWrapped = true;
+          }
+        }
+      } catch (e) {}
+      return inst;
+    };
+    wrappedCreate.__sakuraWrapped = true;
+    window.createSakuraSlippyMap = wrappedCreate;
+  }
+
+  wrapCreator();
+  setTimeout(wrapCreator, 300);
+
+  try {
+    var staffPortalEl = document.getElementById('staff-portal-body');
+    if (staffPortalEl && typeof MutationObserver !== 'undefined') {
+      var obs = new MutationObserver(function () {
+        if (typeof upgradePinEmojisInElement === 'function') {
+          upgradePinEmojisInElement(staffPortalEl);
+        }
+      });
+      obs.observe(staffPortalEl, { childList: true, subtree: true });
     }
   } catch (e) {}
 })();

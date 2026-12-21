@@ -370,7 +370,7 @@ var STAFF_I18N = {
     r_step_1_title: 'चरण 1 • ग्राहक के घर निकलें',
     r_step_1_btn: '🛵 मैं निकल रहा हूँ (लाइव चालू)',
     r_step_2_title: 'चरण 2 • क्या आप ग्राहक के पते पर पहुँच गए?',
-    r_step_2_btn: '📍 मैं लोकेशन पर पहुँच गया',
+    r_step_2_btn: 'मैं लोकेशन पर पहुँच गया',
     r_step_3_title: 'चरण 3 • कपड़ों की जांच (फोटो)',
     r_step_3_nodmg: '✅ कोई नुकसान नहीं (बिना फोटो आगे बढ़ें)',
     r_step_3_dmg: '📷 नुकसान या दाग है (फोटो डालें)',
@@ -553,7 +553,7 @@ var STAFF_I18N = {
     r_step_1_title: 'Step 1 • Head to Customer',
     r_step_1_btn: '🛵 Start Live GPS & Head to Pickup',
     r_step_2_title: 'Step 2 • Reached Customer Location?',
-    r_step_2_btn: '📍 Arrived at Location',
+    r_step_2_btn: 'Arrived at Location',
     r_step_3_title: 'Step 3 • Garment Condition Check',
     r_step_3_nodmg: '✅ No Damage (Continue without photo)',
     r_step_3_dmg: '📷 Has Damage / Stain (Add Photo)',
@@ -795,14 +795,26 @@ function openStaffAccountView() {
     '<div class="staff-sticky-back-bar" style="justify-content:center;">' +
       '<span class="royal-badge">' + esc(badgeTxt) + '</span>' +
     '</div>' +
-    '<div class="card card-royal" style="margin-bottom:12px;">' +
-      '<div style="display:flex;align-items:center;gap:12px;">' +
-        '<img data-sakura-logo src="' + esc(window.SAKURA_ACTIVE_LOGO) + '" alt="Sakura" class="sakura-logo-img" style="width:52px;height:52px;flex-shrink:0;" />' +
-        '<div style="min-width:0;flex:1;">' +
-          '<div style="font-size:16.5px;font-weight:900;">' + esc(titleTxt) + '</div>' +
-          '<div style="font-size:12px;color:var(--muted);margin-top:2px;">📍 ' + esc(state.settings.address) + '</div>' +
-        '</div>' +
-      '</div>' +
+    (function () {
+      var curStaffObj = getCurrentLoggedInStaffMemberObj();
+      var dispName = curStaffObj ? (curStaffObj.selfName || curStaffObj.name) : titleTxt;
+      var hasMyPin = !!(curStaffObj && curStaffObj.pinLat != null && curStaffObj.pinLng != null);
+      var myPinMeta = hasMyPin
+        ? (sakuraDropPinHtml(13) + ' Pinned on Map (' + Number(curStaffObj.pinLat).toFixed(4) + ', ' + Number(curStaffObj.pinLng).toFixed(4) + ')')
+        : 'No map pin set yet — tap Edit Profile to pin your location';
+      return (
+        '<div class="card card-royal" style="margin-bottom:12px;">' +
+          '<div style="display:flex;align-items:center;gap:12px;">' +
+            '<img data-sakura-logo src="' + esc(window.SAKURA_ACTIVE_LOGO) + '" alt="Sakura" class="sakura-logo-img" style="width:52px;height:52px;flex-shrink:0;" />' +
+            '<div style="min-width:0;flex:1;">' +
+              '<div style="font-size:16.5px;font-weight:900;">' + esc(dispName) + '</div>' +
+              '<div style="font-size:11.5px;color:var(--muted);margin-top:2px;">' + (curStaffObj && curStaffObj.selfPhone ? ('📞 ' + esc(curStaffObj.selfPhone) + ' • ') : '') + esc(curStaffObj && curStaffObj.addressText ? curStaffObj.addressText : state.settings.address) + '</div>' +
+              '<div style="font-size:11.5px;font-weight:800;margin-top:4px;color:' + (hasMyPin ? 'var(--green)' : 'var(--royal-deep)') + ';">' + myPinMeta + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<button type="button" id="staff-open-edit-profile-btn" class="btn btn-royal btn-block btn-sm" style="margin-top:11px;">✏️ Edit Profile &amp; Pin Location</button>'
+      );
+    })() +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;">' +
         '<div style="padding:10px;border-radius:10px;background:var(--pearl);border:1px solid var(--border);">' +
           '<div style="font-size:17px;font-weight:900;color:var(--royal-deep);">' + activeOrdersCount + '</div>' +
@@ -1309,3 +1321,251 @@ function injectScheduledPickupBadgesInRiderPortal() {
     }
   }
 }
+
+
+/* =========================================================
+   STAFF (VENDOR / RIDER) PROFILE EDIT & PERMANENT MAP PIN (v23.39)
+   Also callable by Admin via openStaffProfileEditModal(role, memberId, true)
+   ========================================================= */
+var staffProfEditCtx = null;
+
+function getCurrentLoggedInStaffMemberObj() {
+  if (state.staffRole === 'rider') {
+    var riders = getConfiguredRidersList();
+    if (state.staffMemberId) {
+      var rm = riders.find(function (x) { return x.id === state.staffMemberId; });
+      if (rm) return rm;
+    }
+    return riders[0] || null;
+  }
+  if (state.staffRole === 'employee') {
+    var vendors = getConfiguredVendorsList();
+    if (state.staffMemberId) {
+      var vm = vendors.find(function (x) { return x.id === state.staffMemberId; });
+      if (vm) return vm;
+    }
+    return vendors[0] || null;
+  }
+  return null;
+}
+
+function updateStaffProfPinStatusUi(lat, lng) {
+  var st = document.getElementById('staff-prof-pin-status');
+  var clrBtn = document.getElementById('staff-prof-clear-pin-btn');
+  if (lat != null && lng != null && !isNaN(Number(lat)) && !isNaN(Number(lng))) {
+    if (staffProfEditCtx) {
+      staffProfEditCtx.pinLat = Number(lat);
+      staffProfEditCtx.pinLng = Number(lng);
+    }
+    if (st) {
+      st.className = 'pin-status-pill pinned';
+      st.innerHTML = sakuraDropPinHtml(13) + ' Pinned (' + Number(lat).toFixed(5) + ', ' + Number(lng).toFixed(5) + ') — Visible on Rider &amp; Admin Maps';
+    }
+    if (clrBtn) clrBtn.style.display = 'inline-flex';
+  } else {
+    if (staffProfEditCtx) {
+      staffProfEditCtx.pinLat = null;
+      staffProfEditCtx.pinLng = null;
+    }
+    if (st) {
+      st.className = 'pin-status-pill';
+      st.textContent = 'No location pin set. Tap map or "Locate Me (GPS)" to pin.';
+    }
+    if (clrBtn) clrBtn.style.display = 'none';
+  }
+}
+
+function openStaffProfileEditModal(role, memberId, isAdminMode) {
+  var targetRole = (role === 'rider') ? 'rider' : 'employee';
+  var list = targetRole === 'rider' ? getConfiguredRidersList() : getConfiguredVendorsList();
+  var mem = memberId ? list.find(function (x) { return x.id === memberId; }) : list[0];
+  if (!mem) { showToast('Staff profile not found.'); return; }
+
+  staffProfEditCtx = {
+    role: targetRole,
+    memberId: mem.id,
+    isAdminMode: !!isAdminMode,
+    pinLat: (mem.pinLat != null && !isNaN(Number(mem.pinLat))) ? Number(mem.pinLat) : null,
+    pinLng: (mem.pinLng != null && !isNaN(Number(mem.pinLng))) ? Number(mem.pinLng) : null,
+    pendingPhotoDataUrl: ''
+  };
+
+  var titleEl = document.getElementById('staff-prof-modal-title');
+  var nameInp = document.getElementById('staff-prof-name-input');
+  var phInp = document.getElementById('staff-prof-phone-input');
+  var addrInp = document.getElementById('staff-prof-addr-input');
+  var photoRow = document.getElementById('staff-prof-photo-row');
+  var photoPrev = document.getElementById('staff-prof-photo-preview');
+  var photoFile = document.getElementById('staff-prof-photo-input');
+
+  if (titleEl) {
+    titleEl.textContent = isAdminMode
+      ? ('✏️ Edit ' + (targetRole === 'rider' ? 'Rider' : 'Vendor') + ' Pin & Profile (' + mem.id + ')')
+      : ('✏️ Edit My Profile & Map Pin');
+  }
+  if (nameInp) nameInp.value = mem.selfName || mem.name || '';
+  if (phInp) phInp.value = mem.selfPhone || '';
+  if (addrInp) addrInp.value = mem.addressText || '';
+  if (photoFile) photoFile.value = '';
+  if (photoRow) {
+    if (targetRole === 'rider') {
+      photoRow.style.display = 'flex';
+      var cachedPhoto = (typeof getCachedRiderPhoto === 'function') ? getCachedRiderPhoto(mem.id) : '';
+      if (photoPrev) photoPrev.src = cachedPhoto || window.SAKURA_ACTIVE_LOGO || './icon-192.png';
+    } else {
+      photoRow.style.display = 'none';
+    }
+  }
+
+  openModal('modal-staff-profile-edit');
+  var hasPin = staffProfEditCtx.pinLat != null && staffProfEditCtx.pinLng != null;
+  var sLat = hasPin ? staffProfEditCtx.pinLat : Number(state.settings.shopLat || 29.3854421);
+  var sLng = hasPin ? staffProfEditCtx.pinLng : Number(state.settings.shopLng || 76.9487159);
+  setTimeout(function () {
+    try {
+      initInteractiveMap('staff-prof-map-box', sLat, sLng, hasPin, function (lat, lng) {
+        updateStaffProfPinStatusUi(lat, lng);
+      }, { allowManualTap: true });
+    } catch (e) {}
+    updateStaffProfPinStatusUi(staffProfEditCtx.pinLat, staffProfEditCtx.pinLng);
+  }, 90);
+}
+
+document.addEventListener('click', function (e) {
+  if (e.target.closest('#staff-open-edit-profile-btn')) {
+    var cur = getCurrentLoggedInStaffMemberObj();
+    if (cur) openStaffProfileEditModal(state.staffRole, cur.id, false);
+    return;
+  }
+  if (e.target.closest('#staff-prof-gps-btn')) {
+    var st = document.getElementById('staff-prof-pin-status');
+    if (st) { st.className = 'pin-status-pill'; st.textContent = '🛰️ Fetching live GPS...'; }
+    acquireDeviceGpsOnce(
+      function (fix) {
+        if (!fix || fix.lat == null || fix.lng == null) {
+          showToast('Could not fetch GPS. Tap directly on the map to place pin.');
+          return;
+        }
+        var inst = mapInstances['staff-prof-map-box'];
+        if (inst && inst.setPin) inst.setPin(fix.lat, fix.lng, true);
+        else updateStaffProfPinStatusUi(fix.lat, fix.lng);
+        showToast('Live GPS pinned! Tap Save Profile & Pin.');
+      },
+      function () {
+        showToast('Turn ON GPS or tap directly on the map to pin location.');
+      },
+      { allowNetworkFallback: true, userInitiated: true }
+    );
+    return;
+  }
+  if (e.target.closest('#staff-prof-clear-pin-btn')) {
+    updateStaffProfPinStatusUi(null, null);
+    try {
+      initInteractiveMap('staff-prof-map-box', Number(state.settings.shopLat || 29.3854421), Number(state.settings.shopLng || 76.9487159), false, function (lat, lng) {
+        updateStaffProfPinStatusUi(lat, lng);
+      }, { allowManualTap: true });
+    } catch (er) {}
+    showToast('Pin cleared — tap Save to update maps.');
+    return;
+  }
+});
+
+document.addEventListener('change', function (e) {
+  if (e.target && e.target.id === 'staff-prof-photo-input' && staffProfEditCtx) {
+    var f = e.target.files && e.target.files[0];
+    if (!f) return;
+    if (typeof compressRiderSelfPhotoFile === 'function') {
+      compressRiderSelfPhotoFile(f, function (dataUrl) {
+        if (!dataUrl) { showToast('Could not read photo.'); return; }
+        staffProfEditCtx.pendingPhotoDataUrl = dataUrl;
+        var prev = document.getElementById('staff-prof-photo-preview');
+        if (prev) prev.src = dataUrl;
+      });
+    }
+  }
+});
+
+(function bindStaffProfEditForm() {
+  var form = document.getElementById('staff-prof-edit-form');
+  if (!form || form.__sakuraBound) return;
+  form.__sakuraBound = true;
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (!staffProfEditCtx) return;
+    var nameInp = document.getElementById('staff-prof-name-input');
+    var phInp = document.getElementById('staff-prof-phone-input');
+    var addrInp = document.getElementById('staff-prof-addr-input');
+    var cleanName = nameInp ? nameInp.value.trim() : '';
+    var cleanPhone = phInp ? normalizeIndianPhone10(phInp.value) : '';
+    var cleanAddr = addrInp ? addrInp.value.trim() : '';
+    if (!cleanName) { showToast('Please enter a name.'); return; }
+    if (phInp && phInp.value.trim() && !isValidIndianMobile(cleanPhone)) {
+      showToast('Enter a valid 10-digit mobile number or leave blank.');
+      return;
+    }
+
+    var hasPin = staffProfEditCtx.pinLat != null && staffProfEditCtx.pinLng != null;
+    var nowIso = new Date().toISOString();
+    var targetRole = staffProfEditCtx.role;
+    var mid = staffProfEditCtx.memberId;
+
+    if (targetRole === 'rider') {
+      var rList = getConfiguredRidersList().map(function (r) {
+        if (r.id !== mid) return r;
+        return Object.assign({}, r, {
+          name: cleanName,
+          selfName: cleanName,
+          selfPhone: cleanPhone || r.selfPhone || '',
+          addressText: cleanAddr,
+          pinLat: hasPin ? staffProfEditCtx.pinLat : null,
+          pinLng: hasPin ? staffProfEditCtx.pinLng : null,
+          pinMapsUrl: hasPin ? ('https://maps.google.com/?q=' + staffProfEditCtx.pinLat + ',' + staffProfEditCtx.pinLng) : '',
+          locationPinnedAt: hasPin ? nowIso : '',
+          hasSelfPhoto: staffProfEditCtx.pendingPhotoDataUrl ? true : !!r.hasSelfPhoto
+        });
+      });
+      state.settings.riders = rList;
+      if (staffProfEditCtx.pendingPhotoDataUrl && typeof saveRiderSelfPhotoToCloud === 'function') {
+        saveRiderSelfPhotoToCloud(mid, staffProfEditCtx.pendingPhotoDataUrl);
+      }
+      if (typeof recordStaffInPermanentLedger === 'function') {
+        recordStaffInPermanentLedger('rider', { id: mid, name: cleanName, selfName: cleanName, selfPhone: cleanPhone }, 'active');
+      }
+    } else {
+      var vList = getConfiguredVendorsList().map(function (v) {
+        if (v.id !== mid) return v;
+        return Object.assign({}, v, {
+          name: cleanName,
+          selfName: cleanName,
+          selfPhone: cleanPhone || v.selfPhone || '',
+          addressText: cleanAddr,
+          pinLat: hasPin ? staffProfEditCtx.pinLat : null,
+          pinLng: hasPin ? staffProfEditCtx.pinLng : null,
+          pinMapsUrl: hasPin ? ('https://maps.google.com/?q=' + staffProfEditCtx.pinLat + ',' + staffProfEditCtx.pinLng) : '',
+          locationPinnedAt: hasPin ? nowIso : ''
+        });
+      });
+      state.settings.vendors = vList;
+      if (typeof recordStaffInPermanentLedger === 'function') {
+        recordStaffInPermanentLedger('employee', { id: mid, name: cleanName, selfName: cleanName, selfPhone: cleanPhone }, 'active');
+      }
+    }
+
+    if (!staffProfEditCtx.isAdminMode && state.staffMemberId === mid) {
+      state.staffMemberName = cleanName;
+      try { localStorage.setItem(KEYS.STAFF_MEMBER_NAME, cleanName); } catch (er) {}
+    }
+
+    var wasAdmin = !!staffProfEditCtx.isAdminMode;
+    pushStaffRosterToCloud(function (ok) {
+      closeModal('modal-staff-profile-edit');
+      refreshAllTrackedStaffMaps();
+      if (wasAdmin && typeof renderAdminPortal === 'function') {
+        renderAdminPortal();
+      } else if (window.staffAccountOpen) {
+        openStaffAccountView();
+      }
+      showToast(ok ? ('✅ Profile & map pin saved for ' + cleanName + '!') : 'Saved locally — will sync when online.');
+    });
+  });
+})();

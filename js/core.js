@@ -142,12 +142,20 @@ function getConfiguredVendorsList() {
     if (!v || !v.id || !v.name) continue;
     var p = String(v.pin || '').replace(/\D/g, '');
     if (p.length !== 6) p = (i === 0 ? fallbackPin : String(110000 + ((i + 1) * 1111)).slice(0, 6));
+    var hasPin = (v.pinLat != null && v.pinLng != null && !isNaN(Number(v.pinLat)) && !isNaN(Number(v.pinLng)));
     out.push({
       id: String(v.id),
       name: String(v.name),
       pin: p,
       lockedDeviceId: String(v.lockedDeviceId || ''),
-      pinUpdatedAt: String(v.pinUpdatedAt || '')
+      pinUpdatedAt: String(v.pinUpdatedAt || ''),
+      selfName: String(v.selfName || ''),
+      selfPhone: String(v.selfPhone || ''),
+      addressText: String(v.addressText || ''),
+      pinLat: hasPin ? Number(v.pinLat) : null,
+      pinLng: hasPin ? Number(v.pinLng) : null,
+      pinMapsUrl: hasPin ? String(v.pinMapsUrl || ('https://maps.google.com/?q=' + Number(v.pinLat) + ',' + Number(v.pinLng))) : '',
+      locationPinnedAt: String(v.locationPinnedAt || '')
     });
   }
   return out;
@@ -164,6 +172,7 @@ function getConfiguredRidersList() {
     if (!r || !r.id || !r.name) continue;
     var p = String(r.pin || '').replace(/\D/g, '');
     if (p.length !== 6) p = (i === 0 ? fallbackPin : String(220000 + ((i + 1) * 1111)).slice(0, 6));
+    var hasPin = (r.pinLat != null && r.pinLng != null && !isNaN(Number(r.pinLat)) && !isNaN(Number(r.pinLng)));
     out.push({
       id: String(r.id),
       name: String(r.name),
@@ -172,6 +181,11 @@ function getConfiguredRidersList() {
       pinUpdatedAt: String(r.pinUpdatedAt || ''),
       selfName: String(r.selfName || ''),
       selfPhone: String(r.selfPhone || ''),
+      addressText: String(r.addressText || ''),
+      pinLat: hasPin ? Number(r.pinLat) : null,
+      pinLng: hasPin ? Number(r.pinLng) : null,
+      pinMapsUrl: hasPin ? String(r.pinMapsUrl || ('https://maps.google.com/?q=' + Number(r.pinLat) + ',' + Number(r.pinLng))) : '',
+      locationPinnedAt: String(r.locationPinnedAt || ''),
       hasSelfPhoto: !!r.hasSelfPhoto,
       verificationStatus: String(r.verificationStatus || ''),
       verifiedAt: String(r.verifiedAt || ''),
@@ -442,6 +456,164 @@ function getOrderScheduledPickupText(ord) {
     }
   }
   return '';
+}
+
+
+/* =========================================================
+   v23.39: RED WATER-DROP PIN (GREEN CENTER DOT),
+   PERMANENT NAMED STAFF MAP PINS & UPHOLSTERY SPLIT HELPERS
+   ========================================================= */
+function sakuraDropPinHtml(sizePx) {
+  var w = Number(sizePx || 14);
+  var h = Math.round(w * 1.25);
+  return '<span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="' + w + '" height="' + h + '" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.1" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.3"/></svg></span>';
+}
+
+function upgradePinEmojisInElement(rootEl) {
+  if (!rootEl || !rootEl.querySelectorAll) return;
+  try {
+    var walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, null, false);
+    var toReplace = [];
+    var node;
+    while ((node = walker.nextNode())) {
+      if (!node.nodeValue || node.nodeValue.indexOf('📍') === -1) continue;
+      var p = node.parentElement;
+      if (!p) continue;
+      var tn = p.tagName;
+      if (tn === 'SCRIPT' || tn === 'STYLE' || tn === 'TEXTAREA' || tn === 'INPUT' || tn === 'OPTION') continue;
+      toReplace.push(node);
+    }
+    for (var i = 0; i < toReplace.length; i++) {
+      var tNode = toReplace[i];
+      var parts = tNode.nodeValue.split('📍');
+      var frag = document.createDocumentFragment();
+      for (var k = 0; k < parts.length; k++) {
+        if (parts[k]) frag.appendChild(document.createTextNode(parts[k]));
+        if (k < parts.length - 1) {
+          var tmp = document.createElement('span');
+          tmp.innerHTML = sakuraDropPinHtml(14);
+          if (tmp.firstChild) frag.appendChild(tmp.firstChild);
+        }
+      }
+      if (tNode.parentNode) tNode.parentNode.replaceChild(frag, tNode);
+    }
+  } catch (e) {}
+}
+
+function getOrderDisplayStatus(ord) {
+  if (!ord) return 'Pickup Requested';
+  var raw = String(ord.status || 'Pickup Requested');
+  var uphMode = ord.upholsteryMode || getOrderUpholsteryKind(ord.items);
+  if (raw === 'Pickup Requested' && uphMode === 'upholstery_only') {
+    return 'Booking Requested';
+  }
+  return raw;
+}
+
+function splitOrderItemsByUpholstery(items) {
+  var pickupItems = [];
+  var upholsteryItems = [];
+  if (!Array.isArray(items)) return { pickupItems: pickupItems, upholsteryItems: upholsteryItems };
+  for (var i = 0; i < items.length; i++) {
+    var it = items[i];
+    if (!it) continue;
+    if (isOnsiteUpholsteryItem(it)) upholsteryItems.push(it);
+    else pickupItems.push(it);
+  }
+  return { pickupItems: pickupItems, upholsteryItems: upholsteryItems };
+}
+
+function getAllPinnedStaffLocations() {
+  var out = [];
+  try {
+    var vendors = getConfiguredVendorsList();
+    for (var i = 0; i < vendors.length; i++) {
+      var v = vendors[i];
+      if (v && v.pinLat != null && v.pinLng != null && !isNaN(Number(v.pinLat)) && !isNaN(Number(v.pinLng))) {
+        out.push({
+          key: 'staff_pin_vendor_' + v.id,
+          role: 'employee',
+          id: v.id,
+          label: String(v.selfName || v.name || v.id).trim(),
+          phone: String(v.selfPhone || '').trim(),
+          addressText: String(v.addressText || '').trim(),
+          lat: Number(v.pinLat),
+          lng: Number(v.pinLng)
+        });
+      }
+    }
+    var riders = getConfiguredRidersList();
+    for (var j = 0; j < riders.length; j++) {
+      var r = riders[j];
+      if (r && r.pinLat != null && r.pinLng != null && !isNaN(Number(r.pinLat)) && !isNaN(Number(r.pinLng))) {
+        out.push({
+          key: 'staff_pin_rider_' + r.id,
+          role: 'rider',
+          id: r.id,
+          label: String(r.selfName || r.name || r.id).trim(),
+          phone: String(r.selfPhone || '').trim(),
+          addressText: String(r.addressText || '').trim(),
+          lat: Number(r.pinLat),
+          lng: Number(r.pinLng)
+        });
+      }
+    }
+  } catch (e) {}
+  return out;
+}
+
+function buildStaffNamedDropPinHtml(displayName) {
+  var safeName = esc(String(displayName || 'Staff'));
+  return (
+    '<div class="staff-named-pin-wrap">' +
+      '<div class="staff-named-pin-tag">' + safeName + '</div>' +
+      '<svg viewBox="0 0 24 30" width="26" height="32" fill="none" xmlns="http://www.w3.org/2000/svg" style="filter:drop-shadow(0 3px 6px rgba(0,0,0,0.45));">' +
+        '<path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/>' +
+        '<circle cx="12" cy="11.5" r="4.3" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.3"/>' +
+      '</svg>' +
+    '</div>'
+  );
+}
+
+function applyPinnedStaffMarkersToMap(mapInst) {
+  if (!mapInst || typeof mapInst.setMarker !== 'function') return;
+  try {
+    var pinned = getAllPinnedStaffLocations();
+    var nextKeys = {};
+    for (var i = 0; i < pinned.length; i++) {
+      var p = pinned[i];
+      nextKeys[p.key] = true;
+      mapInst.setMarker(p.key, p.lat, p.lng, buildStaffNamedDropPinHtml(p.label), 14, 34, '');
+    }
+    var prevKeys = Array.isArray(mapInst.__sakuraStaffPinKeys) ? mapInst.__sakuraStaffPinKeys : [];
+    for (var k = 0; k < prevKeys.length; k++) {
+      if (!nextKeys[prevKeys[k]]) {
+        if (typeof mapInst.removeMarker === 'function') {
+          mapInst.removeMarker(prevKeys[k]);
+        } else {
+          mapInst.setMarker(prevKeys[k], 0, 0, '', 0, 0, '');
+        }
+      }
+    }
+    mapInst.__sakuraStaffPinKeys = Object.keys(nextKeys);
+  } catch (e) {}
+}
+
+function refreshAllTrackedStaffMaps() {
+  try {
+    if (window.__sakuraTrackedStaffMaps) {
+      var ids = Object.keys(window.__sakuraTrackedStaffMaps);
+      for (var i = 0; i < ids.length; i++) {
+        applyPinnedStaffMarkersToMap(window.__sakuraTrackedStaffMaps[ids[i]]);
+      }
+    }
+    if (typeof adminEmbeddedRiderMap !== 'undefined' && adminEmbeddedRiderMap) {
+      applyPinnedStaffMarkersToMap(adminEmbeddedRiderMap);
+    }
+    if (typeof liveTrackerMapInst !== 'undefined' && liveTrackerMapInst && (state.staffRole === 'admin' || state.staffRole === 'rider')) {
+      applyPinnedStaffMarkersToMap(liveTrackerMapInst);
+    }
+  } catch (e) {}
 }
 
 function isOnsiteUpholsteryItem(entry) {
@@ -2244,6 +2416,7 @@ function pullAllFromCloud(showFeedback, onComplete) {
           }
           if (rosterChanged) {
             writeJSON(KEYS.SETTINGS, state.settings);
+            if (typeof refreshAllTrackedStaffMaps === 'function') refreshAllTrackedStaffMaps();
             enforceStaffDeviceLockSession();
             rerenderActiveViews();
           } else {
@@ -4198,10 +4371,10 @@ function updateFloatingRiderTrackerBar() {
   }
 
   titleEl.textContent = delArrived
-    ? ('📍 Rider at Doorstep for Delivery (' + oid + ')')
+    ? ('Rider at Doorstep for Delivery (' + oid + ')')
     : (isDelLeg
         ? ('🛵 Out for Delivery (' + oid + ')')
-        : (pickArrived ? ('📍 Rider Arrived for Pickup (' + oid + ')') : ('🛵 Rider On Way for Pickup (' + oid + ')')));
+        : (pickArrived ? ('Rider Arrived for Pickup (' + oid + ')') : ('🛵 Rider On Way for Pickup (' + oid + ')')));
   subEl.textContent = arrived
     ? 'Swipe down or tap ▾ to hide • Tap View to track'
     : (isDelLeg ? 'Your cleaned garments are on the way • Tap View to track' : 'Rider is heading to your doorstep • Swipe down to hide');
@@ -4432,7 +4605,7 @@ function updateLiveRiderModalMap(orderId) {
   if (titleEl) titleEl.textContent = (orderId ? (orderId + ' • ') : '') + (isArrived ? 'ARRIVED' : 'LIVE TRACKING');
   if (etaHeadEl) {
     etaHeadEl.textContent = isArrived
-      ? (isDelPhase ? '🎉 Rider arrived for delivery!' : '📍 Rider arrived at your doorstep!')
+      ? (isDelPhase ? '🎉 Rider arrived for delivery!' : 'Rider arrived at your doorstep!')
       : (isDelPhase ? ('🛵 Delivering in ' + showEtaMin + ' min') : ('🛵 Arriving in ' + showEtaMin + ' min'));
   }
   if (etaBadgeEl) {
@@ -4450,12 +4623,12 @@ function updateLiveRiderModalMap(orderId) {
   }
   if (coordsEl) {
     coordsEl.textContent = ord
-      ? ('📦 ' + ord.orderId + ' • ' + (ord.status || 'Pickup Requested') + ' • 📍 ' + (ord.addressText || ''))
-      : ('📍 Live Rider GPS • Updated ' + updTxt);
+      ? ('📦 ' + ord.orderId + ' • ' + getOrderDisplayStatus(ord) + ' • ' + (ord.addressText || ''))
+      : ('Live Rider GPS • Updated ' + updTxt);
   }
 
   var riderPinHtml = '<div class="live-scooter-pin">🛵</div>';
-  var destPinHtml = '<div class="live-home-pin"><span>🏠</span></div>';
+  var destPinHtml = '<div class="live-home-pin"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#22C55E;border:1.5px solid #FFFFFF;"></span></div>';
 
   if (!liveTrackerMapInst) {
     liveTrackerMapInst = createSakuraSlippyMap(mapBoxId, {
@@ -4479,6 +4652,9 @@ function updateLiveRiderModalMap(orderId) {
     liveTrackerMapInst.setMarker('dest', destLat, destLng, destPinHtml, 14, 28, destLabel);
     // Smooth glide enabled on Rider pin!
     liveTrackerMapInst.setMarker('rider', rLat, rLng, riderPinHtml, 19, 19, riderLabel, null, true);
+    if (state.staffRole === 'admin' || state.staffRole === 'rider') {
+      applyPinnedStaffMarkersToMap(liveTrackerMapInst);
+    }
 
     if (!liveTrackerInitialFitted) {
       liveTrackerInitialFitted = true;
@@ -4528,6 +4704,12 @@ function closeModal(id) {
     try { liveTrackerMapInst.destroy(); } catch (e) {}
     liveTrackerMapInst = null;
     liveTrackerInitialFitted = false;
+  }
+  if (id === 'modal-booking-gps-gate') {
+    try { destroyMapInstance('booking-gps-map-box'); } catch (e) {}
+  }
+  if (id === 'modal-staff-profile-edit') {
+    try { destroyMapInstance('staff-prof-map-box'); } catch (e) {}
   }
 }
 

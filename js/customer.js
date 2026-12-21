@@ -9,11 +9,9 @@
     localStorage.setItem(KEYS.TERMS, 'true');
     if (getCurrentCustomer()) {
       enterCustomerApp();
-      ensureMandatoryLocationPermission('Customer');
     } else {
       renderLoginScreen();
       showScreen('screen-login');
-      ensureMandatoryLocationPermission('Customer');
     }
   });
 })();
@@ -48,8 +46,12 @@ function renderLoginScreen() {
   if (firstNameEl) firstNameEl.value = '';
   if (lastNameEl) lastNameEl.value = '';
   var st = document.getElementById('login-pin-status');
-  st.className = 'pin-status-pill';
-  st.textContent = '🔒 Live GPS pin required: Turn ON GPS and tap "Locate Me" to verify your location.';
+  if (st) {
+    st.className = 'pin-status-pill';
+    st.textContent = 'Optional during signup — pin anytime or directly when booking.';
+  }
+  var optDet = document.getElementById('login-optional-loc-details');
+  if (optDet) optDet.open = false;
 
   var pendingRef = localStorage.getItem(KEYS.PENDING_REF) || '';
   document.getElementById('login-ref').value = pendingRef;
@@ -80,21 +82,19 @@ function renderLoginScreen() {
 requestNotificationPermissionSilent();
 
 applyThemeMode(state.theme);
-  setTimeout(function () {
-    initInteractiveMap('login-map-box', state.settings.shopLat, state.settings.shopLng, false, function (lat, lng) {
-      updateLoginPinBanner(lat, lng);
-    }, { allowManualTap: false });
-    acquireDeviceGpsOnce(
-      function (fix) {
-        if (!fix || fix.source === 'network') return;
-        var inst = mapInstances['login-map-box'];
-        if (inst && inst.setPin) inst.setPin(fix.lat, fix.lng, true);
-        else updateLoginPinBanner(fix.lat, fix.lng);
-      },
-      function () {},
-      { allowNetworkFallback: false, strictGpsOnly: true }
-    );
-  }, 120);
+  var optDetEl = document.getElementById('login-optional-loc-details');
+  if (optDetEl && !optDetEl.__sakuraBound) {
+    optDetEl.__sakuraBound = true;
+    optDetEl.addEventListener('toggle', function () {
+      if (optDetEl.open) {
+        setTimeout(function () {
+          initInteractiveMap('login-map-box', state.settings.shopLat, state.settings.shopLng, !!(state.loginPinCoords && state.loginPinCoords.lat != null), function (lat, lng) {
+            updateLoginPinBanner(lat, lng);
+          }, { allowManualTap: true });
+        }, 80);
+      }
+    });
+  }
 }
 
 document.getElementById('login-gps-btn').addEventListener('click', function () {
@@ -240,11 +240,6 @@ document.getElementById('login-form').addEventListener('submit', function (e) {
     document.getElementById('login-phone').focus();
     return;
   }
-  if (!addressText) {
-    showToast('Please enter your pickup Address.');
-    document.getElementById('login-address').focus();
-    return;
-  }
   if (isPhoneBlocked(phoneDigits)) {
     showToast('This number is temporarily restricted. Please contact Sakura Dry Cleaners.');
     return;
@@ -253,31 +248,30 @@ document.getElementById('login-form').addEventListener('submit', function (e) {
   var cleanLast = rawLastName.trim();
   var combinedName = (cleanFirst + (cleanLast ? (' ' + cleanLast) : '')).trim();
   var name = titleSel + ' ' + combinedName;
-  if (!state.loginPinCoords || state.loginPinCoords.lat == null) {
-    showToast('Accurate live GPS pin is mandatory! Turn ON GPS and tap "Locate Me".');
-    return;
-  }
 
-  var lat = state.loginPinCoords.lat;
-  var lng = state.loginPinCoords.lng;
-  var mapsUrl = 'https://maps.google.com/?q=' + lat + ',' + lng;
-  var addrId = 'addr_' + Date.now();
-  var newAddrObj = {
+  var hasLoginPin = !!(state.loginPinCoords && state.loginPinCoords.lat != null && state.loginPinCoords.lng != null);
+  var lat = hasLoginPin ? state.loginPinCoords.lat : null;
+  var lng = hasLoginPin ? state.loginPinCoords.lng : null;
+  var mapsUrl = hasLoginPin ? ('https://maps.google.com/?q=' + lat + ',' + lng) : '';
+  var addrId = (addressText || hasLoginPin) ? ('addr_' + Date.now()) : '';
+  var newAddrObj = addrId ? {
     id: addrId,
     label: label || 'Home',
-    text: addressText,
+    text: addressText || '',
     lat: lat,
     lng: lng,
     mapsUrl: mapsUrl
-  };
+  } : null;
 
   var existing = state.customers[phoneDigits];
   if (existing) {
     existing.name = name;
     existing.createdAt = existing.createdAt || new Date().toISOString();
     existing.addresses = existing.addresses || [];
-    existing.addresses.unshift(newAddrObj);
-    existing.activeAddressId = addrId;
+    if (newAddrObj) {
+      existing.addresses.unshift(newAddrObj);
+      existing.activeAddressId = addrId;
+    }
     if (!existing.referralCode) existing.referralCode = generateReferralCode(phoneDigits);
     if (refUsed && !existing.referredBy && refUsed !== existing.referralCode) {
       existing.referredBy = refUsed;
@@ -289,20 +283,21 @@ document.getElementById('login-form').addEventListener('submit', function (e) {
     var myCode = (prevArch && prevArch.referralCode) ? prevArch.referralCode : generateReferralCode(phoneDigits);
     var prevRefBy = (prevArch && prevArch.referredBy) ? prevArch.referredBy : '';
     var validRef = (refUsed && refUsed !== myCode) ? refUsed : prevRefBy;
-    var mergedAddrs = [newAddrObj];
+    var mergedAddrs = newAddrObj ? [newAddrObj] : [];
     if (prevArch && Array.isArray(prevArch.addresses)) {
       for (var aIdx = 0; aIdx < prevArch.addresses.length; aIdx++) {
         var oldA = prevArch.addresses[aIdx];
-        if (oldA && oldA.text && oldA.text !== newAddrObj.text) {
+        if (oldA && oldA.text && (!newAddrObj || oldA.text !== newAddrObj.text)) {
           mergedAddrs.push(oldA);
         }
       }
     }
+    var resolvedActiveAddrId = addrId || (mergedAddrs.length ? mergedAddrs[0].id : '');
     state.customers[phoneDigits] = {
       name: name,
       phone: phoneDigits,
       addresses: mergedAddrs,
-      activeAddressId: addrId,
+      activeAddressId: resolvedActiveAddrId,
       referralCode: myCode,
       referredBy: validRef,
       createdAt: new Date().toISOString(),
@@ -403,7 +398,7 @@ function refreshCustomerUI() {
   var cust = getCurrentCustomer();
   if (!cust) return;
   var addr = getActiveAddress(cust);
-  var addrSummary = addr ? (addr.label + ': ' + addr.text) : 'No address saved';
+  var addrSummary = (addr && addr.text) ? (addr.label + ': ' + addr.text) : ((addr && addr.lat != null) ? (addr.label + ': Location Pinned') : 'Set doorstep pin on booking');
   var delInfo = getAddressDeliveryInfo(addr);
 
   document.getElementById('topbar-address-text').textContent = addrSummary;
@@ -513,7 +508,16 @@ function syncPickupScheduleUI() {
   }
   var cartBtn = document.getElementById('submit-whatsapp-order-btn');
   if (cartBtn && !cartBtn.disabled) {
-    cartBtn.textContent = isSched ? '📅 Schedule Pickup Order' : '✓ Place Pickup Order';
+    var cItems = Object.keys(state.cart || {}).map(function (k) { return state.cart[k]; }).filter(function (x) { return x && Number(x.qty || 0) > 0; });
+    var cMode = getOrderUpholsteryKind(cItems);
+    if (cMode === 'upholstery_only') {
+      cartBtn.textContent = '🛋️ Request Upholstery Booking';
+      if (cartBox) cartBox.style.display = 'none';
+    } else if (cMode === 'mixed') {
+      cartBtn.textContent = isSched ? '📅 Schedule Pickup & Upholstery Booking' : '✓ Place Pickup & Booking Order';
+    } else {
+      cartBtn.textContent = isSched ? '📅 Schedule Pickup Order' : '✓ Place Pickup Order';
+    }
   }
 }
 
@@ -834,24 +838,40 @@ function renderCart() {
 
   emptyEl.style.display = 'none';
   filledEl.style.display = 'block';
-  document.getElementById('cart-address-display').textContent = addr ? (addr.label + ': ' + addr.text) : '';
+  var cartItemsPreviewList = itemIds.map(function (id) { return state.cart[id]; }).filter(Boolean);
+  var cartUphMode = getOrderUpholsteryKind(cartItemsPreviewList);
+  document.getElementById('cart-address-display').textContent = (addr && addr.text) ? (addr.label + ': ' + addr.text) : 'Location will be pinned when placing order';
   var cartDistEl = document.getElementById('cart-distance-display');
   var cartSubmitBtn = document.getElementById('submit-whatsapp-order-btn');
+  var cartPickupToggleWrap = document.getElementById('cart-pickup-mode-toggle');
+  if (cartPickupToggleWrap) {
+    cartPickupToggleWrap.style.display = (cartUphMode === 'upholstery_only') ? 'none' : '';
+  }
   if (delInfo.outOfRange) {
     cartDistEl.style.color = 'var(--red)';
     cartDistEl.textContent = '🚫 ' + delInfo.label;
     if (cartSubmitBtn) {
       cartSubmitBtn.disabled = true;
-      cartSubmitBtn.textContent = '🚫 Pickup Unavailable (Outside ' + delInfo.maxKm + ' km Range)';
+      cartSubmitBtn.textContent = '🚫 Service Unavailable (Outside ' + delInfo.maxKm + ' km Range)';
     }
   } else {
     cartDistEl.style.color = 'var(--royal-deep)';
     cartDistEl.textContent = delInfo.label;
     if (cartSubmitBtn) {
       cartSubmitBtn.disabled = false;
-      cartSubmitBtn.textContent = (state.pickupMode === 'scheduled') ? '📅 Schedule Pickup Order' : '✓ Place Pickup Order';
+      if (cartUphMode === 'upholstery_only') {
+        cartSubmitBtn.textContent = '🛋️ Request Upholstery Booking';
+      } else if (cartUphMode === 'mixed') {
+        cartSubmitBtn.textContent = (state.pickupMode === 'scheduled') ? '📅 Schedule Pickup & Upholstery Booking' : '✓ Place Pickup & Booking Order';
+      } else {
+        cartSubmitBtn.textContent = (state.pickupMode === 'scheduled') ? '📅 Schedule Pickup Order' : '✓ Place Pickup Order';
+      }
     }
     syncPickupScheduleUI();
+    if (cartUphMode === 'upholstery_only') {
+      var cbBox = document.getElementById('cart-schedule-picker-box');
+      if (cbBox) cbBox.style.display = 'none';
+    }
   }
 
   state.cart = normalizeCartState(state.cart);
@@ -1020,16 +1040,23 @@ function showOrderConfirmedOverlay(orderId, deliveryType, deliveryFee, upholster
   var pill = document.getElementById('confirm-overlay-pill');
   var tag = document.getElementById('confirm-overlay-tagline');
   var isUphOnly = upholsteryMode === 'upholstery_only';
+  var isMixed = upholsteryMode === 'mixed';
   var isSched = !!scheduledLabel;
-  if (hl) hl.textContent = isUphOnly ? 'Upholstery Booking Confirmed!' : (isSched ? 'Pickup Scheduled!' : 'Pickup Confirmed!');
+  if (hl) {
+    hl.textContent = isUphOnly
+      ? 'Booking Requested!'
+      : (isMixed ? 'Pickup & Booking Requested!' : (isSched ? 'Pickup Scheduled!' : 'Pickup Confirmed!'));
+  }
   if (pill) {
     pill.textContent = isUphOnly
-      ? (orderId + ' • Onsite Upholstery • 2-Member Team')
-      : (orderId + (isSched ? (' • 📅 ' + scheduledLabel) : '') + ' • ' + (deliveryType || 'Standard') + ' • ' + (Number(deliveryFee || 0) === 0 ? 'Free Delivery' : ('₹' + Number(deliveryFee) + ' Delivery')));
+      ? (orderId + ' • Booking Requested • Onsite Upholstery (2-Member Team)')
+      : (orderId + (isMixed ? ' • Pickup + Upholstery Booking' : '') + (isSched ? (' • 📅 ' + scheduledLabel) : '') + ' • ' + (deliveryType || 'Standard') + ' • ' + (Number(deliveryFee || 0) === 0 ? 'Free Delivery' : ('₹' + Number(deliveryFee) + ' Delivery')));
   }
   if (tag) {
     if (isUphOnly) {
-      tag.textContent = 'Your onsite upholstery slot will be assigned as soon as available. A 2-member specialist team will visit your location, and you will receive a message 1 hour prior to arrival.';
+      tag.textContent = 'Booking Requested! Your onsite upholstery slot will be assigned as soon as available. A 2-member specialist team will visit your home with a 1-hour prior alert.';
+    } else if (isMixed) {
+      tag.textContent = 'Your garment pickup is requested' + (isSched ? (' for ' + scheduledLabel) : '') + ', and your onsite upholstery booking has been logged separately in the same order.';
     } else if (isSched) {
       tag.textContent = 'Your doorstep pickup is scheduled for ' + scheduledLabel + '. Our Sakura rider will arrive during your chosen time slot.';
     } else {
@@ -1130,18 +1157,133 @@ function openPrePickupInstructionsGate(isInstantPickup, noteText, onAfterConfirm
   openModal('modal-pickup-instructions');
 }
 
-function proceedAfterVerifiedBookingGps(fix, payload) {
+var bookingModalPinCoords = null;
+
+function syncBookingGateConfirmState() {
+  var confirmBtn = document.getElementById('booking-gps-confirm-btn');
+  var addrInp = document.getElementById('booking-gps-address-input');
+  if (!confirmBtn) return;
+  var hasPin = !!(bookingModalPinCoords && bookingModalPinCoords.lat != null && bookingModalPinCoords.lng != null);
+  var outRange = false;
+  if (hasPin) {
+    var dKm = computeDistanceKm(state.settings.shopLat, state.settings.shopLng, bookingModalPinCoords.lat, bookingModalPinCoords.lng);
+    outRange = calculateDeliveryCharge(dKm).outOfRange;
+  }
+  var hasAddr = !!(addrInp && addrInp.value.trim().length >= 3);
+  confirmBtn.disabled = !(hasPin && !outRange && hasAddr);
+}
+
+function updateBookingGatePinBanner(lat, lng) {
+  bookingModalPinCoords = { lat: Number(lat), lng: Number(lng), accuracy: 20, source: 'map_pin' };
+  var dKm = computeDistanceKm(state.settings.shopLat, state.settings.shopLng, lat, lng);
+  var info = calculateDeliveryCharge(dKm);
+  var st = document.getElementById('booking-gps-status');
+  if (st) {
+    if (info.outOfRange) {
+      st.className = 'pin-status-pill';
+      st.style.borderColor = 'var(--red)';
+      st.style.color = 'var(--red)';
+      st.textContent = '🚫 Outside service area (' + dKm.toFixed(2) + ' km • max ' + info.maxKm + ' km).';
+    } else {
+      st.className = 'pin-status-pill pinned';
+      st.style.borderColor = '';
+      st.style.color = '';
+      st.textContent = '✓ Pinned (' + Number(lat).toFixed(5) + ', ' + Number(lng).toFixed(5) + ') • ' + info.label;
+    }
+  }
+  syncBookingGateConfirmState();
+}
+
+function showInteractiveBookingPinModal(errorMsg, isBlocked) {
   var cust = getCurrentCustomer();
   var addr = getActiveAddress(cust);
-  if (cust && addr) {
-    addr.lat = fix.lat;
-    addr.lng = fix.lng;
-    addr.mapsUrl = 'https://maps.google.com/?q=' + fix.lat + ',' + fix.lng;
-    addr.gpsVerifiedAt = new Date().toISOString();
+  var addrInp = document.getElementById('booking-gps-address-input');
+  var lblSel = document.getElementById('booking-gps-label-select');
+  var st = document.getElementById('booking-gps-status');
+  var settingsBtn = document.getElementById('booking-gps-settings-btn');
+  var retryBtn = document.getElementById('booking-gps-retry-btn');
+
+  if (retryBtn) {
+    retryBtn.disabled = false;
+    retryBtn.innerHTML = sakuraDropPinHtml(13) + ' Locate Me (GPS)';
+  }
+  if (settingsBtn) {
+    var isNativeApk = (typeof isRunningAsNativeApk === 'function') && isRunningAsNativeApk();
+    settingsBtn.style.display = (isBlocked && isNativeApk) ? 'block' : 'none';
+  }
+  if (addrInp && !addrInp.value.trim() && addr && addr.text) {
+    addrInp.value = addr.text;
+  }
+  if (lblSel && addr && addr.label) {
+    lblSel.value = addr.label;
+  }
+
+  var hasSaved = !!(addr && addr.lat != null && addr.lng != null);
+  var startLat = (bookingModalPinCoords && bookingModalPinCoords.lat != null)
+    ? bookingModalPinCoords.lat
+    : (hasSaved ? Number(addr.lat) : state.settings.shopLat);
+  var startLng = (bookingModalPinCoords && bookingModalPinCoords.lng != null)
+    ? bookingModalPinCoords.lng
+    : (hasSaved ? Number(addr.lng) : state.settings.shopLng);
+  if (!bookingModalPinCoords && hasSaved) {
+    bookingModalPinCoords = { lat: Number(addr.lat), lng: Number(addr.lng), accuracy: 25, source: 'saved_pin' };
+  }
+
+  openModal('modal-booking-gps-gate');
+  setTimeout(function () {
+    try {
+      initInteractiveMap('booking-gps-map-box', startLat, startLng, !!(bookingModalPinCoords && bookingModalPinCoords.lat != null), function (lat, lng) {
+        updateBookingGatePinBanner(lat, lng);
+      }, { allowManualTap: true });
+    } catch (e) {}
+    if (errorMsg && st) {
+      st.className = 'pin-status-pill';
+      st.style.borderColor = 'var(--red)';
+      st.style.color = 'var(--red)';
+      st.textContent = errorMsg;
+    } else if (bookingModalPinCoords && bookingModalPinCoords.lat != null) {
+      updateBookingGatePinBanner(bookingModalPinCoords.lat, bookingModalPinCoords.lng);
+    } else if (st) {
+      st.className = 'pin-status-pill';
+      st.style.borderColor = '';
+      st.style.color = '';
+      st.textContent = 'Tap "Locate Me (GPS)" or tap directly on the map to pin your doorstep.';
+    }
+    syncBookingGateConfirmState();
+  }, 90);
+}
+
+function proceedAfterVerifiedBookingGps(fix, payload, overrideAddrText, overrideLabel) {
+  var cust = getCurrentCustomer();
+  var addr = getActiveAddress(cust);
+  if (cust) {
+    cust.addresses = Array.isArray(cust.addresses) ? cust.addresses : [];
+    if (!addr) {
+      var newId = 'addr_' + Date.now();
+      addr = {
+        id: newId,
+        label: overrideLabel || 'Home',
+        text: overrideAddrText || 'Pinned Location',
+        lat: fix.lat,
+        lng: fix.lng,
+        mapsUrl: 'https://maps.google.com/?q=' + fix.lat + ',' + fix.lng,
+        gpsVerifiedAt: new Date().toISOString()
+      };
+      cust.addresses.unshift(addr);
+      cust.activeAddressId = newId;
+    } else {
+      if (overrideLabel) addr.label = overrideLabel;
+      if (overrideAddrText) addr.text = overrideAddrText;
+      addr.lat = fix.lat;
+      addr.lng = fix.lng;
+      addr.mapsUrl = 'https://maps.google.com/?q=' + fix.lat + ',' + fix.lng;
+      addr.gpsVerifiedAt = new Date().toISOString();
+    }
     writeJSON(KEYS.CUSTOMERS, state.customers);
     pushCustomerToCloud(cust);
     refreshCustomerUI();
   }
+  bookingModalPinCoords = null;
   pendingBookingGpsPayload = null;
   closeModal('modal-booking-gps-gate');
   if (payload) {
@@ -1166,71 +1308,50 @@ function runBookingLiveGpsCheck(isSilentFirstAttempt) {
       st.style.color = '';
       st.textContent = '🛰️ Fetching live GPS... Please keep Location/GPS turned ON.';
     }
-    if (retryBtn) { retryBtn.disabled = true; retryBtn.textContent = '🛰️ Checking GPS...'; }
-  }
-
-  function showGateWithError(msg, isBlocked) {
-    var isNativeApk = (typeof isRunningAsNativeApk === 'function') && isRunningAsNativeApk();
-    if (!isNativeApk) {
-      var curCust = getCurrentCustomer();
-      var savedAddr = getActiveAddress(curCust);
-      if (savedAddr && savedAddr.lat != null && savedAddr.lng != null) {
-        var savedInfo = getAddressDeliveryInfo(savedAddr);
-        if (!savedInfo.outOfRange) {
-          proceedAfterVerifiedBookingGps({
-            lat: Number(savedAddr.lat),
-            lng: Number(savedAddr.lng),
-            accuracy: 25,
-            source: 'saved_pin'
-          }, pendingBookingGpsPayload);
-          return;
-        }
-      }
-    }
-    if (retryBtn) { retryBtn.disabled = false; retryBtn.textContent = '📍 Turn ON GPS & Retry'; }
-    if (isBlocked && isNativeApk) {
-      if (typeof openNativeAppSettings === 'function' && openNativeAppSettings('location')) {
-        showToast('Location is blocked — please allow Location in App Settings.');
-      }
-      if (settingsBtn) settingsBtn.style.display = 'block';
-    } else if (settingsBtn) {
-      settingsBtn.style.display = 'none';
-    }
-    if (st) {
-      st.style.borderColor = 'var(--red)';
-      st.style.color = 'var(--red)';
-      st.textContent = (!isNativeApk && isBlocked)
-        ? 'Location is blocked in your browser. Please enable Location for this site in Browser Settings and tap Retry.'
-        : msg;
-    }
-    openModal('modal-booking-gps-gate');
+    if (retryBtn) { retryBtn.disabled = true; retryBtn.textContent = '🛰️ Locating...'; }
   }
 
   acquireDeviceGpsOnce(
     function (fix) {
-      if (retryBtn) { retryBtn.disabled = false; retryBtn.textContent = '📍 Turn ON GPS & Retry'; }
-      if (!fix || fix.lat == null || fix.lng == null || fix.source === 'network') {
-        showGateWithError('🚫 GPS appears disconnected. Please turn ON GPS and try again.', false);
-        return;
+      if (retryBtn) {
+        retryBtn.disabled = false;
+        retryBtn.innerHTML = sakuraDropPinHtml(13) + ' Locate Me (GPS)';
       }
-      if (fix.accuracy != null && Number(fix.accuracy) > 450) {
-        showGateWithError('⚠️ Weak GPS signal (~' + Math.round(fix.accuracy) + 'm). Move near a window or open sky and retry.', false);
+      if (!fix || fix.lat == null || fix.lng == null || fix.source === 'network') {
+        showInteractiveBookingPinModal('⚠️ GPS unavailable — tap directly on the map or turn ON GPS.', false);
         return;
       }
       var liveDist = computeDistanceKm(state.settings.shopLat, state.settings.shopLng, fix.lat, fix.lng);
       var liveDelInfo = calculateDeliveryCharge(liveDist);
       if (liveDelInfo.outOfRange) {
-        showGateWithError('🚫 Out of service area: Your live GPS is ' + liveDist.toFixed(2) + ' km away (max ' + liveDelInfo.maxKm + ' km).', false);
+        showInteractiveBookingPinModal('🚫 Out of service area: Your GPS is ' + liveDist.toFixed(2) + ' km away (max ' + liveDelInfo.maxKm + ' km).', false);
         return;
       }
-      proceedAfterVerifiedBookingGps(fix, pendingBookingGpsPayload);
+
+      var curCust = getCurrentCustomer();
+      var savedAddr = getActiveAddress(curCust);
+      var hasCompleteAddr = !!(savedAddr && savedAddr.lat != null && savedAddr.lng != null && String(savedAddr.text || '').trim().length >= 3);
+      if (isSilentFirstAttempt && hasCompleteAddr) {
+        proceedAfterVerifiedBookingGps(fix, pendingBookingGpsPayload);
+        return;
+      }
+
+      bookingModalPinCoords = { lat: Number(fix.lat), lng: Number(fix.lng), accuracy: fix.accuracy || 20, source: 'gps' };
+      var m = document.getElementById('modal-booking-gps-gate');
+      if (m && m.classList.contains('open')) {
+        var inst = mapInstances['booking-gps-map-box'];
+        if (inst && inst.setPin) inst.setPin(fix.lat, fix.lng, true);
+        else updateBookingGatePinBanner(fix.lat, fix.lng);
+      } else {
+        showInteractiveBookingPinModal('', false);
+      }
     },
     function (err) {
       var isDenied = !!(err && err.code === 1);
       var errTxt = isDenied
-        ? '🚫 Location permission is blocked. Allow Location in your phone App Settings to continue.'
-        : '🚫 GPS is OFF or disconnected. Turn ON GPS to continue.';
-      showGateWithError(errTxt, isDenied);
+        ? 'Location permission blocked — allow in Settings or tap directly on the map to pin your doorstep.'
+        : 'GPS is OFF — turn ON GPS or tap directly on the map to drop your pin.';
+      showInteractiveBookingPinModal(errTxt, isDenied);
     },
     { allowNetworkFallback: false, strictGpsOnly: true, userInitiated: true }
   );
@@ -1242,8 +1363,19 @@ function openBookingLiveGpsGate(isInstantPickup, noteText, onAfterConfirm) {
     noteText: String(noteText || ''),
     onAfterConfirm: typeof onAfterConfirm === 'function' ? onAfterConfirm : null
   };
+  bookingModalPinCoords = null;
 
-  // Fast-path: if accurate hardware GPS was ALREADY captured within last 2 minutes, skip popup completely!
+  var cust = getCurrentCustomer();
+  var addr = getActiveAddress(cust);
+  var hasPinnedAddr = !!(addr && addr.lat != null && addr.lng != null && String(addr.text || '').trim().length >= 3);
+
+  if (!hasPinnedAddr) {
+    var addrInp = document.getElementById('booking-gps-address-input');
+    if (addrInp) addrInp.value = (addr && addr.text) ? addr.text : '';
+    showInteractiveBookingPinModal('', false);
+    return;
+  }
+
   var cached = window.__sakuraLastGpsFix;
   if (cached && cached.lat != null && cached.lng != null && cached.source !== 'network' && (Date.now() - Number(cached.ts || 0)) < 120000) {
     var dKm = computeDistanceKm(state.settings.shopLat, state.settings.shopLng, cached.lat, cached.lng);
@@ -1254,7 +1386,6 @@ function openBookingLiveGpsGate(isInstantPickup, noteText, onAfterConfirm) {
     }
   }
 
-  // Otherwise check GPS SILENTLY — popup ONLY opens if GPS is actually OFF/disconnected or blocked!
   runBookingLiveGpsCheck(true);
 }
 
@@ -1265,8 +1396,8 @@ function createAndDispatchOrder(isInstantPickup, noteText, skipInstructionsGate,
   }
   var cust = getCurrentCustomer();
   var addr = getActiveAddress(cust);
-  if (!cust || !addr) {
-    showToast('Please select a saved pickup address first.');
+  if (!cust) {
+    showToast('Please log in first.');
     return;
   }
   if (isPhoneBlocked(cust.phone)) {
@@ -1380,7 +1511,7 @@ function createAndDispatchOrder(isInstantPickup, noteText, skipInstructionsGate,
   if (uphMode === 'upholstery_only') {
     showRoleNotification(
       'customer',
-      'Upholstery Booking Confirmed',
+      'Booking Requested',
       'Your onsite service slot will be assigned soon. A 2-member specialist team will visit your location, with a 1-hour prior alert.',
       { orderId: orderId, targetPhone: cust.phone, eventType: 'order_placed', fireLocally: true, forceWhenVisible: true }
     );
@@ -1847,16 +1978,46 @@ function renderCustomerOrders() {
     var itemsHtml = '';
     var totalHtml = '';
 
+    function renderSingleCustItemRow(it) {
+      var unitHtml = it.confirmedUnitPrice != null
+        ? ('<span>' + esc(formatINR(it.confirmedUnitPrice) + ' (Confirmed)') + '</span>')
+        : formatPriceHtml(it.minPrice, it.maxPrice, it.unitLabel, it.discountPct);
+      return '<div style="font-size:12.5px;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0;">' +
+        '<span>' + esc(it.name) + ' <span style="color:var(--muted);">(' + esc(it.service) + ')</span> × ' + it.qty + '</span>' +
+        '<strong style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end;">' + unitHtml + '</strong>' +
+      '</div>';
+    }
     if (ord.items && ord.items.length > 0) {
-      itemsHtml = ord.items.map(function (it) {
-        var unitHtml = it.confirmedUnitPrice != null
-          ? ('<span>' + esc(formatINR(it.confirmedUnitPrice) + ' (Confirmed)') + '</span>')
-          : formatPriceHtml(it.minPrice, it.maxPrice, it.unitLabel, it.discountPct);
-        return '<div style="font-size:12.5px;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0;">' +
-          '<span>' + esc(it.name) + ' <span style="color:var(--muted);">(' + esc(it.service) + ')</span> × ' + it.qty + '</span>' +
-          '<strong style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end;">' + unitHtml + '</strong>' +
-        '</div>';
-      }).join('');
+      if (uphModeOrd === 'mixed') {
+        var splitC = splitOrderItemsByUpholstery(ord.items);
+        var pickupStLbl = isCancelPending ? 'Canceling...' : ord.status;
+        itemsHtml =
+          '<div class="order-split-section">' +
+            '<div class="order-split-head">' +
+              '<span style="font-size:11.5px;font-weight:900;color:var(--black);">🧺 Doorstep Garments</span>' +
+              '<span class="order-split-pill">' + esc(pickupStLbl) + '</span>' +
+            '</div>' +
+            splitC.pickupItems.map(renderSingleCustItemRow).join('') +
+          '</div>' +
+          '<div class="order-split-section is-upholstery">' +
+            '<div class="order-split-head">' +
+              '<span style="font-size:11.5px;font-weight:900;color:var(--black);">🛋️ Onsite Upholstery</span>' +
+              '<span class="order-split-pill is-upholstery">' + esc(isCancelled ? 'Cancelled' : (isDelivered ? 'Completed' : 'Booking Requested')) + '</span>' +
+            '</div>' +
+            splitC.upholsteryItems.map(renderSingleCustItemRow).join('') +
+          '</div>';
+      } else if (uphModeOrd === 'upholstery_only') {
+        itemsHtml =
+          '<div class="order-split-section is-upholstery">' +
+            '<div class="order-split-head">' +
+              '<span style="font-size:11.5px;font-weight:900;color:var(--black);">🛋️ Onsite Home Upholstery</span>' +
+              '<span class="order-split-pill is-upholstery">' + esc(isCancelPending ? 'Canceling...' : getOrderDisplayStatus(ord)) + '</span>' +
+            '</div>' +
+            ord.items.map(renderSingleCustItemRow).join('') +
+          '</div>';
+      } else {
+        itemsHtml = ord.items.map(renderSingleCustItemRow).join('');
+      }
 
       var ordPct = ord.deliveryType === 'Express'
         ? (ord.expressSurchargePct != null ? Number(ord.expressSurchargePct) : 30)
@@ -1927,14 +2088,14 @@ function renderCustomerOrders() {
       var uLeft = Math.max(1, Math.ceil(cancelPendingMs / 1000));
       actionRowHtml =
         '<div class="undo-cancel-card">' +
-          '<div style="font-size:12.5px;font-weight:800;color:var(--red);">⏳ Canceling pickup in <span data-undo-sec-for="' + esc(ord.orderId) + '">' + uLeft + 's</span></div>' +
+          '<div style="font-size:12.5px;font-weight:800;color:var(--red);">⏳ Canceling ' + (uphModeOrd === 'upholstery_only' ? 'booking' : 'pickup') + ' in <span data-undo-sec-for="' + esc(ord.orderId) + '">' + uLeft + 's</span></div>' +
           '<button type="button" class="btn btn-royal btn-sm" style="padding:7px 14px;font-size:12px;white-space:nowrap;" data-cust-undo-cancel="' + esc(ord.orderId) + '">↩️ Undo Cancel</button>' +
         '</div>';
     } else if (canCustomerEdit || canCustomerCancel) {
       actionRowHtml =
         '<div style="display:grid;grid-template-columns:' + (canCustomerEdit && canCustomerCancel ? '1fr 1fr' : '1fr') + ';gap:8px;margin-top:10px;">' +
           (canCustomerEdit ? '<button type="button" class="btn btn-outline btn-sm" data-cust-edit-order="' + esc(ord.orderId) + '">✏️ Edit Order (<span data-edit-sec-for="' + esc(ord.orderId) + '">' + editLeftSec + 's</span>)</button>' : '') +
-          (canCustomerCancel ? '<button type="button" class="btn btn-danger btn-sm" data-cust-cancel-order="' + esc(ord.orderId) + '">Cancel Pickup</button>' : '') +
+          (canCustomerCancel ? '<button type="button" class="btn btn-danger btn-sm" data-cust-cancel-order="' + esc(ord.orderId) + '">' + (uphModeOrd === 'upholstery_only' ? 'Cancel Booking' : 'Cancel Pickup') + '</button>' : '') +
         '</div>';
     }
     var feedbackOrdHtml = '';
@@ -1958,8 +2119,10 @@ function renderCustomerOrders() {
 
     var progressMap = {
       'Pickup Requested': (uphModeOrd === 'upholstery_only')
-        ? '✓ Upholstery Booked — A 2-member specialist team will be assigned to the next open slot (1-hr prior alert)'
-        : '✓ Order Confirmed — Rider & shop notified',
+        ? '✓ Booking Requested — A 2-member specialist team will be assigned to the next open slot (1-hr prior alert)'
+        : (uphModeOrd === 'mixed'
+            ? '✓ Pickup Requested + Onsite Upholstery Booking Requested'
+            : '✓ Order Confirmed — Rider & shop notified'),
       'Picked Up': 'Step 2/5: Garments picked up from your doorstep',
       'In Processing': 'Step 3/5: Cleaning & care in progress at Sakura',
       'Ready for Delivery': 'Step 4/5: Ready & packed for delivery',
@@ -1977,7 +2140,7 @@ function renderCustomerOrders() {
       '<div class="card">' +
         '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
           '<strong style="font-size:14.5px;">' + esc(ord.orderId) + '</strong>' +
-          '<span class="status-pill' + (isCancelled ? ' cancelled' : '') + '">' + esc(isCancelPending ? 'Canceling...' : ord.status) + '</span>' +
+          '<span class="status-pill' + (isCancelled ? ' cancelled' : '') + '">' + esc(isCancelPending ? 'Canceling...' : getOrderDisplayStatus(ord)) + '</span>' +
         '</div>' +
         progBannerHtml +
         '<div style="font-size:11.5px;color:var(--muted);margin-bottom:4px;">' + esc(dateStr) + ' • ' + esc(ord.addressLabel) + (ord.editedAt ? ' • Edited' : '') + '</div>' +
@@ -2116,17 +2279,46 @@ document.getElementById('instant-pickup-btn').addEventListener('click', function
   }
   var gpsRetryBtn = document.getElementById('booking-gps-retry-btn');
   var gpsCancelBtn = document.getElementById('booking-gps-cancel-btn');
+  var gpsXBtn = document.getElementById('booking-gps-x-btn');
+  var gpsConfirmBtn = document.getElementById('booking-gps-confirm-btn');
+  var gpsAddrInp = document.getElementById('booking-gps-address-input');
+  if (gpsAddrInp) {
+    gpsAddrInp.addEventListener('input', syncBookingGateConfirmState);
+  }
+  if (gpsConfirmBtn) {
+    gpsConfirmBtn.addEventListener('click', function () {
+      if (!bookingModalPinCoords || bookingModalPinCoords.lat == null) {
+        showToast('Please pin your location on the map first.');
+        return;
+      }
+      var addrTxt = gpsAddrInp ? gpsAddrInp.value.trim() : '';
+      if (addrTxt.length < 3) {
+        showToast('Please enter your house / street / landmark address.');
+        if (gpsAddrInp) gpsAddrInp.focus();
+        return;
+      }
+      var lblSel = document.getElementById('booking-gps-label-select');
+      var lblVal = lblSel ? lblSel.value : 'Home';
+      var dKm = computeDistanceKm(state.settings.shopLat, state.settings.shopLng, bookingModalPinCoords.lat, bookingModalPinCoords.lng);
+      if (calculateDeliveryCharge(dKm).outOfRange) {
+        showToast('Pinned location is outside our Panipat delivery area.');
+        return;
+      }
+      proceedAfterVerifiedBookingGps(bookingModalPinCoords, pendingBookingGpsPayload, addrTxt, lblVal);
+    });
+  }
   if (gpsRetryBtn) {
     gpsRetryBtn.addEventListener('click', function () {
-      runBookingLiveGpsCheck();
+      runBookingLiveGpsCheck(false);
     });
   }
-  if (gpsCancelBtn) {
-    gpsCancelBtn.addEventListener('click', function () {
-      pendingBookingGpsPayload = null;
-      closeModal('modal-booking-gps-gate');
-    });
-  }
+  var cancelBookingGateFn = function () {
+    bookingModalPinCoords = null;
+    pendingBookingGpsPayload = null;
+    closeModal('modal-booking-gps-gate');
+  };
+  if (gpsCancelBtn) gpsCancelBtn.addEventListener('click', cancelBookingGateFn);
+  if (gpsXBtn) gpsXBtn.addEventListener('click', cancelBookingGateFn);
   var gpsSettingsBtn = document.getElementById('booking-gps-settings-btn');
   if (gpsSettingsBtn) {
     gpsSettingsBtn.addEventListener('click', function () {
