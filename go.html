@@ -2,179 +2,194 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
-  <meta http-equiv="Pragma" content="no-cache" />
-  <meta http-equiv="Expires" content="0" />
-  <meta name="theme-color" content="#0A0A0A" />
-  <title>Sakura Dry Cleaners — Open App</title>
-  <meta name="description" content="Book doorstep dry cleaning, steam press, shoe &amp; sofa care in Panipat with Sakura Dry Cleaners." />
-  <meta property="og:type" content="website" />
-  <meta property="og:title" content="Sakura Dry Cleaners — Panipat" />
-  <meta property="og:description" content="Book doorstep pickup for dry cleaning, steam press, shoe restoration &amp; sofa care. Tap to open the app!" />
-  <meta property="og:image" content="https://sakura09985.github.io/Sakura/icon-512.png" />
-  <meta property="og:url" content="https://sakura09985.github.io/Sakura/go.html" />
-  <link rel="icon" type="image/png" href="./icon-192.png" />
-  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sakura Dry Cleaners — Opening App</title>
+  <meta name="theme-color" content="#1D4ED8" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: linear-gradient(160deg, #0B1120 0%, #172554 100%);
+      color: #F8FAFC;
       min-height: 100vh;
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 20px;
-      background: #08090C;
-      color: #F8FAFC;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     .card {
       width: 100%;
-      max-width: 390px;
-      background: #12151C;
-      border: 1px solid rgba(59, 130, 246, 0.28);
+      max-width: 400px;
+      background: #111827;
+      border: 1.5px solid rgba(59, 130, 246, 0.45);
       border-radius: 20px;
-      padding: 26px 22px;
+      padding: 26px 20px;
       text-align: center;
-      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45);
     }
     .logo {
-      width: 72px;
-      height: 72px;
-      border-radius: 18px;
+      width: 68px;
+      height: 68px;
+      border-radius: 16px;
       object-fit: cover;
-      margin: 0 auto 14px;
-      display: block;
-      box-shadow: 0 6px 20px rgba(29, 78, 216, 0.35);
+      border: 2px solid #3B82F6;
+      margin-bottom: 14px;
+      background: #FFFFFF;
     }
-    h1 { font-size: 20px; font-weight: 800; letter-spacing: -0.2px; }
-    .sub { font-size: 13px; color: #94A3B8; margin-top: 6px; line-height: 1.45; }
-    .ref-pill {
+    h1 {
+      font-size: 20px;
+      font-weight: 900;
+      margin-bottom: 6px;
+      letter-spacing: -0.01em;
+    }
+    .sub {
+      font-size: 13px;
+      color: #CBD5E1;
+      line-height: 1.48;
+      margin-bottom: 18px;
+    }
+    .status-pill {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 800;
+      color: #93C5FD;
+      background: rgba(37, 99, 235, 0.18);
+      border: 1px solid rgba(59, 130, 246, 0.4);
+      padding: 6px 12px;
+      border-radius: 999px;
+      margin-bottom: 16px;
+    }
+    .ref-box {
       display: none;
-      margin: 14px auto 0;
-      padding: 8px 12px;
-      border-radius: 10px;
-      background: rgba(29, 78, 216, 0.14);
-      border: 1px solid rgba(59, 130, 246, 0.35);
+      background: rgba(22, 163, 74, 0.12);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 16px;
       font-size: 12.5px;
-      color: #BFDBFE;
+      color: #DCFCE7;
     }
-    .ref-pill strong { color: #FFFFFF; letter-spacing: 0.4px; }
+    .ref-code {
+      font-size: 16px;
+      font-weight: 900;
+      color: #FFFFFF;
+      letter-spacing: 1px;
+      margin: 4px 0 6px;
+    }
     .btn {
       display: block;
       width: 100%;
-      margin-top: 16px;
       padding: 13px 16px;
       border-radius: 12px;
       font-size: 14.5px;
-      font-weight: 700;
+      font-weight: 800;
       text-decoration: none;
-      text-align: center;
       cursor: pointer;
       border: none;
+      margin-bottom: 10px;
     }
-    .btn-primary { background: #1D4ED8; color: #FFFFFF; }
-    .btn-secondary {
+    .btn-primary {
+      background: linear-gradient(135deg, #2563EB, #1D4ED8);
+      color: #FFFFFF;
+      box-shadow: 0 8px 20px rgba(37, 99, 235, 0.35);
+    }
+    .btn-outline {
+      background: transparent;
+      color: #E2E8F0;
+      border: 1.5px solid rgba(148, 163, 184, 0.4);
+    }
+    .btn-copy {
+      display: inline-block;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: #16A34A;
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 800;
+      border: none;
+      cursor: pointer;
+    }
+    .foot {
       margin-top: 10px;
-      background: rgba(255, 255, 255, 0.06);
-      color: #CBD5E1;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      font-size: 13px;
-      padding: 11px 14px;
+      font-size: 11.5px;
+      color: #94A3B8;
     }
-    .spinner {
-      width: 24px;
-      height: 24px;
-      margin: 16px auto 0;
-      border: 3px solid rgba(59, 130, 246, 0.25);
-      border-top-color: #3B82F6;
-      border-radius: 50%;
-      animation: spin 0.8s linear infinite;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
   </style>
 </head>
 <body>
   <div class="card">
-    <img src="./icon-192.png" alt="Sakura Dry Cleaners" class="logo" />
+    <img class="logo" src="./icon-192.png" alt="Sakura Dry Cleaners" onerror="this.style.display='none'" />
     <h1>Sakura Dry Cleaners</h1>
-    <p id="status-msg" class="sub">Opening Sakura Dry Cleaners for your device...</p>
-    <div id="ref-pill" class="ref-pill">Referral Code: <strong id="ref-val"></strong></div>
-    <div id="spinner" class="spinner"></div>
-    <a id="primary-btn" href="https://sakura09985.github.io/Sakura/" class="btn btn-primary" style="display:none;">Open Sakura App</a>
-    <a id="secondary-btn" href="https://sakura09985.github.io/Sakura/" class="btn btn-secondary" style="display:none;">Continue on Web App</a>
+    <div id="status-pill" class="status-pill">Detecting your device...</div>
+    <p id="desc-text" class="sub">Virat Nagar Phase 2, Panipat • Doorstep Pickup &amp; Delivery</p>
+
+    <div id="ref-box" class="ref-box">
+      <div>Referral Code Applied:</div>
+      <div id="ref-code-val" class="ref-code"></div>
+      <button type="button" id="copy-ref-btn" class="btn-copy">Copy Referral Code</button>
+    </div>
+
+    <a id="apk-btn" href="https://github.com/sakura09985/Sakura/releases/download/V1.1/Sakura-Dry-Cleaners.apk" download="Sakura-Dry-Cleaners.apk" class="btn btn-primary">⬇️ Download Android APK</a>
+    <a id="pwa-btn" href="https://sakura09985.github.io/Sakura/" class="btn btn-outline">🌐 Open Web App (iPhone / Browser)</a>
+
+    <div class="foot">Need help? Call / WhatsApp: 9350726785</div>
   </div>
 
   <script>
     (function () {
-      /* ==============================================================
-         PLAY STORE ON/OFF SWITCH:
-         - false = Jab tak app Play Store par live nahi hoti, Android + iPhone
-                   dono seedha Web App (PWA) par khulenge (koi error nahi aayega).
-         - true  = Jis din app Play Store par live ho jaye, isko true kar dena:
-                   Android -> Google Play Store | iPhone/Desktop -> Web App (PWA)
-         ============================================================== */
-      var PLAY_STORE_LIVE = false;
+      var APK_URL = 'https://github.com/sakura09985/Sakura/releases/download/V1.1/Sakura-Dry-Cleaners.apk';
+      var PWA_BASE = 'https://sakura09985.github.io/Sakura/';
+      var params = new URLSearchParams(window.location.search || '');
+      var ref = (params.get('ref') || '').trim().toUpperCase();
+      var pwaUrl = ref ? (PWA_BASE + '?ref=' + encodeURIComponent(ref)) : PWA_BASE;
 
-      var PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.sakuradrycleaners.app';
-      var PWA_BASE_URL   = 'https://sakura09985.github.io/Sakura/';
+      var pwaBtn = document.getElementById('pwa-btn');
+      var apkBtn = document.getElementById('apk-btn');
+      var statusEl = document.getElementById('status-pill');
+      var descEl = document.getElementById('desc-text');
+      if (pwaBtn) pwaBtn.href = pwaUrl;
+      if (apkBtn) apkBtn.href = APK_URL;
 
-      var ua = (navigator && navigator.userAgent) ? navigator.userAgent : '';
-      var isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-      var isAndroid = /Android/i.test(ua) && !isIOS;
-
-      var ref = '';
-      var forcePlay = false;
-      try {
-        var params = new URLSearchParams(window.location.search || '');
-        ref = (params.get('ref') || '').trim().toUpperCase();
-        forcePlay = params.get('play') === '1';
-      } catch (e) {}
-
-      var pwaUrl = PWA_BASE_URL + (ref ? ('?ref=' + encodeURIComponent(ref)) : '');
-      var goToPlayStore = isAndroid && (PLAY_STORE_LIVE || forcePlay);
-      var targetUrl = goToPlayStore ? PLAY_STORE_URL : pwaUrl;
-
-      var statusEl = document.getElementById('status-msg');
-      var refPill = document.getElementById('ref-pill');
-      var refVal = document.getElementById('ref-val');
-      var primaryBtn = document.getElementById('primary-btn');
-      var secondaryBtn = document.getElementById('secondary-btn');
-      var spinner = document.getElementById('spinner');
-
-      if (ref && refPill && refVal) {
-        refVal.textContent = ref;
-        refPill.style.display = 'inline-block';
-      }
-
-      if (goToPlayStore) {
-        statusEl.textContent = 'Redirecting to Google Play Store...';
-        primaryBtn.textContent = 'Open on Google Play Store';
-        primaryBtn.href = PLAY_STORE_URL;
-        secondaryBtn.textContent = 'Or continue on Web App';
-        secondaryBtn.href = pwaUrl;
-      } else {
-        statusEl.textContent = isIOS ? 'Opening Sakura Web App...' : 'Opening Sakura Dry Cleaners...';
-        primaryBtn.textContent = 'Open Sakura Dry Cleaners';
-        primaryBtn.href = pwaUrl;
-      }
-
-      try {
-        window.location.replace(targetUrl);
-      } catch (err) {
-        window.location.href = targetUrl;
-      }
-
-      setTimeout(function () {
-        if (spinner) spinner.style.display = 'none';
-        if (primaryBtn) primaryBtn.style.display = 'block';
-        if (goToPlayStore && secondaryBtn) secondaryBtn.style.display = 'block';
-        if (statusEl) {
-          statusEl.textContent = goToPlayStore
-            ? 'Tap below to install Sakura Dry Cleaners from Google Play.'
-            : 'Tap below to open Sakura Dry Cleaners.';
+      if (ref) {
+        var refBox = document.getElementById('ref-box');
+        var refVal = document.getElementById('ref-code-val');
+        var copyBtn = document.getElementById('copy-ref-btn');
+        if (refVal) refVal.textContent = ref;
+        if (refBox) refBox.style.display = 'block';
+        if (copyBtn) {
+          copyBtn.addEventListener('click', function () {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(ref).then(function () {
+                copyBtn.textContent = '✓ Copied!';
+              }).catch(function () {});
+            }
+          });
         }
-      }, 1400);
+      }
+
+      var ua = navigator.userAgent || '';
+      var isAndroid = /Android/i.test(ua);
+      var isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+      if (isAndroid) {
+        if (statusEl) statusEl.textContent = '🤖 Android Detected — Starting APK Download';
+        if (descEl) descEl.textContent = 'Your Sakura Dry Cleaners Android APK download is starting automatically. If it does not start, tap the blue button below.';
+        setTimeout(function () {
+          window.location.href = APK_URL;
+        }, 700);
+      } else if (isIOS) {
+        if (statusEl) statusEl.textContent = '🍎 iPhone / iPad Detected — Opening Web App';
+        if (descEl) descEl.textContent = 'Redirecting to Sakura Web App (tap Share → Add to Home Screen to install).';
+        setTimeout(function () {
+          window.location.replace(pwaUrl);
+        }, 700);
+      } else {
+        if (statusEl) statusEl.textContent = '💻 Choose Android APK or Web App';
+        if (descEl) descEl.textContent = 'Opening Sakura Web App, or tap Download Android APK if you want the phone installer.';
+        setTimeout(function () {
+          window.location.replace(pwaUrl);
+        }, 1400);
+      }
     })();
   </script>
 </body>
