@@ -1382,6 +1382,7 @@ function buildAdminBrandingHtml() {
         '<div class="form-group"><label class="form-label">Gmail Address</label><input id="set-gmail" class="form-input" value="' + esc(state.settings.gmail) + '" required /></div>' +
         '<div class="form-group"><label class="form-label">Business Address</label><input id="set-addr" class="form-input" value="' + esc(state.settings.address) + '" required /></div>' +
         '<div class="form-group"><label class="form-label">Express Delivery Surcharge (%)</label><input id="set-express-pct" type="number" min="0" max="200" class="form-input" value="' + esc(state.settings.expressSurchargePct) + '" required /></div>' +
+        '<div class="form-group"><label class="form-label">🌐 Official Website URL (Optional — Shown in Customer Account)</label><input id="set-website-url" type="url" class="form-input" placeholder="https://official.sakuradrycleaner.workers.dev" value="' + esc(state.settings.websiteUrl || '') + '" /></div>' +
         '<div class="form-group"><label class="form-label">Smart Share Link URL (Android → Play Store, iPhone → PWA)</label><input id="set-smart-share-url" type="url" class="form-input" placeholder="https://sakura09985.github.io/Sakura/go.html" value="' + esc(state.settings.smartShareUrl || DEFAULT_SMART_SHARE_URL) + '" /></div>' +
         '<div class="form-group"><label class="form-label">✨ Gemini Support Worker URL (Free Cloudflare Proxy — Optional)</label><input id="set-ai-proxy-url" type="url" class="form-input" placeholder="https://sakura-gemini-support.yourname.workers.dev" value="' + esc(state.settings.aiProxyUrl || '') + '" /></div>' +
         '<div class="form-group"><label class="form-label">🌤️ WeatherAPI.com Key (Optional — Real-Time Ground Station Weather)</label><input id="set-weather-api-key" type="text" class="form-input" placeholder="Leave blank for free Open-Meteo" value="' + esc(state.settings.weatherApiKey || '') + '" /></div>' +
@@ -2610,6 +2611,12 @@ staffBody.addEventListener('submit', function (e) {
     state.settings.gmail = document.getElementById('set-gmail').value.trim();
     state.settings.address = document.getElementById('set-addr').value.trim();
     state.settings.expressSurchargePct = Number(document.getElementById('set-express-pct').value || 0);
+    var webUrlEl = document.getElementById('set-website-url');
+    if (webUrlEl) {
+      var rawW = webUrlEl.value.trim();
+      var lowRawW = rawW.toLowerCase();
+      state.settings.websiteUrl = rawW ? ((lowRawW.indexOf('http://') === 0 || lowRawW.indexOf('https://') === 0) ? rawW : ('https://' + rawW)) : '';
+    }
     var smartUrlEl = document.getElementById('set-smart-share-url');
     if (smartUrlEl) state.settings.smartShareUrl = smartUrlEl.value.trim() || DEFAULT_SMART_SHARE_URL;
     delete state.settings.apkDownloadUrl;
@@ -3386,56 +3393,154 @@ document.addEventListener('click', function (e) {
 /* =========================================================
    ADMIN HIDDEN POWER: MANAGE VENDORS & RIDERS (EDIT NAMES / ADD / REMOVE)
    ========================================================= */
+function generateUniqueRiderPin6(existingRiders) {
+  var used = {};
+  if (state.pins) {
+    if (state.pins.admin) used[String(state.pins.admin)] = true;
+    if (state.pins.employee) used[String(state.pins.employee)] = true;
+  }
+  var vList = (typeof getConfiguredVendorsList === 'function') ? getConfiguredVendorsList() : [];
+  for (var v = 0; v < vList.length; v++) { if (vList[v] && vList[v].pin) used[String(vList[v].pin)] = true; }
+  var rList = Array.isArray(existingRiders) ? existingRiders : getConfiguredRidersList();
+  for (var r = 0; r < rList.length; r++) { if (rList[r] && rList[r].pin) used[String(rList[r].pin)] = true; }
+  for (var tries = 0; tries < 50; tries++) {
+    var cand = String(Math.floor(200000 + Math.random() * 799999));
+    if (!used[cand]) return cand;
+  }
+  return String(Math.floor(100000 + Math.random() * 899999));
+}
+
+function createNextRiderSlotAndSync(customName, customPin) {
+  var cur = getConfiguredRidersList().slice();
+  var maxNum = 0;
+  for (var i = 0; i < cur.length; i++) {
+    var m = String(cur[i].id || '').match(/(\d+)$/);
+    if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10) || 0);
+  }
+  var nextSeq = Math.max(cur.length + 1, maxNum + 1);
+  var newId = 'RDR-' + (nextSeq < 10 ? ('0' + nextSeq) : String(nextSeq));
+  while (cur.some(function (x) { return x.id === newId; })) {
+    nextSeq++;
+    newId = 'RDR-' + (nextSeq < 10 ? ('0' + nextSeq) : String(nextSeq));
+  }
+  var cleanName = String(customName || '').trim() || ('Rider ' + nextSeq);
+  var cleanPin = String(customPin || '').replace(/\D/g, '');
+  if (!cleanPin) cleanPin = generateUniqueRiderPin6(cur);
+  if (cleanPin.length !== 6) {
+    showToast('PIN must be exact 6 digits.');
+    return;
+  }
+  var newRiderObj = { id: newId, name: cleanName, pin: cleanPin, lockedDeviceId: '' };
+  cur.push(newRiderObj);
+  state.settings.riders = cur;
+  state.settings.ridersCustomized = true;
+  if (cur.length === 1) {
+    state.settings.riderName = cleanName;
+    state.pins.rider = cleanPin;
+    writeJSON(KEYS.PINS, state.pins);
+  }
+  if (typeof recordStaffInPermanentLedger === 'function') recordStaffInPermanentLedger('rider', newRiderObj, 'active');
+  pushStaffRosterToCloud(function (ok) {
+    renderAdminPortal();
+    showToast(ok ? ('✅ Added ' + cleanName + ' (Code: SAKURA' + cleanPin + ')!') : ('Added ' + cleanName + ' locally.'));
+  });
+}
+
+function executeDeleteRiderAccount(drid) {
+  var curR = getConfiguredRidersList();
+  var removedR = curR.find(function (r) { return r.id === drid; });
+  if (!removedR) return;
+  if (typeof recordStaffInPermanentLedger === 'function') recordStaffInPermanentLedger('rider', removedR, 'removed');
+  if (typeof snapshotAllOrdersToPermanentLedger === 'function') snapshotAllOrdersToPermanentLedger();
+  var nextR = curR.filter(function (r) { return r.id !== drid; });
+  state.settings.riders = nextR;
+  state.settings.ridersCustomized = true;
+  if (typeof riderSelfPhotosCache !== 'undefined' && riderSelfPhotosCache && riderSelfPhotosCache[drid]) {
+    delete riderSelfPhotosCache[drid];
+    writeJSON(KEYS.RIDER_PROFILES_CACHE, riderSelfPhotosCache);
+  }
+  if (nextR.length > 0) {
+    state.settings.riderName = nextR[0].selfName || nextR[0].name;
+    state.pins.rider = nextR[0].pin;
+    writeJSON(KEYS.PINS, state.pins);
+  }
+  pushStaffRosterToCloud(function () {
+    if (typeof refreshAllTrackedStaffMaps === 'function') refreshAllTrackedStaffMaps();
+    renderAdminPortal();
+    showToast('🗑️ Rider account "' + (removedR.selfName || removedR.name) + '" deleted & logged out.');
+  });
+}
+
 function buildAdminRiderVerificationPanelHtml() {
   var riders = getConfiguredRidersList();
-  var cardsHtml = riders.map(function (r) {
-    var st = String(r.verificationStatus || '').toLowerCase();
-    var photoSrc = (typeof riderSelfPhotosCache !== 'undefined' && riderSelfPhotosCache[r.id]) || DEFAULT_RIDER_AVATAR_SVG;
-    var badgeHtml = '';
-    if (st === 'verified') {
-      badgeHtml = '<span style="font-size:10.5px;font-weight:900;color:var(--green);background:rgba(22,163,74,0.12);border:1px solid rgba(22,163,74,0.35);padding:2px 8px;border-radius:999px;">✅ Verified</span>';
-    } else if (st === 'pending') {
-      badgeHtml = '<span style="font-size:10.5px;font-weight:900;color:#B45309;background:#FEF3C7;border:1px solid #F59E0B;padding:2px 8px;border-radius:999px;">⏳ Pending Verification</span>';
-    } else if (st === 'rejected') {
-      badgeHtml = '<span style="font-size:10.5px;font-weight:900;color:var(--red);background:var(--danger-soft);border:1px solid var(--danger-border);padding:2px 8px;border-radius:999px;">❌ Rejected</span>';
-    } else {
-      badgeHtml = '<span style="font-size:10.5px;font-weight:800;color:var(--muted);background:var(--pearl);border:1px solid var(--border);padding:2px 8px;border-radius:999px;">⚪ Awaiting Rider Upload</span>';
-    }
-    var dispName = r.selfName || r.name;
-    var dispPhone = r.selfPhone || 'Not uploaded yet';
-    return (
-      '<div style="padding:10px;border-radius:12px;background:var(--pearl);border:1.5px solid ' + (st === 'pending' ? '#F59E0B' : (st === 'verified' ? 'rgba(22,163,74,0.4)' : 'var(--border)')) + ';margin-bottom:8px;">' +
-        '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">' +
-          '<img src="' + esc(photoSrc) + '" alt="Rider Photo" style="width:52px;height:52px;border-radius:50%;object-fit:cover;border:2px solid var(--royal);flex-shrink:0;" />' +
-          '<div style="flex:1;min-width:0;">' +
-            '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">' +
-              '<strong style="font-size:13.5px;">' + esc(dispName) + '</strong>' +
-              badgeHtml +
+  var cardsHtml = riders.length
+    ? riders.map(function (r, idx) {
+        var st = String(r.verificationStatus || '').toLowerCase();
+        var photoSrc = (typeof riderSelfPhotosCache !== 'undefined' && riderSelfPhotosCache[r.id]) || DEFAULT_RIDER_AVATAR_SVG;
+        var inviteCode = 'SAKURA' + r.pin;
+        var badgeHtml = '';
+        if (st === 'verified') {
+          badgeHtml = '<span style="font-size:10.5px;font-weight:900;color:var(--green);background:rgba(22,163,74,0.12);border:1px solid rgba(22,163,74,0.35);padding:2px 8px;border-radius:999px;">✅ Verified</span>';
+        } else if (st === 'pending') {
+          badgeHtml = '<span style="font-size:10.5px;font-weight:900;color:#B45309;background:#FEF3C7;border:1px solid #F59E0B;padding:2px 8px;border-radius:999px;">⏳ Pending</span>';
+        } else if (st === 'rejected') {
+          badgeHtml = '<span style="font-size:10.5px;font-weight:900;color:var(--red);background:var(--danger-soft);border:1px solid var(--danger-border);padding:2px 8px;border-radius:999px;">❌ Locked</span>';
+        } else {
+          badgeHtml = '<span style="font-size:10.5px;font-weight:800;color:var(--muted);background:var(--white);border:1px solid var(--border);padding:2px 8px;border-radius:999px;">⚪ Ready for Login</span>';
+        }
+        var dispName = r.selfName || r.name;
+        var dispPhone = r.selfPhone || 'Not uploaded yet';
+        return (
+          '<div style="padding:11px;border-radius:12px;background:var(--pearl);border:1.5px solid ' + (st === 'pending' ? '#F59E0B' : (st === 'verified' ? 'rgba(22,163,74,0.4)' : 'var(--border)')) + ';margin-bottom:9px;">' +
+            '<div style="display:flex;align-items:center;gap:10px;margin-bottom:9px;">' +
+              '<img src="' + esc(photoSrc) + '" alt="Rider Photo" style="width:50px;height:50px;border-radius:50%;object-fit:cover;border:2px solid var(--royal);flex-shrink:0;" />' +
+              '<div style="flex:1;min-width:0;">' +
+                '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">' +
+                  '<strong style="font-size:14px;">#' + (idx + 1) + ' • ' + esc(dispName) + '</strong>' +
+                  badgeHtml +
+                '</div>' +
+                '<div style="font-size:11.5px;color:var(--muted);margin-top:2px;">📞 ' + esc(dispPhone) + ' • ' + esc(r.id) + (r.lockedDeviceId ? ' • 📱 Phone Linked' : '') + '</div>' +
+                '<div style="display:flex;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap;">' +
+                  '<span style="font-size:11.5px;color:var(--royal-deep);font-weight:900;">Code: <code>' + esc(inviteCode) + '</code></span>' +
+                  '<button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:10.5px;" data-copy-staff-code="' + esc(inviteCode) + '">📋 Copy</button>' +
+                '</div>' +
+              '</div>' +
             '</div>' +
-            '<div style="font-size:11.5px;color:var(--muted);margin-top:2px;">📞 ' + esc(dispPhone) + ' • ' + esc(r.id) + '</div>' +
-            '<div style="font-size:11px;color:var(--royal-deep);font-weight:800;margin-top:2px;">Code: SAKURA' + esc(r.pin) + '</div>' +
-          '</div>' +
-        '</div>' +
-        '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-          (st !== 'verified'
-            ? '<button type="button" class="btn btn-royal btn-sm" style="flex:1;padding:7px 10px;font-size:11.5px;" data-admin-verify-rider="' + esc(r.id) + '">✓ Verify &amp; Open App</button>'
-            : '<button type="button" class="btn btn-outline btn-sm" style="flex:1;padding:7px 10px;font-size:11.5px;border-color:#F59E0B;color:#B45309;" data-admin-reject-rider="' + esc(r.id) + '">🔒 Revoke / Re-Verify</button>') +
-          (st === 'pending'
-            ? '<button type="button" class="btn btn-outline btn-sm" style="padding:7px 10px;font-size:11.5px;color:var(--red);border-color:var(--danger-border);" data-admin-reject-rider="' + esc(r.id) + '">✕ Reject</button>'
-            : '') +
-          (riders.length > 1
-            ? '<button type="button" class="btn btn-subtle btn-sm" style="padding:7px 9px;color:var(--red);border-color:var(--danger-border);" data-roster-del-rider="' + esc(r.id) + '" title="Delete Rider (Archive stays safe)">🗑️</button>'
-            : '') +
-        '</div>' +
-      '</div>'
-    );
-  }).join('');
+            '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+              (st !== 'verified'
+                ? '<button type="button" class="btn btn-royal btn-sm" style="flex:1;padding:8px 10px;font-size:12px;" data-admin-verify-rider="' + esc(r.id) + '">✓ Verify &amp; Open App</button>'
+                : '<button type="button" class="btn btn-outline btn-sm" style="flex:1;padding:8px 10px;font-size:12px;border-color:#F59E0B;color:#B45309;" data-admin-reject-rider="' + esc(r.id) + '">🔒 Revoke</button>') +
+              (r.lockedDeviceId
+                ? '<button type="button" class="btn btn-outline btn-sm" style="padding:8px 10px;font-size:12px;" data-roster-unlock-rider="' + esc(r.id) + '" title="Unlock phone so another phone can use this code">🔓 Unlock</button>'
+                : '') +
+              '<button type="button" class="btn btn-danger btn-sm" style="padding:8px 11px;font-size:12px;" data-roster-del-rider="' + esc(r.id) + '" title="Delete Rider Account Permanently (Order history stays safe)">🗑️ Delete</button>' +
+            '</div>' +
+          '</div>'
+        );
+      }).join('')
+    : '<div style="padding:14px;border-radius:12px;background:var(--pearl);border:1px dashed var(--border);text-align:center;font-size:12.5px;color:var(--muted);margin-bottom:10px;">No active rider accounts. Tap <strong>+</strong> above to add a rider ID.</div>';
 
   return (
-    '<div class="card" style="margin-bottom:12px;">' +
-      '<div style="font-size:14.5px;font-weight:900;margin-bottom:4px;">🪪 Rider Verification &amp; Approvals</div>' +
-      '<div style="font-size:11.5px;color:var(--muted);margin-bottom:10px;line-height:1.45;">Riders upload their own photo, name &amp; number. Their app stays locked until you tap <strong>Verify &amp; Open App</strong>. Deleting/replacing a rider never deletes garment history.</div>' +
+    '<div class="card card-royal" style="margin-bottom:14px;">' +
+      '<div style="font-size:15px;font-weight:900;margin-bottom:4px;">🛵 Riders Manager &amp; Verification</div>' +
+      '<div style="font-size:11.5px;color:var(--muted);margin-bottom:10px;line-height:1.45;">Add multiple riders for multiple phones using <strong>+ / −</strong>, copy their <code>SAKURA</code> invite code, or delete any rider account anytime (order archive stays safe).</div>' +
+      '<div class="rider-count-stepper-bar">' +
+        '<div>' +
+          '<div style="font-size:13px;font-weight:900;color:var(--black);">Total Active Riders</div>' +
+          '<div style="font-size:11px;color:var(--muted);">Tap + for new rider ID or − to remove</div>' +
+        '</div>' +
+        '<div class="rider-count-ctrl">' +
+          '<button type="button" class="rider-count-btn is-minus" data-rider-stepper="-1"' + (riders.length === 0 ? ' disabled' : '') + ' aria-label="Remove last rider">−</button>' +
+          '<span class="rider-count-val">' + riders.length + '</span>' +
+          '<button type="button" class="rider-count-btn" data-rider-stepper="1" aria-label="Add new rider">+</button>' +
+        '</div>' +
+      '</div>' +
       cardsHtml +
+      '<div style="display:grid;grid-template-columns:1.3fr 1fr auto;gap:6px;margin-top:8px;padding-top:10px;border-top:1px dashed var(--border);">' +
+        '<input id="rider-tab-new-name" type="text" class="form-input" style="padding:8px 9px;font-size:12.5px;" placeholder="New Rider Name" />' +
+        '<input id="rider-tab-new-pin" type="text" inputmode="numeric" maxlength="6" class="form-input" style="padding:8px 9px;font-size:12.5px;" placeholder="PIN (Auto)" />' +
+        '<button type="button" id="rider-tab-add-rider-btn" class="btn btn-royal btn-sm" style="white-space:nowrap;">+ Add</button>' +
+      '</div>' +
     '</div>'
   );
 }
@@ -3597,7 +3702,8 @@ function buildAdminRosterHtml() {
           '<button type="button" class="btn btn-outline btn-sm" style="padding:6px 10px;font-size:11.5px;" data-admin-edit-staff-pin="rider::' + esc(r.id) + '">' + sakuraDropPinHtml(12) + (r.pinLat != null ? ' Edit Pin' : ' Set Pin') + '</button>' +
           (r.pinLat != null ? '<button type="button" class="btn btn-subtle btn-sm" style="padding:6px 9px;font-size:11px;color:var(--red);border-color:var(--danger-border);" data-admin-remove-staff-pin="rider::' + esc(r.id) + '">✕ Pin</button>' : '') +
           '<button type="button" class="btn btn-outline btn-sm" style="padding:6px 10px;font-size:11.5px;" data-copy-staff-code="' + esc(inviteCode) + '">📋 Copy Code</button>' +
-          (riders.length > 1 ? '<button type="button" class="btn btn-subtle btn-sm" style="padding:6px 9px;color:var(--red);border-color:var(--danger-border);" data-roster-del-rider="' + esc(r.id) + '" title="Remove Rider">🗑️</button>' : '') +
+          (isAppointed ? '<button type="button" class="btn btn-outline btn-sm" style="padding:6px 9px;font-size:11px;" data-roster-unlock-rider="' + esc(r.id) + '" title="Unlock Rider Phone">🔓 Unlock</button>' : '') +
+          '<button type="button" class="btn btn-danger btn-sm" style="padding:6px 10px;font-size:11px;" data-roster-del-rider="' + esc(r.id) + '" title="Delete Rider Account">🗑️ Delete</button>' +
         '</div>' +
       '</div>'
     );
@@ -3616,9 +3722,17 @@ function buildAdminRosterHtml() {
     '</div>' +
 
     '<div class="card card-royal">' +
-      '<div style="font-size:15px;font-weight:900;margin-bottom:3px;">🛵 Delivery Riders (' + riders.length + ')</div>' +
-      '<div style="font-size:11.5px;color:var(--muted);margin-bottom:10px;line-height:1.45;">Send the <strong>SAKURA + 6-digit PIN</strong> invite code. Rider uploads their photo &amp; details for your approval in the Rider tab. Changing a PIN instantly logs them out &amp; requires the new PIN.</div>' +
-      riderRowsHtml +
+      '<div style="font-size:15px;font-weight:900;margin-bottom:4px;">🛵 Delivery Riders (' + riders.length + ')</div>' +
+      '<div style="font-size:11.5px;color:var(--muted);margin-bottom:10px;line-height:1.45;">Use <strong>+ / −</strong> to add or remove riders anytime. Send the <strong>SAKURA + 6-digit PIN</strong> code for each rider phone. Deleting a rider logs them out immediately while keeping order archive safe.</div>' +
+      '<div class="rider-count-stepper-bar">' +
+        '<div><div style="font-size:13px;font-weight:900;">Rider Slots</div><div style="font-size:11px;color:var(--muted);">Quick add or remove rider account</div></div>' +
+        '<div class="rider-count-ctrl">' +
+          '<button type="button" class="rider-count-btn is-minus" data-rider-stepper="-1"' + (riders.length === 0 ? ' disabled' : '') + '>−</button>' +
+          '<span class="rider-count-val">' + riders.length + '</span>' +
+          '<button type="button" class="rider-count-btn" data-rider-stepper="1">+</button>' +
+        '</div>' +
+      '</div>' +
+      (riderRowsHtml || '<div style="padding:12px;border-radius:10px;background:var(--pearl);text-align:center;font-size:12px;color:var(--muted);margin-bottom:8px;">No riders added yet. Tap <strong>+</strong> to create a rider account.</div>') +
       '<div style="display:grid;grid-template-columns:1.3fr 1fr auto;gap:6px;margin-top:8px;">' +
         '<input id="roster-new-rider-name" type="text" class="form-input" style="padding:8px 9px;font-size:12.5px;" placeholder="New Rider Name" />' +
         '<input id="roster-new-rider-pin" type="text" inputmode="numeric" maxlength="6" class="form-input" style="padding:8px 9px;font-size:12.5px;" placeholder="6-digit PIN" />' +
@@ -4003,8 +4117,9 @@ document.addEventListener('click', function (e) {
   if (ulR) {
     var urid = ulR.getAttribute('data-roster-unlock-rider');
     state.settings.riders = getConfiguredRidersList().map(function (r) {
-      return r.id === urid ? { id: r.id, name: r.name, pin: r.pin, lockedDeviceId: '' } : r;
+      return r.id === urid ? Object.assign({}, r, { lockedDeviceId: '' }) : r;
     });
+    state.settings.ridersCustomized = true;
     pushStaffRosterToCloud(function () {
       renderAdminPortal();
       showToast('🔓 Rider device unlocked! Ready for login on a new phone.');
@@ -4012,18 +4127,36 @@ document.addEventListener('click', function (e) {
     return;
   }
 
+  var stepBtn = e.target.closest('[data-rider-stepper]');
+  if (stepBtn) {
+    var delta = parseInt(stepBtn.getAttribute('data-rider-stepper') || '0', 10);
+    if (delta > 0) {
+      createNextRiderSlotAndSync('', '');
+    } else if (delta < 0) {
+      var listNow = getConfiguredRidersList();
+      if (!listNow.length) { showToast('No rider accounts to remove.'); return; }
+      var lastR = listNow[listNow.length - 1];
+      openRiderStepConfirmModal({
+        title: '🗑️ Delete Rider Account?',
+        desc: 'Remove <strong>' + esc(lastR.selfName || lastR.name) + ' (' + esc(lastR.id) + ')</strong>? Their phone will be logged out immediately. Order history stays 100% safe in Archive.',
+        okLabel: '🗑️ Yes, Delete Rider',
+        onConfirm: function () { executeDeleteRiderAccount(lastR.id); }
+      });
+    }
+    return;
+  }
+
   var delR = e.target.closest('[data-roster-del-rider]');
   if (delR) {
     var drid = delR.getAttribute('data-roster-del-rider');
     var curR = getConfiguredRidersList();
-    if (curR.length <= 1) { showToast('At least 1 rider must remain.'); return; }
-    var removedR = curR.find(function (r) { return r.id === drid; });
-    if (removedR && typeof recordStaffInPermanentLedger === 'function') recordStaffInPermanentLedger('rider', removedR, 'removed');
-    if (typeof snapshotAllOrdersToPermanentLedger === 'function') snapshotAllOrdersToPermanentLedger();
-    state.settings.riders = curR.filter(function (r) { return r.id !== drid; });
-    pushStaffRosterToCloud(function () {
-      renderAdminPortal();
-      showToast('Rider removed & synced.');
+    var targetDel = curR.find(function (r) { return r.id === drid; });
+    if (!targetDel) return;
+    openRiderStepConfirmModal({
+      title: '🗑️ Delete Rider Account?',
+      desc: 'Delete <strong>' + esc(targetDel.selfName || targetDel.name) + ' (' + esc(targetDel.id) + ')</strong>? This immediately revokes their login access. Past order records remain safe in Permanent Archive.',
+      okLabel: '🗑️ Yes, Delete Account',
+      onConfirm: function () { executeDeleteRiderAccount(drid); }
     });
     return;
   }
@@ -4033,16 +4166,16 @@ document.addEventListener('click', function (e) {
     var nrPinInp = document.getElementById('roster-new-rider-pin');
     var nrName = nrInp ? nrInp.value.trim() : '';
     var nrPin = nrPinInp ? nrPinInp.value.replace(/\D/g, '') : '';
-    if (!nrName) { showToast('Enter a rider name first.'); return; }
-    if (!nrPin) nrPin = String(Math.floor(100000 + Math.random() * 899999));
-    if (nrPin.length !== 6) { showToast('PIN must be exact 6 digits.'); return; }
-    var rArr = getConfiguredRidersList().slice();
-    rArr.push({ id: 'RDR-' + String(Date.now()).slice(-4), name: nrName, pin: nrPin, lockedDeviceId: '' });
-    state.settings.riders = rArr;
-    pushStaffRosterToCloud(function (ok) {
-      renderAdminPortal();
-      showToast(ok ? ('✅ Added "' + nrName + '" (PIN: ' + nrPin + ') & synced!') : 'Added locally.');
-    });
+    createNextRiderSlotAndSync(nrName, nrPin);
+    return;
+  }
+
+  if (e.target.id === 'rider-tab-add-rider-btn') {
+    var rtNameInp = document.getElementById('rider-tab-new-name');
+    var rtPinInp = document.getElementById('rider-tab-new-pin');
+    var rtName = rtNameInp ? rtNameInp.value.trim() : '';
+    var rtPin = rtPinInp ? rtPinInp.value.replace(/\D/g, '') : '';
+    createNextRiderSlotAndSync(rtName, rtPin);
     return;
   }
 });

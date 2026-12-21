@@ -102,6 +102,7 @@ var DEFAULT_SETTINGS = {
   whatsappHandle: '@sakuradrycleaners',
   instagram: '@sakuradrycleaner',
   gmail: 'sakuradrycleaner@gmail.com',
+  websiteUrl: '',
   expressSurchargePct: 30,
   shopLat: 29.3854421,
   shopLng: 76.9487159,
@@ -162,6 +163,9 @@ function getConfiguredVendorsList() {
 }
 
 function getConfiguredRidersList() {
+  if (typeof state !== 'undefined' && state.settings && state.settings.ridersCustomized && Array.isArray(state.settings.riders) && state.settings.riders.length === 0) {
+    return [];
+  }
   var raw = (typeof state !== 'undefined' && state.settings && Array.isArray(state.settings.riders) && state.settings.riders.length)
     ? state.settings.riders
     : DEFAULT_SETTINGS.riders;
@@ -466,7 +470,7 @@ function getOrderScheduledPickupText(ord) {
 function sakuraDropPinHtml(sizePx) {
   var w = Number(sizePx || 14);
   var h = Math.round(w * 1.25);
-  return '<span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="' + w + '" height="' + h + '" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.1" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.3"/></svg></span>';
+  return '<span class="sakura-drop-pin-ico" aria-hidden="true"><svg viewBox="0 0 24 30" width="' + w + '" height="' + h + '" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/><circle cx="12" cy="11.5" r="4.3" fill="#FFFFFF"/></svg></span>';
 }
 
 function upgradePinEmojisInElement(rootEl) {
@@ -569,7 +573,7 @@ function buildStaffNamedDropPinHtml(displayName) {
       '<div class="staff-named-pin-tag">' + safeName + '</div>' +
       '<svg viewBox="0 0 24 30" width="26" height="32" fill="none" xmlns="http://www.w3.org/2000/svg" style="filter:drop-shadow(0 3px 6px rgba(0,0,0,0.45));">' +
         '<path d="M12 1.5C6.48 1.5 2 5.98 2 11.5C2 18.75 10.65 27.3 11.4 28.02C11.74 28.35 12.26 28.35 12.6 28.02C13.35 27.3 22 18.75 22 11.5C22 5.98 17.52 1.5 12 1.5Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/>' +
-        '<circle cx="12" cy="11.5" r="4.3" fill="#22C55E" stroke="#FFFFFF" stroke-width="1.3"/>' +
+        '<circle cx="12" cy="11.5" r="4.4" fill="#FFFFFF"/>' +
       '</svg>' +
     '</div>'
   );
@@ -886,7 +890,7 @@ function normalizeCatalog(catList) {
 
 var state = {
   theme: window.SAKURA_INITIAL_THEME || 'light',
-  settings: Object.assign({}, DEFAULT_SETTINGS, readJSON(KEYS.SETTINGS, {})),
+  settings: (function () { var savedS = readJSON(KEYS.SETTINGS, {}); var mergedS = Object.assign({}, DEFAULT_SETTINGS, savedS); if (savedS && savedS.ridersCustomized && Array.isArray(savedS.riders)) mergedS.riders = savedS.riders; return mergedS; })(),
   pins: Object.assign({}, DEFAULT_PINS, readJSON(KEYS.PINS, {})),
   catalog: (function () {
     var saved = readJSON(KEYS.CATALOG, null);
@@ -1624,6 +1628,7 @@ function pushStaffRosterToCloud(onDone) {
   var rosterPayload = {
     vendors: getConfiguredVendorsList(),
     riders: getConfiguredRidersList(),
+    ridersCustomized: !!(state.settings && state.settings.ridersCustomized),
     updatedAt: new Date().toISOString()
   };
   sendDirectFirebase('PUT', STAFF_ROSTER_PATH, rosterPayload, function (_, okMirror) {
@@ -2383,6 +2388,9 @@ function pullAllFromCloud(showFeedback, onComplete) {
       remoteCatVer = String(cfg.catalogUpdatedAt || '');
       if (cfg.settings && typeof cfg.settings === 'object') {
         state.settings = Object.assign({}, DEFAULT_SETTINGS, cfg.settings);
+          if (state.settings.ridersCustomized && (!cfg.settings || !Array.isArray(cfg.settings.riders))) {
+            state.settings.riders = [];
+          }
         writeJSON(KEYS.SETTINGS, state.settings);
       }
       if (cfg.pins && typeof cfg.pins === 'object') {
@@ -2408,7 +2416,14 @@ function pullAllFromCloud(showFeedback, onComplete) {
               rosterChanged = true;
             }
           }
-          if (Array.isArray(rDoc.riders) && rDoc.riders.length) {
+          if (rDoc.ridersCustomized) {
+            var syncedRiders = Array.isArray(rDoc.riders) ? rDoc.riders : [];
+            if (!state.settings.ridersCustomized || JSON.stringify(state.settings.riders) !== JSON.stringify(syncedRiders)) {
+              state.settings.ridersCustomized = true;
+              state.settings.riders = syncedRiders;
+              rosterChanged = true;
+            }
+          } else if (Array.isArray(rDoc.riders) && rDoc.riders.length) {
             if (JSON.stringify(state.settings.riders) !== JSON.stringify(rDoc.riders)) {
               state.settings.riders = rDoc.riders;
               rosterChanged = true;
@@ -4628,7 +4643,7 @@ function updateLiveRiderModalMap(orderId) {
   }
 
   var riderPinHtml = '<div class="live-scooter-pin">🛵</div>';
-  var destPinHtml = '<div class="live-home-pin"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#22C55E;border:1.5px solid #FFFFFF;"></span></div>';
+  var destPinHtml = '<div class="live-home-pin"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#FFFFFF;box-shadow:0 1px 2px rgba(0,0,0,0.22);"></span></div>';
 
   if (!liveTrackerMapInst) {
     liveTrackerMapInst = createSakuraSlippyMap(mapBoxId, {

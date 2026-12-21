@@ -712,51 +712,106 @@ function openStaffAccountView() {
   }).length;
 
   if (state.staffRole === 'admin') {
+    var ridersCnt = (typeof getConfiguredRidersList === 'function') ? getConfiguredRidersList().length : 0;
+    var vendorsCnt = (typeof getConfiguredVendorsList === 'function') ? getConfiguredVendorsList().length : 0;
     accPane.innerHTML =
-      '<div class="staff-sticky-back-bar">' +
-        '<strong style="font-size:13.5px;color:var(--black);">🛡️ Admin Account</strong>' +
-        '<button type="button" id="staff-acc-sync-btn" class="btn btn-outline btn-sm">🔄 Sync Cloud</button>' +
+      '<div class="admin-acc-hero">' +
+        '<div class="admin-acc-hero-top">' +
+          '<div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1;">' +
+            '<img data-sakura-logo src="' + esc(window.SAKURA_ACTIVE_LOGO) + '" alt="Sakura" class="sakura-logo-img" style="width:50px;height:50px;flex-shrink:0;border:2px solid rgba(147,197,253,0.7);" />' +
+            '<div style="min-width:0;">' +
+              '<div style="font-size:17px;font-weight:900;letter-spacing:-0.015em;color:#FFFFFF;">🛡️ Admin Account Center</div>' +
+              '<div style="font-size:12px;color:#BFDBFE;margin-top:2px;">Sakura Dry Cleaners • Master Control</div>' +
+            '</div>' +
+          '</div>' +
+          '<button type="button" id="staff-acc-sync-btn" class="btn btn-sm" style="background:rgba(255,255,255,0.14);color:#FFFFFF;border:1px solid rgba(255,255,255,0.28);padding:8px 12px;font-size:12px;font-weight:800;white-space:nowrap;">🔄 Sync</button>' +
+        '</div>' +
+        '<div class="admin-acc-hero-stats">' +
+          '<div class="admin-acc-stat-pill">' +
+            '<div class="admin-acc-stat-num">' + activeOrdersCount + '</div>' +
+            '<div class="admin-acc-stat-lbl">Active Orders</div>' +
+          '</div>' +
+          '<div class="admin-acc-stat-pill">' +
+            '<div class="admin-acc-stat-num">' + ridersCnt + '</div>' +
+            '<div class="admin-acc-stat-lbl">Riders</div>' +
+          '</div>' +
+          '<div class="admin-acc-stat-pill">' +
+            '<div class="admin-acc-stat-num">' + vendorsCnt + '</div>' +
+            '<div class="admin-acc-stat-lbl">Vendors</div>' +
+          '</div>' +
+        '</div>' +
       '</div>' +
-      '<div class="theme-switcher-card" style="margin-bottom:12px;padding:12px 14px;border-radius:var(--radius-lg);">' +
+
+      '<div class="theme-switcher-card" style="margin-bottom:14px;padding:14px 16px;border-radius:16px;">' +
         '<div>' +
-          '<div style="font-size:14px;font-weight:800;">Theme Mode</div>' +
-          '<div style="font-size:11.5px;color:var(--muted);">Light or Dark appearance</div>' +
+          '<div style="font-size:15px;font-weight:900;">Theme Mode</div>' +
+          '<div style="font-size:12px;color:var(--muted);margin-top:2px;">Switch Light or Dark appearance</div>' +
         '</div>' +
         '<div class="theme-seg">' +
           '<button type="button" class="theme-seg-btn' + (state.theme !== 'dark' ? ' active' : '') + '" data-set-theme="light">☀️ Light</button>' +
           '<button type="button" class="theme-seg-btn' + (state.theme === 'dark' ? ' active' : '') + '" data-set-theme="dark">🌙 Dark</button>' +
         '</div>' +
       '</div>' +
-      '<div class="card card-royal" style="margin-bottom:12px;padding:11px 12px;">' +
-        '<button type="button" id="toggle-admin-power-btn" class="btn btn-royal btn-block btn-sm" style="justify-content:space-between;">' +
-          '<span>⚡ Admin Power Controls (Hidden Tools)</span>' +
-          '<span id="admin-power-arrow">▾</span>' +
-        '</button>' +
-        '<div id="admin-power-expand-box" style="display:none;margin-top:11px;padding-top:11px;border-top:1px solid var(--border);flex-direction:column;gap:8px;">' +
-          '<div style="display:grid;grid-template-columns:1fr;gap:7px;">' +
-            '<button type="button" class="btn btn-outline btn-sm" style="justify-content:space-between;padding:10px 12px;" data-admin-open-controls-tab="branding"><span>🏪 Shop Pin, Logo, Offer Banner &amp; Contact</span><span>→</span></button>' +
-            '<button type="button" class="btn btn-outline btn-sm" style="justify-content:space-between;padding:10px 12px;" data-admin-open-controls-tab="cloud"><span>☁️ Firebase, Safe Cache Cleaner &amp; Backup</span><span>→</span></button>' +
-            '<button type="button" class="btn btn-outline btn-sm" style="justify-content:space-between;padding:10px 12px;" data-admin-open-controls-tab="roster"><span>👥 Manage Vendors &amp; Riders (Names / Add)</span><span>→</span></button>' +
-            '<button type="button" class="btn btn-outline btn-sm" style="justify-content:space-between;padding:10px 12px;" data-admin-open-controls-tab="archive"><span>📜 Permanent Vendor &amp; Rider Archive</span><span>→</span></button>' +
-            '<button type="button" class="btn btn-outline btn-sm" style="justify-content:space-between;padding:10px 12px;" data-admin-open-controls-tab="security"><span>🔐 Role PINs &amp; Blocked Numbers</span><span>→</span></button>' +
-            '<button type="button" class="btn btn-subtle btn-sm" style="justify-content:space-between;padding:10px 12px;border-color:var(--royal-border);color:var(--royal-deep);" id="admin-acc-quick-cache-clean-btn"><span>🧹 1-Tap Safe Cache Clean (Zero Data Loss)</span><span>⚡</span></button>' +
+
+      '<div class="admin-power-shell">' +
+        '<button type="button" id="toggle-admin-power-btn" class="admin-power-toggle-btn">' +
+          '<div>' +
+            '<div style="font-size:15.5px;font-weight:900;letter-spacing:-0.01em;">⚡ Admin Power Controls</div>' +
+            '<div style="font-size:11.5px;color:#DBEAFE;margin-top:2px;">Shop settings, Riders, Vendors, Cloud, Archive &amp; PINs</div>' +
           '</div>' +
-          '<div style="margin-top:6px;padding-top:10px;border-top:1px dashed var(--border);">' +
-            '<div style="font-size:12px;font-weight:800;margin-bottom:4px;">Clear Role History &amp; Logs</div>' +
-            '<div style="font-size:11px;color:var(--muted);margin-bottom:8px;line-height:1.4;">Only clears notifications/alerts for the selected role. <strong>Customer orders &amp; Admin Permanent Vendor/Rider Archive stay 100% safe forever.</strong></div>' +
+          '<span id="admin-power-arrow" style="font-size:18px;font-weight:900;width:32px;height:32px;border-radius:10px;background:rgba(255,255,255,0.16);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">▾</span>' +
+        '</button>' +
+
+        '<div id="admin-power-expand-box" style="display:none;margin-top:14px;padding-top:14px;border-top:1px solid var(--border);flex-direction:column;gap:12px;">' +
+          '<div class="admin-power-grid">' +
+            '<button type="button" class="admin-power-tile" data-admin-open-controls-tab="branding">' +
+              '<div class="admin-power-tile-top"><span class="admin-power-ico tone-blue">🏪</span><span class="admin-power-arrow-chip">→</span></div>' +
+              '<div><div class="admin-power-tile-title">Shop &amp; Branding</div><div class="admin-power-tile-sub">Shop pin, logo, offers, website &amp; contact</div></div>' +
+            '</button>' +
+
+            '<button type="button" class="admin-power-tile" data-admin-open-controls-tab="roster">' +
+              '<div class="admin-power-tile-top"><span class="admin-power-ico tone-green">👥</span><span class="admin-power-arrow-chip">→</span></div>' +
+              '<div><div class="admin-power-tile-title">Riders &amp; Vendors</div><div class="admin-power-tile-sub">Add / remove riders, invite codes &amp; pins</div></div>' +
+            '</button>' +
+
+            '<button type="button" class="admin-power-tile" data-admin-open-controls-tab="cloud">' +
+              '<div class="admin-power-tile-top"><span class="admin-power-ico tone-cyan">☁️</span><span class="admin-power-arrow-chip">→</span></div>' +
+              '<div><div class="admin-power-tile-title">Cloud &amp; Backup</div><div class="admin-power-tile-sub">Firebase sync, cache cleaner &amp; backup</div></div>' +
+            '</button>' +
+
+            '<button type="button" class="admin-power-tile" data-admin-open-controls-tab="archive">' +
+              '<div class="admin-power-tile-top"><span class="admin-power-ico tone-amber">📜</span><span class="admin-power-arrow-chip">→</span></div>' +
+              '<div><div class="admin-power-tile-title">Staff Archive</div><div class="admin-power-tile-sub">Permanent vendor &amp; rider work records</div></div>' +
+            '</button>' +
+
+            '<button type="button" class="admin-power-tile" data-admin-open-controls-tab="security">' +
+              '<div class="admin-power-tile-top"><span class="admin-power-ico tone-purple">🔐</span><span class="admin-power-arrow-chip">→</span></div>' +
+              '<div><div class="admin-power-tile-title">PINs &amp; Security</div><div class="admin-power-tile-sub">Role login PINs &amp; blocked phone numbers</div></div>' +
+            '</button>' +
+
+            '<button type="button" class="admin-power-tile" id="admin-acc-quick-cache-clean-btn">' +
+              '<div class="admin-power-tile-top"><span class="admin-power-ico tone-rose">🧹</span><span class="admin-power-arrow-chip">⚡</span></div>' +
+              '<div><div class="admin-power-tile-title">Safe Cache Clean</div><div class="admin-power-tile-sub">1-tap speed refresh with zero data loss</div></div>' +
+            '</button>' +
+          '</div>' +
+
+          '<div class="admin-power-danger-box">' +
+            '<div style="font-size:13.5px;font-weight:900;color:var(--red);margin-bottom:4px;">🗑️ Clear Role History &amp; Logs</div>' +
+            '<div style="font-size:12px;color:var(--muted);margin-bottom:10px;line-height:1.45;">Only clears notifications &amp; logs for the selected role. <strong>Customer orders &amp; Permanent Staff Archive stay 100% safe forever.</strong></div>' +
             '<div style="display:flex;gap:8px;align-items:center;">' +
-              '<select id="admin-erase-role-select" class="form-select" style="padding:8px 10px;font-size:12px;flex:1;">' +
+              '<select id="admin-erase-role-select" class="form-select" style="padding:10px 12px;font-size:13px;font-weight:700;flex:1;">' +
                 '<option value="rider">🛵 Rider History &amp; Logs</option>' +
                 '<option value="employee">🧺 Vendor History &amp; Logs</option>' +
                 '<option value="admin">🛡️ Admin Alerts &amp; Logs</option>' +
               '</select>' +
-              '<button type="button" id="admin-acc-delete-role-history-btn" class="btn btn-danger btn-sm" style="white-space:nowrap;">🗑️ Clear</button>' +
+              '<button type="button" id="admin-acc-delete-role-history-btn" class="btn btn-danger btn-sm" style="padding:10px 14px;font-size:13px;white-space:nowrap;">🗑️ Clear</button>' +
             '</div>' +
           '</div>' +
         '</div>' +
       '</div>' +
-      '<div class="card">' +
-        '<button type="button" id="staff-logout-btn" class="btn btn-danger btn-block">🚪 Log Out</button>' +
+
+      '<div class="card" style="padding:14px;">' +
+        '<button type="button" id="staff-logout-btn" class="btn btn-danger btn-block" style="padding:13px;font-size:15px;">🚪 Log Out from Admin</button>' +
       '</div>';
     return;
   }

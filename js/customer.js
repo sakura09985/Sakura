@@ -2199,6 +2199,25 @@ function renderAccountTab() {
     });
   }
 
+  var webRow = document.getElementById('contact-website-row');
+  var webLink = document.getElementById('contact-website-link');
+  var rawWebUrl = String((state.settings && state.settings.websiteUrl) || '').trim();
+  if (webRow && webLink) {
+    if (rawWebUrl) {
+      var lowW = rawWebUrl.toLowerCase();
+      var cleanWebUrl = (lowW.indexOf('http://') === 0 || lowW.indexOf('https://') === 0) ? rawWebUrl : ('https://' + rawWebUrl);
+      var dispWeb = cleanWebUrl.replace('https://', '').replace('http://', '');
+      while (dispWeb.length > 0 && dispWeb.charAt(dispWeb.length - 1) === '/') {
+        dispWeb = dispWeb.slice(0, -1);
+      }
+      webLink.href = cleanWebUrl;
+      webLink.textContent = dispWeb || cleanWebUrl;
+      webRow.style.display = 'block';
+    } else {
+      webRow.style.display = 'none';
+    }
+  }
+
   var activeA = getActiveAddress(cust);
   var activeAddrEl = document.getElementById('acc-active-addr-line');
   if (activeAddrEl) {
