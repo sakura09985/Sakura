@@ -583,7 +583,7 @@ function renderCatalog() {
       var qty = getCartItemQty(item.id);
       var isRange = item.maxPrice != null && Number(item.maxPrice) > Number(item.minPrice);
       var isPerSqFt = !!item.unitLabel;
-      var discPct = Number(item.discountPct || 0);
+      var discPct = getCustomerEffectiveDiscountPct(item);
       var priceHtml = formatPriceHtml(item.minPrice, item.maxPrice, item.unitLabel, discPct);
 
       var actionHtml = qty > 0
@@ -612,6 +612,9 @@ function renderCatalog() {
                   : (isPerSqFt ? '<span class="range-note">Measured in sq. ft. at pickup</span>' : '')
               ) : '') +
             '</div>' +
+            (isRange
+              ? '<div style="margin-top:3px;font-size:10.5px;font-weight:700;color:var(--muted);line-height:1.3;">ℹ️ Final rate confirmed by staff after checking piece (weight &amp; dirt level)</div>'
+              : '') +
             (/bean\s*bag/i.test(String(item.name || ''))
               ? '<div class="item-guideline-pill">🫘 Remove all beans — empty bag/cover only</div>'
               : '') +
@@ -672,6 +675,8 @@ function normalizeCartState(rawCart) {
     if (val && typeof val === 'object' && val.qty != null) {
       var q = Number(val.qty || 0);
       if (q > 0) {
+        var liveCatMatch = findCatalogItem(val.itemId || id);
+        var liveEffDisc = getCustomerEffectiveDiscountPct(liveCatMatch ? liveCatMatch.item : val);
         out[id] = {
           itemId: val.itemId || id,
           name: String(val.name || ''),
@@ -681,7 +686,7 @@ function normalizeCartState(rawCart) {
           qty: q,
           minPrice: Number(val.minPrice || 0),
           maxPrice: (val.maxPrice != null && Number(val.maxPrice) > Number(val.minPrice || 0)) ? Number(val.maxPrice) : null,
-          discountPct: (Number(val.discountPct || 0) > 0 && Number(val.discountPct || 0) < 100) ? Number(val.discountPct) : 0,
+          discountPct: liveEffDisc,
           lockedAt: val.lockedAt || new Date().toISOString()
         };
       }
@@ -701,7 +706,7 @@ function normalizeCartState(rawCart) {
             qty: numQty,
             minPrice: Number(it.minPrice),
             maxPrice: isRng ? Number(it.maxPrice) : null,
-            discountPct: (Number(it.discountPct || 0) > 0 && Number(it.discountPct || 0) < 100) ? Number(it.discountPct) : 0,
+            discountPct: getCustomerEffectiveDiscountPct(it),
             lockedAt: new Date().toISOString()
           };
         }
@@ -742,7 +747,7 @@ function updateCartQty(itemId, delta) {
       qty: next,
       minPrice: Number(it.minPrice),
       maxPrice: isRng ? Number(it.maxPrice) : null,
-      discountPct: (Number(it.discountPct || 0) > 0 && Number(it.discountPct || 0) < 100) ? Number(it.discountPct) : 0,
+      discountPct: getCustomerEffectiveDiscountPct(it),
       lockedAt: new Date().toISOString()
     };
   }
@@ -1806,7 +1811,7 @@ function renderCustomerEditOrderModalBody() {
     for (var i = 0; i < (cat.items || []).length; i++) {
       var it = cat.items[i];
       if (!it || it.visible === false) continue;
-      catOpts += '<option value="' + esc(it.id) + '">' + esc(cat.name + ' — ' + it.name + ' (' + formatPriceDisplay(it.minPrice, it.maxPrice, it.unitLabel, it.discountPct) + ')') + '</option>';
+      catOpts += '<option value="' + esc(it.id) + '">' + esc(cat.name + ' — ' + it.name + ' (' + formatPriceDisplay(it.minPrice, it.maxPrice, it.unitLabel, getCustomerEffectiveDiscountPct(it)) + ')') + '</option>';
     }
   }
 
@@ -2991,7 +2996,7 @@ if (custEditModalBody) {
           qty: 1,
           minPrice: Number(it.minPrice),
           maxPrice: isRng ? Number(it.maxPrice) : null,
-          discountPct: Number(it.discountPct || 0),
+          discountPct: getCustomerEffectiveDiscountPct(it),
           confirmedUnitPrice: null
         });
       }

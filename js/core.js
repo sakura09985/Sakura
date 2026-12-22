@@ -122,6 +122,9 @@ var DEFAULT_SETTINGS = {
   riderGpsIntervalSec: 5,
   promoBannerActive: false,
   promoBannerText: '',
+  showAllFileDiscounts: false,
+  customItemDiscounts: {},
+  discountConfigUpdatedAt: '',
   blockedPhones: [],
   vendors: [
     { id: 'VENDOR-01', name: 'Chauhan', pin: '111111', lockedDeviceId: '' },
@@ -1247,6 +1250,7 @@ var CATALOG_MIRROR_PATH = 'orderPhotos/__sakura_catalog_mirror__';
 var CATALOG_VER_PATH = 'orderPhotos/__sakura_catalog_ver__';
 var CACHE_BUST_PATH = 'orderPhotos/__sakura_cache_bust__';
 var STAFF_ROSTER_PATH = 'orderPhotos/__sakura_staff_roster__';
+var DISCOUNT_CONFIG_PATH = 'orderPhotos/__sakura_discount_config__';
 var PERMANENT_LEDGER_PATH = 'orderPhotos/__sakura_permanent_ledger__';
 var RIDER_PROFILES_PATH = 'orderPhotos/__sakura_rider_profiles__';
 
@@ -1633,6 +1637,38 @@ function pushStaffRosterToCloud(onDone) {
   };
   sendDirectFirebase('PUT', STAFF_ROSTER_PATH, rosterPayload, function (_, okMirror) {
     if (!okMirror) enqueueCloudWrite('PUT', STAFF_ROSTER_PATH, rosterPayload);
+    pushConfigToCloud(function (okCfg) {
+      if (onDone) onDone(okMirror || okCfg);
+    });
+  });
+}
+
+function pushDiscountConfigToCloud(onDone) {
+  lastLocalConfigWriteAt = Date.now();
+  var nowIso = new Date().toISOString();
+  var cleanCustom = {};
+  var rawCustom = (state.settings && state.settings.customItemDiscounts && typeof state.settings.customItemDiscounts === 'object')
+    ? state.settings.customItemDiscounts : {};
+  var cKeys = Object.keys(rawCustom);
+  for (var i = 0; i < cKeys.length; i++) {
+    var k = String(cKeys[i] || '').trim();
+    var v = Number(rawCustom[k]);
+    if (k && !isNaN(v) && v > 0 && v < 100) {
+      cleanCustom[k] = Math.round(v * 100) / 100;
+    }
+  }
+  state.settings.showAllFileDiscounts = state.settings.showAllFileDiscounts === true;
+  state.settings.customItemDiscounts = cleanCustom;
+  state.settings.discountConfigUpdatedAt = nowIso;
+  writeJSON(KEYS.SETTINGS, state.settings);
+  if (!getFirebaseBaseUrl()) { if (onDone) onDone(false); return; }
+  var discPayload = {
+    showAllFileDiscounts: state.settings.showAllFileDiscounts,
+    customItemDiscounts: cleanCustom,
+    updatedAt: nowIso
+  };
+  sendDirectFirebase('PUT', DISCOUNT_CONFIG_PATH, discPayload, function (_, okMirror) {
+    if (!okMirror) enqueueCloudWrite('PUT', DISCOUNT_CONFIG_PATH, discPayload);
     pushConfigToCloud(function (okCfg) {
       if (onDone) onDone(okMirror || okCfg);
     });
@@ -2387,10 +2423,23 @@ function pullAllFromCloud(showFeedback, onComplete) {
       // NEVER read legacy cfg.catalog here — old stale config.catalog used to overwrite new Excel uploads after 15-30s!
       remoteCatVer = String(cfg.catalogUpdatedAt || '');
       if (cfg.settings && typeof cfg.settings === 'object') {
+        var prevShowAllDisc = state.settings.showAllFileDiscounts === true;
+        var prevCustomDisc = (state.settings.customItemDiscounts && typeof state.settings.customItemDiscounts === 'object') ? state.settings.customItemDiscounts : {};
+        var prevDiscUpd = String(state.settings.discountConfigUpdatedAt || '');
+        var cfgDiscUpd = String(cfg.settings.discountConfigUpdatedAt || '');
         state.settings = Object.assign({}, DEFAULT_SETTINGS, cfg.settings);
-          if (state.settings.ridersCustomized && (!cfg.settings || !Array.isArray(cfg.settings.riders))) {
-            state.settings.riders = [];
-          }
+        if (state.settings.ridersCustomized && (!cfg.settings || !Array.isArray(cfg.settings.riders))) {
+          state.settings.riders = [];
+        }
+        if (prevDiscUpd && (!cfgDiscUpd || prevDiscUpd > cfgDiscUpd)) {
+          state.settings.showAllFileDiscounts = prevShowAllDisc;
+          state.settings.customItemDiscounts = prevCustomDisc;
+          state.settings.discountConfigUpdatedAt = prevDiscUpd;
+        } else {
+          state.settings.showAllFileDiscounts = cfg.settings.showAllFileDiscounts === true;
+          state.settings.customItemDiscounts = (cfg.settings.customItemDiscounts && typeof cfg.settings.customItemDiscounts === 'object' && !Array.isArray(cfg.settings.customItemDiscounts))
+            ? cfg.settings.customItemDiscounts : {};
+        }
         writeJSON(KEYS.SETTINGS, state.settings);
       }
       if (cfg.pins && typeof cfg.pins === 'object') {
@@ -2436,6 +2485,27 @@ function pullAllFromCloud(showFeedback, onComplete) {
             rerenderActiveViews();
           } else {
             enforceStaffDeviceLockSession();
+          }
+        }
+      });
+      sendDirectFirebase('GET', DISCOUNT_CONFIG_PATH, null, function (dDoc, okD) {
+        if (okD && dDoc && typeof dDoc === 'object') {
+          var nextShowAll = dDoc.showAllFileDiscounts === true;
+          var nextCustom = (dDoc.customItemDiscounts && typeof dDoc.customItemDiscounts === 'object' && !Array.isArray(dDoc.customItemDiscounts))
+            ? dDoc.customItemDiscounts : {};
+          var prevCustom = (state.settings.customItemDiscounts && typeof state.settings.customItemDiscounts === 'object')
+            ? state.settings.customItemDiscounts : {};
+          var discChanged = (state.settings.showAllFileDiscounts === true) !== nextShowAll ||
+            JSON.stringify(prevCustom) !== JSON.stringify(nextCustom);
+          if (discChanged) {
+            state.settings.showAllFileDiscounts = nextShowAll;
+            state.settings.customItemDiscounts = nextCustom;
+            if (dDoc.updatedAt) state.settings.discountConfigUpdatedAt = String(dDoc.updatedAt);
+            writeJSON(KEYS.SETTINGS, state.settings);
+            rerenderActiveViews();
+          } else if (dDoc.updatedAt && String(dDoc.updatedAt) > String(state.settings.discountConfigUpdatedAt || '')) {
+            state.settings.discountConfigUpdatedAt = String(dDoc.updatedAt);
+            writeJSON(KEYS.SETTINGS, state.settings);
           }
         }
       });
@@ -2694,6 +2764,40 @@ function esc(str) {
 
 function formatINR(num) {
   return '₹' + Number(num || 0).toLocaleString('en-IN');
+}
+
+function getCustomerEffectiveDiscountPct(itemOrId) {
+  if (!itemOrId) return 0;
+  var item = null;
+  var itemId = '';
+  if (typeof itemOrId === 'string') {
+    itemId = String(itemOrId).trim();
+    if (typeof findCatalogItem === 'function') {
+      var foundByStr = findCatalogItem(itemId);
+      if (foundByStr && foundByStr.item) item = foundByStr.item;
+    }
+  } else if (typeof itemOrId === 'object') {
+    item = itemOrId;
+    itemId = String(item.id || item.itemId || '').trim();
+  }
+  var s = (typeof state !== 'undefined' && state && state.settings) ? state.settings : {};
+  var customMap = (s.customItemDiscounts && typeof s.customItemDiscounts === 'object') ? s.customItemDiscounts : {};
+  if (itemId && Object.prototype.hasOwnProperty.call(customMap, itemId)) {
+    var cv = Number(customMap[itemId]);
+    if (!isNaN(cv) && cv > 0 && cv < 100) return Math.round(cv * 100) / 100;
+  }
+  if (s.showAllFileDiscounts === true && item) {
+    var rawFileDisc = item.discountPct != null ? item.discountPct : (item.billSoftDiscountPct || 0);
+    if (!(Number(rawFileDisc) > 0) && itemId && typeof findCatalogItem === 'function') {
+      var foundCat = findCatalogItem(itemId);
+      if (foundCat && foundCat.item) {
+        rawFileDisc = foundCat.item.discountPct != null ? foundCat.item.discountPct : (foundCat.item.billSoftDiscountPct || 0);
+      }
+    }
+    var fv = Number(rawFileDisc || 0);
+    if (!isNaN(fv) && fv > 0 && fv < 100) return Math.round(fv * 100) / 100;
+  }
+  return 0;
 }
 
 function getDiscountedPrice(price, discountPct) {

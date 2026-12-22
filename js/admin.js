@@ -789,7 +789,7 @@ function buildAdminOrderFullPageHtml(ord) {
 
   var allItemOptions = state.catalog.map(function (cat) {
     return (cat.items || []).map(function (it) {
-      return '<option value="' + esc(it.id) + '">' + esc(cat.name + ' — ' + it.name + ' (' + formatPriceDisplay(it.minPrice, it.maxPrice, it.unitLabel, it.discountPct) + ')') + '</option>';
+      return '<option value="' + esc(it.id) + '">' + esc(cat.name + ' — ' + it.name + ' (' + formatPriceDisplay(it.minPrice, it.maxPrice, it.unitLabel, getCustomerEffectiveDiscountPct(it)) + ')') + '</option>';
     }).join('');
   }).join('');
 
@@ -1175,10 +1175,110 @@ function sortCatalogPreservingAdminOrder(importedCatalog, existingCatalog) {
   return copy.map(function (x) { return x.cat; });
 }
 
+function buildAdminDiscountControlCardHtml() {
+  var catalogList = Array.isArray(state.catalog) ? state.catalog : [];
+  var showAllFile = !!(state.settings && state.settings.showAllFileDiscounts === true);
+  var customMap = (state.settings && state.settings.customItemDiscounts && typeof state.settings.customItemDiscounts === 'object')
+    ? state.settings.customItemDiscounts : {};
+
+  var fileDiscCount = 0;
+  var activeCustomList = [];
+  var pickerOptions = '<option value="">Select garment / service...</option>';
+
+  for (var c = 0; c < catalogList.length; c++) {
+    var cat = catalogList[c];
+    if (!cat || !Array.isArray(cat.items)) continue;
+    for (var i = 0; i < cat.items.length; i++) {
+      var it = cat.items[i];
+      if (!it || !it.id) continue;
+      var fDisc = Number(it.discountPct || 0);
+      if (fDisc > 0 && fDisc < 100) fileDiscCount++;
+      var cDisc = Object.prototype.hasOwnProperty.call(customMap, it.id) ? Number(customMap[it.id]) : 0;
+      if (!(cDisc > 0 && cDisc < 100)) cDisc = 0;
+      if (cDisc > 0) {
+        activeCustomList.push({ id: it.id, name: it.name, catName: cat.name, minPrice: it.minPrice, pct: cDisc });
+      }
+      var optTags = [];
+      if (cDisc > 0) optTags.push('Custom ' + cDisc + '%');
+      if (fDisc > 0) optTags.push('File ' + fDisc + '%');
+      var optMeta = optTags.length ? (' [' + optTags.join(' | ') + ']') : '';
+      pickerOptions += '<option value="' + esc(it.id) + '">' + esc(cat.name + ' — ' + it.name + ' (₹' + it.minPrice + ')' + optMeta) + '</option>';
+    }
+  }
+
+  var statusPillHtml = showAllFile
+    ? '<span class="royal-badge" style="background:rgba(22,163,74,0.14);color:var(--green);border-color:rgba(22,163,74,0.35);">🟢 File Discounts LIVE (' + fileDiscCount + ' items)</span>'
+    : (activeCustomList.length
+        ? '<span class="royal-badge">🔵 Custom Only (' + activeCustomList.length + ' item' + (activeCustomList.length > 1 ? 's' : '') + ')</span>'
+        : '<span class="royal-badge" style="background:rgba(100,116,139,0.14);color:var(--muted);border-color:var(--border);">🔒 All Discounts Hidden</span>');
+
+  var activeCustomChipsHtml = '';
+  if (activeCustomList.length) {
+    activeCustomChipsHtml =
+      '<div style="margin-top:10px;padding-top:9px;border-top:1px dashed var(--border);">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
+          '<span style="font-size:11.5px;font-weight:800;color:var(--royal-deep);">Active Custom Discounts (' + activeCustomList.length + ')</span>' +
+          '<button type="button" id="admin-clear-all-custom-disc-btn" class="btn btn-danger btn-sm" style="padding:3px 9px;font-size:11px;">✕ Hide All Custom</button>' +
+        '</div>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:6px;">' +
+          activeCustomList.map(function (entry) {
+            return '<span style="display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:999px;background:var(--royal-soft);border:1px solid var(--royal-border);font-size:11.5px;font-weight:800;color:var(--royal-deep);">' +
+              esc(entry.name) + ' • ' + esc(entry.pct) + '% OFF' +
+              '<button type="button" data-clear-custom-disc="' + esc(entry.id) + '" style="border:none;background:none;color:var(--red);font-weight:900;cursor:pointer;padding:0 2px;font-size:12px;line-height:1;" title="Remove custom discount">✕</button>' +
+            '</span>';
+          }).join('') +
+        '</div>' +
+      '</div>';
+  }
+
+  return (
+    '<div class="card card-royal" style="margin-bottom:14px;">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">' +
+        '<div>' +
+          '<div style="font-size:15px;font-weight:900;">🏷️ Customer Discount Control</div>' +
+          '<div style="font-size:11.5px;color:var(--muted);">By default customers ko koi discount nahi dikhega. Yahan se custom ya Hitech file discounts control karo.</div>' +
+        '</div>' +
+        statusPillHtml +
+      '</div>' +
+      '<div style="padding:10px 11px;border-radius:11px;background:var(--pearl);border:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">' +
+        '<div style="min-width:0;flex:1;">' +
+          '<div style="font-size:12.5px;font-weight:800;color:var(--black);">Show All Hitech BillSoft File Discounts</div>' +
+          '<div style="font-size:11px;color:var(--muted);line-height:1.35;">' +
+            (showAllFile
+              ? ('Currently <strong>ON</strong> — saare ' + fileDiscCount + ' Hitech BillSoft file discounts customers ko live dikh rahe hain.')
+              : ('Currently <strong>OFF</strong> — ' + fileDiscCount + ' file discounts hidden hain. ON karne par confirmation popup aayega.')) +
+          '</div>' +
+        '</div>' +
+        '<button type="button" class="duty-switch-btn' + (showAllFile ? ' on' : '') + '" id="admin-toggle-file-discounts-btn" aria-label="Toggle All Hitech File Discounts"><span class="duty-switch-knob">' + (showAllFile ? '✓' : '✕') + '</span></button>' +
+      '</div>' +
+      '<div style="font-size:12px;font-weight:800;margin-bottom:6px;color:var(--black);">🎯 Set Custom Discount on Selected Item</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 78px auto;gap:6px;align-items:center;">' +
+        '<select id="admin-quick-cust-disc-item" class="form-select" style="padding:7px 8px;font-size:12px;">' + pickerOptions + '</select>' +
+        '<input id="admin-quick-cust-disc-pct" type="number" min="0" max="90" step="0.5" class="form-input" style="padding:7px 8px;font-size:12px;" placeholder="% (0=Off)" />' +
+        '<button type="button" id="admin-quick-cust-disc-apply" class="btn btn-royal btn-sm" style="white-space:nowrap;padding:7px 11px;">Apply</button>' +
+      '</div>' +
+      '<div style="font-size:10.5px;color:var(--muted);margin-top:5px;">Tip: Neeche kisi bhi item ke <strong>Cust %</strong> box mein bhi direct custom discount daal kar <strong>Save</strong> kar sakte ho. 0 ya blank chhodne par custom discount hat jayega.</div>' +
+      activeCustomChipsHtml +
+    '</div>'
+  );
+}
+
 function buildAdminCatalogItemRowHtml(cat, it, iIdx, showCatTag) {
+  var customMap = (state.settings && state.settings.customItemDiscounts && typeof state.settings.customItemDiscounts === 'object')
+    ? state.settings.customItemDiscounts : {};
+  var customDisc = Object.prototype.hasOwnProperty.call(customMap, it.id) ? Number(customMap[it.id]) : 0;
+  if (!(customDisc > 0 && customDisc < 100)) customDisc = 0;
+  var liveDisc = getCustomerEffectiveDiscountPct(it);
+  var liveDiscBadge = liveDisc > 0
+    ? '<span style="font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:999px;background:rgba(22,163,74,0.12);color:var(--green);">Live: ' + esc(liveDisc) + '% OFF (' + (customDisc > 0 ? 'Custom' : 'File') + ')</span>'
+    : '<span style="font-size:10.5px;font-weight:700;color:var(--muted);">Customer: No Discount</span>';
+
   return (
     '<div style="padding:9px 12px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:6px;">' +
-      (showCatTag ? '<div style="font-size:10.5px;font-weight:800;color:var(--royal-deep);">' + esc(cat.name) + '</div>' : '') +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">' +
+        (showCatTag ? '<div style="font-size:10.5px;font-weight:800;color:var(--royal-deep);">' + esc(cat.name) + '</div>' : '<span></span>') +
+        liveDiscBadge +
+      '</div>' +
       '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
         '<input type="text" class="form-input" style="padding:5px 8px;font-size:12.5px;font-weight:700;" value="' + esc(it.name) + '" data-edit-item-name="' + esc(cat.id + '::' + it.id) + '" />' +
         '<button type="button" class="btn btn-subtle btn-sm" style="padding:4px 8px;" data-move-item="' + esc(cat.id + '::' + iIdx + '::-1') + '">↑</button>' +
@@ -1187,7 +1287,8 @@ function buildAdminCatalogItemRowHtml(cat, it, iIdx, showCatTag) {
       '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
         '<input type="number" class="form-input" style="width:74px;padding:5px 7px;font-size:12px;" value="' + esc(it.minPrice) + '" data-edit-item-min="' + esc(cat.id + '::' + it.id) + '" title="MRP / Price (₹)" />' +
         '<input type="number" class="form-input" style="width:74px;padding:5px 7px;font-size:12px;" value="' + (it.maxPrice != null ? esc(it.maxPrice) : '') + '" placeholder="Max ₹" data-edit-item-max="' + esc(cat.id + '::' + it.id) + '" title="Optional Max Price ₹" />' +
-        '<input type="number" min="0" max="90" step="0.5" class="form-input" style="width:68px;padding:5px 7px;font-size:12px;" value="' + (it.discountPct ? esc(it.discountPct) : '') + '" placeholder="Disc %" data-edit-item-disc="' + esc(cat.id + '::' + it.id) + '" title="Discount % (e.g. 10)" />' +
+        '<input type="number" min="0" max="90" step="0.5" class="form-input" style="width:68px;padding:5px 7px;font-size:12px;" value="' + (it.discountPct ? esc(it.discountPct) : '') + '" placeholder="File %" data-edit-item-disc="' + esc(cat.id + '::' + it.id) + '" title="Hitech File Discount % (shown only when File Discounts toggle is ON)" />' +
+        '<input type="number" min="0" max="90" step="0.5" class="form-input" style="width:72px;padding:5px 7px;font-size:12px;' + (customDisc > 0 ? 'border-color:var(--green);background:rgba(22,163,74,0.06);font-weight:800;' : '') + '" value="' + (customDisc ? esc(customDisc) : '') + '" placeholder="Cust %" data-edit-item-cust-disc="' + esc(cat.id + '::' + it.id) + '" title="Admin Custom Discount % (live for customers on this item)" />' +
         '<input type="text" class="form-input" style="width:92px;padding:5px 7px;font-size:12px;" value="' + esc(it.unitLabel || '') + '" placeholder="Unit (/ sq. ft.)" data-edit-item-unit="' + esc(cat.id + '::' + it.id) + '" title="Optional Unit Label" />' +
         '<input type="text" class="form-input" style="width:118px;padding:5px 7px;font-size:12px;" value="' + esc(it.service || '') + '" placeholder="Tag (e.g. Dry Clean)" data-edit-item-srv="' + esc(cat.id + '::' + it.id) + '" title="Service / Category Tag" />' +
       '</div>' +
@@ -1340,7 +1441,7 @@ function buildAdminCatalogHtml() {
     }
   }
 
-  return buildHitechImportExportCardHtml() + browseCategoriesCard + searchAndAddHtml + activeEditorHtml;
+  return buildAdminDiscountControlCardHtml() + buildHitechImportExportCardHtml() + browseCategoriesCard + searchAndAddHtml + activeEditorHtml;
 }
 
 function buildAdminBrandingHtml() {
@@ -2192,6 +2293,7 @@ staffBody.addEventListener('click', function (e) {
           qty: 1,
           minPrice: Number(found.item.minPrice),
           maxPrice: isRange ? Number(found.item.maxPrice) : null,
+          discountPct: getCustomerEffectiveDiscountPct(found.item),
           confirmedUnitPrice: null
         });
       }
@@ -2339,6 +2441,7 @@ staffBody.addEventListener('click', function (e) {
       var minInp = staffBody.querySelector('[data-edit-item-min="' + key + '"]');
       var maxInp = staffBody.querySelector('[data-edit-item-max="' + key + '"]');
       var discInp = staffBody.querySelector('[data-edit-item-disc="' + key + '"]');
+      var custDiscInp = staffBody.querySelector('[data-edit-item-cust-disc="' + key + '"]');
       var unitInp = staffBody.querySelector('[data-edit-item-unit="' + key + '"]');
       var srvInp = staffBody.querySelector('[data-edit-item-srv="' + key + '"]');
       var noteInp = staffBody.querySelector('[data-edit-item-note="' + key + '"]');
@@ -2352,6 +2455,17 @@ staffBody.addEventListener('click', function (e) {
       item.maxPrice = (mx && mx > item.minPrice) ? mx : null;
       var dp = discInp && discInp.value.trim() ? Number(discInp.value) : 0;
       item.discountPct = (dp > 0 && dp < 100) ? Math.round(dp * 100) / 100 : 0;
+      if (custDiscInp) {
+        if (!state.settings.customItemDiscounts || typeof state.settings.customItemDiscounts !== 'object') {
+          state.settings.customItemDiscounts = {};
+        }
+        var cdp = custDiscInp.value.trim() ? Number(custDiscInp.value) : 0;
+        if (cdp > 0 && cdp < 100) {
+          state.settings.customItemDiscounts[item.id] = Math.round(cdp * 100) / 100;
+        } else {
+          delete state.settings.customItemDiscounts[item.id];
+        }
+      }
       item.unitLabel = unitInp ? unitInp.value.trim() : '';
       if (srvInp) item.service = srvInp.value.trim() || 'Other';
       item.customNote = noteInp ? noteInp.value.trim() : '';
@@ -2360,7 +2474,9 @@ staffBody.addEventListener('click', function (e) {
       item.showNoteTag = showNotCb ? !!showNotCb.checked : true;
 
       writeJSON(KEYS.CATALOG, state.catalog);
+      if (typeof pushDiscountConfigToCloud === 'function') pushDiscountConfigToCloud();
       pushCatalogToCloud(function (ok, errMsg) {
+        renderAdminPortal();
         showToast(ok ? '✅ Saved & synced to cloud!' : ('⚠️ Saved locally — Cloud failed: ' + (errMsg || 'Check Firebase Rules/Auth')));
       });
     }
@@ -2494,6 +2610,102 @@ staffBody.addEventListener('click', function (e) {
     pushConfigToCloud();
     renderAdminPortal();
     showToast(state.settings.bookingOpen ? 'Shop bookings OPENED!' : 'Shop bookings PAUSED!');
+    return;
+  }
+
+  if (e.target.closest('#admin-toggle-file-discounts-btn')) {
+    var currentlyOn = !!(state.settings && state.settings.showAllFileDiscounts === true);
+    if (!currentlyOn) {
+      var fileCnt = 0;
+      for (var fc = 0; fc < (state.catalog || []).length; fc++) {
+        var fIts = (state.catalog[fc] && Array.isArray(state.catalog[fc].items)) ? state.catalog[fc].items : [];
+        for (var fi = 0; fi < fIts.length; fi++) {
+          var fd = Number((fIts[fi] && fIts[fi].discountPct) || 0);
+          if (fd > 0 && fd < 100) fileCnt++;
+        }
+      }
+      openRiderStepConfirmModal({
+        title: '⚠️ Hitech BillSoft Discounts Live Karein?',
+        desc: 'Kya aap sure hain? Isko ON karne se <strong>saare Hitech BillSoft ke discounts (' + fileCnt + ' items) sabhi customers ko live ho jayenge</strong>. Aap kabhi bhi isko wapas OFF kar sakte hain.',
+        okLabel: '✓ Haan, Live Karo',
+        onConfirm: function () {
+          state.settings.showAllFileDiscounts = true;
+          pushDiscountConfigToCloud(function () {
+            renderAdminPortal();
+            showToast('✅ Saare Hitech BillSoft discounts customers ko live ho gaye!');
+          });
+        }
+      });
+    } else {
+      state.settings.showAllFileDiscounts = false;
+      pushDiscountConfigToCloud(function () {
+        renderAdminPortal();
+        showToast('🔒 Hitech BillSoft file discounts customers se band kar diye gaye!');
+      });
+    }
+    return;
+  }
+
+  if (e.target.id === 'admin-quick-cust-disc-apply') {
+    var qSel = document.getElementById('admin-quick-cust-disc-item');
+    var qPctEl = document.getElementById('admin-quick-cust-disc-pct');
+    var targetId = qSel ? String(qSel.value || '').trim() : '';
+    if (!targetId) {
+      showToast('Pehle koi item select karo.');
+      return;
+    }
+    var pctVal = qPctEl && qPctEl.value.trim() ? Number(qPctEl.value) : 0;
+    if (isNaN(pctVal) || pctVal < 0 || pctVal >= 100) {
+      showToast('Valid discount % daalo (0 se 90 ke beech).');
+      return;
+    }
+    if (!state.settings.customItemDiscounts || typeof state.settings.customItemDiscounts !== 'object') {
+      state.settings.customItemDiscounts = {};
+    }
+    var foundIt = findCatalogItem(targetId);
+    var lblName = (foundIt && foundIt.item) ? foundIt.item.name : 'Item';
+    if (pctVal > 0) {
+      state.settings.customItemDiscounts[targetId] = Math.round(pctVal * 100) / 100;
+      pushDiscountConfigToCloud(function () {
+        renderAdminPortal();
+        showToast('✅ ' + lblName + ' par ' + state.settings.customItemDiscounts[targetId] + '% custom discount live ho gaya!');
+      });
+    } else {
+      delete state.settings.customItemDiscounts[targetId];
+      pushDiscountConfigToCloud(function () {
+        renderAdminPortal();
+        showToast('🔒 ' + lblName + ' ka custom discount hata diya gaya!');
+      });
+    }
+    return;
+  }
+
+  var clearOneCustomBtn = e.target.closest('[data-clear-custom-disc]');
+  if (clearOneCustomBtn) {
+    var cidClear = clearOneCustomBtn.getAttribute('data-clear-custom-disc');
+    if (cidClear && state.settings.customItemDiscounts && typeof state.settings.customItemDiscounts === 'object') {
+      delete state.settings.customItemDiscounts[cidClear];
+      pushDiscountConfigToCloud(function () {
+        renderAdminPortal();
+        showToast('🔒 Custom discount hata diya gaya!');
+      });
+    }
+    return;
+  }
+
+  if (e.target.id === 'admin-clear-all-custom-disc-btn') {
+    openRiderStepConfirmModal({
+      title: '🔒 Sabhi Custom Discounts Hatayein?',
+      desc: 'Aapke set kiye hue <strong>saare custom item discounts</strong> customers se hat jayenge.',
+      okLabel: '✓ Haan, Sab Band Karo',
+      onConfirm: function () {
+        state.settings.customItemDiscounts = {};
+        pushDiscountConfigToCloud(function () {
+          renderAdminPortal();
+          showToast('🔒 Saare custom discounts band kar diye gaye!');
+        });
+      }
+    });
     return;
   }
 

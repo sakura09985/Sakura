@@ -50,6 +50,10 @@
       expressSurchargePct: (typeof state !== 'undefined' && state.settings && state.settings.expressSurchargePct != null)
         ? Number(state.settings.expressSurchargePct)
         : 30,
+      discountsActive: (typeof state !== 'undefined' && state.settings)
+        ? (state.settings.showAllFileDiscounts === true || Object.keys(state.settings.customItemDiscounts || {}).length > 0)
+        : false,
+      minMaxPricingPolicy: 'For items with a Min-Max rate range, final rate is confirmed by Sakura staff after checking the piece based on 2 factors: (1) Piece quality/weight (how light or heavy it is) and (2) Cleanliness/dirt level (how clean or dirty/stained it is). Rules: Heavy & completely clean -> still Heavy; Light & very dirty/stained -> Medium; Light & clean -> Light only.',
       supportPhone: (typeof state !== 'undefined' && state.settings && state.settings.displayPhone) || '9350726785'
     };
   }
@@ -99,6 +103,21 @@
         }).join('') +
       '</div>'
     );
+  }
+
+  var MIN_MAX_RATE_POLICY_TEXT =
+    'For items that show a Min–Max price range, the final rate is confirmed by Sakura staff after physically checking the piece.\n\n' +
+    'We decide Min–Max rates (Light / Medium / Heavy) based on 2 factors:\n' +
+    '1. Piece Quality & Weight — how light or heavy the garment/work is.\n' +
+    '2. Cleanliness / Dirt Level — how clean or heavily dirty/stained the piece is.\n\n' +
+    'Exact Light / Medium / Heavy rule:\n' +
+    '• Heavy: If a piece is heavy — even if it is completely clean — it still goes into Heavy.\n' +
+    '• Medium: If a piece is light in weight but very dirty or heavily stained, it goes into Medium.\n' +
+    '• Light: Only a piece that is both light in weight AND clean/normal goes into Light.';
+
+  function isMinMaxPricingQuestion(rawText) {
+    var q = String(rawText || '').toLowerCase();
+    return /min[\s\-–]*max|minimum[\s\-–]*maximum|price\s*range|rate\s*range|final\s*rate|final\s*price|two\s*rate|2\s*rate|do\s*rate|light.*medium|medium.*heavy|heavy.*light|halka|bhari|ganda|saaf|dirt\s*level|weight.*dirt|मिनिमम|मैक्सिमम|फाइनल\s*रेट|हल्का|भारी|गंदा|साफ/.test(q);
   }
 
   function computeSmartInstantFallback(userText) {
@@ -155,10 +174,24 @@
       };
     }
 
-    // 5. Express delivery & rates
-    if (/express|price|rate|cost|charge|kitna|fee|delivery|रेट|कीमत|चार्ज|कितना|एक्सप्रेस/.test(q)) {
+    // 4b. Min-Max / Range / Light-Medium-Heavy final rate policy (detailed)
+    if (isMinMaxPricingQuestion(q)) {
       return {
-        text: 'Express 24-hour delivery carries a +' + expPct + '% surcharge (min ₹50). Exact item-wise rates and live discounts are listed on the Home tab — final bill is confirmed after garment inspection.',
+        text: MIN_MAX_RATE_POLICY_TEXT,
+        extraHtml: ''
+      };
+    }
+
+    // 5. Express delivery & rates
+    if (/express|price|rate|cost|charge|kitna|fee|delivery|discount|offer|रेट|कीमत|चार्ज|कितना|एक्सप्रेस|डिस्काउंट/.test(q)) {
+      var hasLiveDisc = (typeof state !== 'undefined' && state.settings)
+        ? (state.settings.showAllFileDiscounts === true || Object.keys(state.settings.customItemDiscounts || {}).length > 0)
+        : false;
+      var discNote = hasLiveDisc
+        ? 'Active item-wise rates and any live offers are shown directly on the Home tab.'
+        : 'Exact item-wise rates are shown on the Home tab.';
+      return {
+        text: 'Express 24-hour delivery carries a +' + expPct + '% surcharge (min ₹50). ' + discNote + '\n\nFor items with a Min–Max price range, the final rate is confirmed by staff after checking the piece (weight & dirt level). Tap "Min–Max rates?" or ask me how Light, Medium & Heavy are counted for full details.',
         extraHtml: ''
       };
     }
@@ -207,6 +240,20 @@
     var proxyUrl = String((typeof state !== 'undefined' && state.settings && state.settings.aiProxyUrl) || '').trim();
     var wantCancelBtns = /cancel|radd/.test(text.toLowerCase());
     var cancelExtra = wantCancelBtns ? buildCancelBoxHtmlIfEligible() : '';
+
+    // Always serve exact Sakura Min-Max / Light-Medium-Heavy pricing policy directly
+    if (isMinMaxPricingQuestion(text)) {
+      chatHistory.push({
+        role: 'bot',
+        meta: '✨ Sakura Support • Rate Policy',
+        text: MIN_MAX_RATE_POLICY_TEXT,
+        extraHtml: cancelExtra
+      });
+      isSending = false;
+      renderChatMessages();
+      syncOfflineUiState();
+      return;
+    }
 
     if (proxyUrl) {
       var thinkingIdx = chatHistory.length;
@@ -281,7 +328,7 @@
       chatHistory.push({
         role: 'bot',
         meta: '✨ Sakura Assistant • Gemini',
-        text: 'Hi! Welcome to Sakura Dry Cleaners Support, powered by Google Gemini. Ask me about your order status, Upholstery & Bean Bag rules, pre-pickup cancellation, or Express 24h delivery.'
+        text: 'Hi! Welcome to Sakura Dry Cleaners Support, powered by Google Gemini. Ask me about your order status, Min–Max / Final rate rules, Upholstery & Bean Bag rules, pre-pickup cancellation, or Express 24h delivery.'
       });
     }
     renderChatMessages();
