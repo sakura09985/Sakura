@@ -35,7 +35,7 @@ jobs:
         run: |
           rm -rf www
           mkdir -p www
-          cp -f index.html styles.css sw.js manifest.json privacy.html icon-192.png icon-512.png www/ 2>/dev/null || true
+          cp -f index.html styles.css sw.js manifest.json privacy.html icon-192.png icon-512.png icon-dark.png www/ 2>/dev/null || true
           if [ -d "js" ]; then cp -rf js www/; fi
           rm -f ota-bundle.zip
           (cd www && zip -qr ../ota-bundle.zip .)
