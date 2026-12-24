@@ -103,6 +103,7 @@ var DEFAULT_SETTINGS = {
   instagram: '@sakuradrycleaner',
   gmail: 'sakuradrycleaner@gmail.com',
   websiteUrl: '',
+  googleReviewUrl: '',
   expressSurchargePct: 30,
   shopLat: 29.3854421,
   shopLng: 76.9487159,
@@ -947,15 +948,40 @@ if (!readJSON(KEYS.CATALOG, null)) {
 }
 // Cart normalized in app.js
 
-function applyThemeMode(mode) {
+function getSakuraResolvedLogoForTheme(themeMode) {
+  var m = themeMode || (typeof state !== 'undefined' && state.theme) || document.documentElement.getAttribute('data-theme') || 'light';
+  var defLight = window.SAKURA_DEFAULT_LOGO_LIGHT || './icon-192.png';
+  var defDark = window.SAKURA_DEFAULT_LOGO_DARK || './icon-dark.png';
+  var themeDef = m === 'dark' ? defDark : defLight;
+  window.SAKURA_DEFAULT_LOGO = themeDef;
+  var cur = window.SAKURA_ACTIVE_LOGO || '';
+  var hasCustomLogo = !!(cur && cur !== defLight && cur !== defDark);
+  return hasCustomLogo ? cur : themeDef;
+}
+
+function applyThemeMode(mode, userTriggered) {
   var resolved = mode === 'dark' ? 'dark' : 'light';
   state.theme = resolved;
   try {
     document.documentElement.setAttribute('data-theme', resolved);
     localStorage.setItem(KEYS.THEME, resolved);
   } catch (e) {}
+  var activeLogoNow = getSakuraResolvedLogoForTheme(resolved);
+  window.SAKURA_ACTIVE_LOGO = activeLogoNow;
+  var logoImgs = document.querySelectorAll('[data-sakura-logo]');
+  for (var li = 0; li < logoImgs.length; li++) {
+    logoImgs[li].src = activeLogoNow;
+  }
   if (window.sakuraApplyHeadIcons) {
-    window.sakuraApplyHeadIcons(window.SAKURA_ACTIVE_LOGO);
+    window.sakuraApplyHeadIcons(activeLogoNow);
+  }
+  if (userTriggered) {
+    try {
+      var brIcon = window.SakuraAndroid || window.Android || window.AndroidInterface;
+      if (brIcon && typeof brIcon.setAppIconMode === 'function') {
+        brIcon.setAppIconMode(resolved);
+      }
+    } catch (e) {}
   }
   var btns = document.querySelectorAll('[data-set-theme]');
   for (var i = 0; i < btns.length; i++) {
@@ -1137,7 +1163,8 @@ function saveSyncQueue() {
   try {
     // Keep queue lean (max 30 entries) to prevent localStorage slowdowns
     localStorage.setItem(PENDING_QUEUE_KEY, JSON.stringify(syncQueue.slice(-30)));
-  } catch (e) {
+    updateOfflineSyncQueuePill();
+} catch (e) {
     syncQueue = syncQueue.slice(-10);
     try { localStorage.setItem(PENDING_QUEUE_KEY, JSON.stringify(syncQueue)); } catch (er) {}
   }
@@ -2145,7 +2172,7 @@ function pushReferralToCloud(code, refEntry) {
 
 function pushAllToCloud(onDone) {
   if (!getFirebaseBaseUrl()) { if (onDone) onDone(false, 'No URL'); return; }
-  var isCustom = window.SAKURA_ACTIVE_LOGO && window.SAKURA_ACTIVE_LOGO !== window.SAKURA_DEFAULT_LOGO;
+  var isCustom = !!(window.SAKURA_ACTIVE_LOGO && window.SAKURA_ACTIVE_LOGO !== (window.SAKURA_DEFAULT_LOGO_LIGHT || './icon-192.png') && window.SAKURA_ACTIVE_LOGO !== (window.SAKURA_DEFAULT_LOGO_DARK || './icon-dark.png'));
   pushCatalogToCloud(function (okCfg) {
     pushLogoToCloud(isCustom ? window.SAKURA_ACTIVE_LOGO : '', function (okLogo) {
       var recent = (state.orders || []).slice(0, 80);
@@ -2883,6 +2910,57 @@ function formatPriceHtml(minPrice, maxPrice, unitLabel, discountPct) {
   return '<span>' + esc(plain) + '</span>';
 }
 
+function formatAmountPlainINR(num) {
+  var n = Math.round(Number(num || 0) * 100) / 100;
+  return n.toLocaleString('en-IN');
+}
+
+function buildPendingBillReminderText(amount) {
+  var amtStr = formatAmountPlainINR(amount);
+  return (
+    "Hello, hope you're doing well. Just a gentle reminder regarding the pending payment of ₹" + amtStr + ".\n" +
+    "Whenever you get a moment, please clear it or share the receipt if already paid.\n" +
+    "Thank you!\n" +
+    "Team Sakura Dry Cleaners🌸"
+  );
+}
+
+function buildPendingBillWaUrl(phone, amount) {
+  var clean = String(phone || '').replace(/\D/g, '');
+  var waPh = clean.length === 10 ? ('91' + clean) : clean;
+  return 'https://wa.me/' + waPh + '?text=' + encodeURIComponent(buildPendingBillReminderText(amount));
+}
+
+function buildPendingBillSmsUrl(phone, amount) {
+  var clean = String(phone || '').replace(/\D/g, '');
+  var dialPh = clean.length === 10 ? ('+91' + clean) : (clean.indexOf('91') === 0 && clean.length === 12 ? ('+' + clean) : clean);
+  var isIos = /iPad|iPhone|iPod/i.test(navigator.userAgent || '');
+  var sep = isIos ? '&body=' : '?body=';
+  return 'sms:' + dialPh + sep + encodeURIComponent(buildPendingBillReminderText(amount));
+}
+
+function getSakuraGoogleReviewUrl() {
+  var custom = String((typeof state !== 'undefined' && state.settings && state.settings.googleReviewUrl) || '').trim();
+  if (custom) {
+    return /^https?:\/\//i.test(custom) ? custom : ('https://' + custom);
+  }
+  return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('Sakura Dry Cleaners Virat Nagar Phase 2 Panipat');
+}
+
+function updateOfflineSyncQueuePill() {
+  try {
+    var pill = document.getElementById('offline-sync-queue-pill');
+    if (!pill) return;
+    var cnt = Array.isArray(syncQueue) ? syncQueue.length : 0;
+    if (cnt > 0) {
+      pill.textContent = '⏳ Pending Sync (' + cnt + ') — auto-syncing when online';
+      pill.style.display = 'block';
+    } else {
+      pill.style.display = 'none';
+    }
+  } catch (e) {}
+}
+
 function showToast(msg) {
   var el = document.getElementById('toast');
   if (!el) return;
@@ -2895,7 +2973,12 @@ function showToast(msg) {
 }
 
 function syncAllLogos(newLogoSrc, fromCloud) {
-  var resolved = newLogoSrc && newLogoSrc.trim() ? newLogoSrc : window.SAKURA_DEFAULT_LOGO;
+  var defLight = window.SAKURA_DEFAULT_LOGO_LIGHT || './icon-192.png';
+  var defDark = window.SAKURA_DEFAULT_LOGO_DARK || './icon-dark.png';
+  var themeDef = (typeof state !== 'undefined' && state.theme === 'dark') ? defDark : defLight;
+  window.SAKURA_DEFAULT_LOGO = themeDef;
+  var rawSrc = (newLogoSrc && newLogoSrc.trim()) ? newLogoSrc.trim() : '';
+  var resolved = (rawSrc && rawSrc !== defLight && rawSrc !== defDark) ? rawSrc : themeDef;
   window.SAKURA_ACTIVE_LOGO = resolved;
   if (!fromCloud) {
     try {

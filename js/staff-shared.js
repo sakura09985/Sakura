@@ -1211,7 +1211,7 @@ function renderRiderVerificationLockScreen() {
   if (!r) return;
   var st = String(r.verificationStatus || '').toLowerCase();
   var savedPhoto = riderSelfPhotoDraft || (typeof riderSelfPhotosCache !== 'undefined' && riderSelfPhotosCache[r.id]) || '';
-  var previewSrc = savedPhoto || (typeof DEFAULT_RIDER_AVATAR_SVG !== 'undefined' ? DEFAULT_RIDER_AVATAR_SVG : './icon-192.png');
+  var previewSrc = savedPhoto || (typeof DEFAULT_RIDER_AVATAR_SVG !== 'undefined' ? DEFAULT_RIDER_AVATAR_SVG : (window.getSakuraThemeDefaultLogo ? window.getSakuraThemeDefaultLogo() : './icon-192.png'));
 
   if (st === 'pending' && !riderEditSubmittedProfileMode) {
     bodyEl.innerHTML =
@@ -1466,7 +1466,7 @@ function openStaffProfileEditModal(role, memberId, isAdminMode) {
     if (targetRole === 'rider') {
       photoRow.style.display = 'flex';
       var cachedPhoto = (typeof getCachedRiderPhoto === 'function') ? getCachedRiderPhoto(mem.id) : '';
-      if (photoPrev) photoPrev.src = cachedPhoto || window.SAKURA_ACTIVE_LOGO || './icon-192.png';
+      if (photoPrev) photoPrev.src = cachedPhoto || window.SAKURA_ACTIVE_LOGO || (window.getSakuraThemeDefaultLogo ? window.getSakuraThemeDefaultLogo() : './icon-192.png');
     } else {
       photoRow.style.display = 'none';
     }

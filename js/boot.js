@@ -33,14 +33,14 @@ function ensureStaffModuleLoaded(roleArg, onReadyArg) {
   var role = (typeof roleArg === 'string' && roleArg) ? roleArg.toLowerCase() : String(state.staffRole || 'admin').toLowerCase();
   var onReady = (typeof roleArg === 'function') ? roleArg : onReadyArg;
   var needed = [];
-  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=23-42');
+  if (!window.__SAKURA_STAFF_SHARED_LOADED) needed.push('./js/staff-shared.js?v=23-43');
   if (role === 'rider') {
-    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=23-42');
+    if (!window.__SAKURA_RIDER_LOADED) needed.push('./js/rider.js?v=23-43');
   } else if (role === 'employee') {
-    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=23-42');
+    if (!window.__SAKURA_VENDOR_LOADED) needed.push('./js/vendor.js?v=23-43');
   } else {
-    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=23-42');
-    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=23-42');
+    if (!window.__SAKURA_HITECH_LOADED) needed.push('./js/hitech.js?v=23-43');
+    if (!window.__SAKURA_ADMIN_LOADED) needed.push('./js/admin.js?v=23-43');
   }
   if (!needed.length) {
     if (onReady) onReady();
@@ -183,8 +183,8 @@ document.addEventListener('click', function (e) {
   var themeBtn = e.target.closest('[data-set-theme]');
   if (themeBtn) {
     var mode = themeBtn.getAttribute('data-set-theme');
-    applyThemeMode(mode);
-    showToast(mode === 'dark' ? 'Dark theme enabled' : 'Light theme enabled');
+    applyThemeMode(mode, true);
+    showToast(mode === 'dark' ? 'Dark theme & icon enabled' : 'Light theme & icon enabled');
     return;
   }
 
@@ -520,7 +520,7 @@ function ensureChatbotModuleLoaded(onReady) {
     if (onReady) onReady();
     return;
   }
-  loadScriptsSequential(['./js/chatbot.js?v=23-42'], function () {
+  loadScriptsSequential(['./js/chatbot.js?v=23-43'], function () {
     if (onReady) { try { onReady(); } catch (err) {} }
   }, function () {
     showToast('Could not open support chat. Please check your connection.');
@@ -877,3 +877,59 @@ function performAppSmartBack() {
     }
   } catch (e) {}
 })();
+
+
+// Native Android Hardware Back Handler (closes modals / sub-views first; double-back on Home to exit)
+window.__sakuraLastBackExitAt = 0;
+window.__sakuraHandleNativeBack = function () {
+  try {
+    if (typeof performAppSmartBack === 'function' && performAppSmartBack()) {
+      return 'handled';
+    }
+    var custScreen = document.getElementById('screen-customer');
+    if (custScreen && custScreen.classList.contains('active') && typeof currentCustomerTab !== 'undefined' && currentCustomerTab !== 'home') {
+      if (typeof switchCustomerTab === 'function') switchCustomerTab('home');
+      return 'handled';
+    }
+    var now = Date.now();
+    if (now - (window.__sakuraLastBackExitAt || 0) < 2000) {
+      return 'exit';
+    }
+    window.__sakuraLastBackExitAt = now;
+    if (typeof showToast === 'function') showToast('Press back again to exit Sakura');
+    return 'handled';
+  } catch (e) {
+    return 'exit';
+  }
+};
+
+// Home Screen Long-Press Shortcut Handler (Instant Pickup / Track Orders)
+window.__sakuraHandleShortcut = function (action) {
+  var sc = String(action || '').trim().toLowerCase();
+  if (!sc) return;
+  setTimeout(function () {
+    try {
+      if (state.staffRole) return;
+      var custScreen = document.getElementById('screen-customer');
+      if (!custScreen || !custScreen.classList.contains('active')) return;
+      if (sc === 'orders') {
+        if (typeof switchCustomerTab === 'function') switchCustomerTab('orders');
+      } else if (sc === 'instant') {
+        if (typeof switchCustomerTab === 'function') switchCustomerTab('home');
+        var instBtn = document.getElementById('instant-pickup-btn');
+        if (instBtn) instBtn.click();
+      }
+    } catch (e) {}
+  }, 450);
+};
+
+// Check URL ?shortcut= or native Android shortcut extra + update sync pill on boot
+try {
+  if (typeof updateOfflineSyncQueuePill === 'function') updateOfflineSyncQueuePill();
+  var scUrl = new URLSearchParams(window.location.search || '').get('shortcut') || '';
+  var brSc = window.SakuraAndroid || window.Android || window.AndroidInterface;
+  var scNative = (brSc && typeof brSc.consumePendingShortcut === 'function') ? String(brSc.consumePendingShortcut() || '') : '';
+  if (scNative || scUrl) {
+    window.__sakuraHandleShortcut(scNative || scUrl);
+  }
+} catch (e) {}

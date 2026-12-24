@@ -962,6 +962,12 @@ function buildAdminOrderFullPageHtml(ord) {
         '</select>' +
         '<button type="button" class="btn btn-primary btn-sm" style="padding:7px 11px;font-size:12px;" data-admin-save-billing="' + esc(ord.orderId) + '">Save</button>' +
       '</div>' +
+      (paySt === 'Unpaid' && ord.finalBillAmount != null && Number(ord.finalBillAmount) > 0 && cleanPh
+        ? '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:9px;">' +
+            '<a href="' + esc(buildPendingBillWaUrl(ord.customerPhone, ord.finalBillAmount)) + '" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm" style="padding:7px 8px;font-size:11.5px;text-align:center;text-decoration:none;">💬 1-Click WA (' + esc(formatINR(ord.finalBillAmount)) + ')</a>' +
+            '<a href="' + esc(buildPendingBillSmsUrl(ord.customerPhone, ord.finalBillAmount)) + '" class="btn btn-outline btn-sm" style="padding:7px 8px;font-size:11.5px;text-align:center;text-decoration:none;">📩 1-Click SMS</a>' +
+          '</div>'
+        : '') +
       billPreviewSectionHtml +
     '</div>';
 
@@ -1132,8 +1138,67 @@ function buildAdminOrdersHtml() {
     }).join('')
     : '<div class="card" style="text-align:center;padding:24px;color:var(--muted);font-weight:700;">No orders match your search/filter.</div>';
 
+  // Customer-wise Grouped Pending Dues (Unpaid Final Bills) with 1-Click WA & SMS Reminders
+  var pendingByCust = {};
+  var pendingTotalAll = 0;
+  var pendingBillTotalCnt = 0;
+  for (var pu = 0; pu < state.orders.length; pu++) {
+    var po = state.orders[pu];
+    if (!po || po.status === 'Cancelled' || po.paymentStatus === 'Paid') continue;
+    var pAmt = (po.finalBillAmount != null && Number(po.finalBillAmount) > 0) ? Number(po.finalBillAmount) : 0;
+    if (!(pAmt > 0)) continue;
+    var normP = normalizeIndianPhone10(po.customerPhone || '') || String(po.customerPhone || 'unknown');
+    if (!pendingByCust[normP]) {
+      pendingByCust[normP] = {
+        phone: po.customerPhone || normP,
+        name: po.customerName || 'Customer',
+        total: 0,
+        orders: []
+      };
+    }
+    pendingByCust[normP].total += pAmt;
+    pendingByCust[normP].orders.push({ orderId: po.orderId, amt: pAmt });
+    pendingTotalAll += pAmt;
+    pendingBillTotalCnt++;
+  }
+  var pendingCustList = Object.keys(pendingByCust).map(function (k) { return pendingByCust[k]; })
+    .sort(function (a, b) { return b.total - a.total; });
+  var pendingDuesCardHtml = '';
+  if (pendingCustList.length > 0) {
+    var dueRowsHtml = pendingCustList.map(function (entry) {
+      var oSummary = entry.orders.map(function (x) { return x.orderId + ' (' + formatINR(x.amt) + ')'; }).join(', ');
+      return (
+        '<div style="padding:9px 10px;border-radius:10px;background:var(--white);border:1px solid rgba(245,158,11,0.45);display:flex;flex-direction:column;gap:6px;">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+            '<div style="min-width:0;flex:1;">' +
+              '<div style="font-size:13px;font-weight:900;color:var(--black);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(entry.name) + ' <span style="font-size:11px;font-weight:700;color:var(--muted);">(' + entry.orders.length + ' bill' + (entry.orders.length > 1 ? 's' : '') + ')</span></div>' +
+              '<div style="font-size:11px;color:var(--muted);">📞 ' + esc(entry.phone) + ' • ' + esc(oSummary) + '</div>' +
+            '</div>' +
+            '<strong style="font-size:15px;color:#B45309;white-space:nowrap;">' + formatINR(entry.total) + '</strong>' +
+          '</div>' +
+          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">' +
+            '<a href="' + esc(buildPendingBillWaUrl(entry.phone, entry.total)) + '" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm" style="padding:6px 8px;font-size:11.5px;text-align:center;text-decoration:none;">💬 1-Click WA Reminder</a>' +
+            '<a href="' + esc(buildPendingBillSmsUrl(entry.phone, entry.total)) + '" class="btn btn-outline btn-sm" style="padding:6px 8px;font-size:11.5px;text-align:center;text-decoration:none;">📩 1-Click SMS Reminder</a>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+    pendingDuesCardHtml =
+      '<details class="card" style="padding:10px 12px;background:#FFFBEB;border:1.5px solid #F59E0B;" open>' +
+        '<summary style="cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+          '<div>' +
+            '<div style="font-size:13.5px;font-weight:900;color:#92400E;">⏳ Pending Bills &amp; 1-Click Reminders (' + pendingCustList.length + ' customer' + (pendingCustList.length > 1 ? 's' : '') + ' • ' + pendingBillTotalCnt + ' bills)</div>' +
+            '<div style="font-size:11px;color:#B45309;font-weight:700;">Tap WA or SMS to send your saved reminder with exact pending ₹</div>' +
+          '</div>' +
+          '<strong style="font-size:15.5px;color:#B45309;white-space:nowrap;">' + formatINR(pendingTotalAll) + '</strong>' +
+        '</summary>' +
+        '<div style="display:flex;flex-direction:column;gap:7px;margin-top:9px;">' + dueRowsHtml + '</div>' +
+      '</details>';
+  }
+
   return '<div style="display:flex;flex-direction:column;gap:10px;">' +
     searchBarHtml +
+    pendingDuesCardHtml +
     pendingPhotoAlertBar +
     adminBulkBar +
     cardsHtml +
@@ -1483,7 +1548,8 @@ function buildAdminBrandingHtml() {
         '<div class="form-group"><label class="form-label">Gmail Address</label><input id="set-gmail" class="form-input" value="' + esc(state.settings.gmail) + '" required /></div>' +
         '<div class="form-group"><label class="form-label">Business Address</label><input id="set-addr" class="form-input" value="' + esc(state.settings.address) + '" required /></div>' +
         '<div class="form-group"><label class="form-label">Express Delivery Surcharge (%)</label><input id="set-express-pct" type="number" min="0" max="200" class="form-input" value="' + esc(state.settings.expressSurchargePct) + '" required /></div>' +
-        '<div class="form-group"><label class="form-label">🌐 Official Website URL (Optional — Shown in Customer Account)</label><input id="set-website-url" type="url" class="form-input" placeholder="https://official.sakuradrycleaner.workers.dev" value="' + esc(state.settings.websiteUrl || '') + '" /></div>' +
+        '<div class="form-group"><label class="form-label">🌐 Official Website URL (Optional — Shown in Customer Account)</label><input id="set-website-url" type="url" class="form-input" placeholder="https://www.sakuradrycleaner.workers.dev" value="' + esc(state.settings.websiteUrl || '') + '" /></div>' +
+        '<div class="form-group"><label class="form-label">⭐ Google Maps Review Link (Shown after Customer 5★ Rating)</label><input id="set-google-review-url" type="url" class="form-input" placeholder="https://g.page/r/your-review-link/review" value="' + esc(state.settings.googleReviewUrl || '') + '" /></div>' +
         '<div class="form-group"><label class="form-label">Smart Share Link URL (Android → Play Store, iPhone → PWA)</label><input id="set-smart-share-url" type="url" class="form-input" placeholder="https://sakura09985.github.io/Sakura/go.html" value="' + esc(state.settings.smartShareUrl || DEFAULT_SMART_SHARE_URL) + '" /></div>' +
         '<div class="form-group"><label class="form-label">✨ Gemini Support Worker URL (Free Cloudflare Proxy — Optional)</label><input id="set-ai-proxy-url" type="url" class="form-input" placeholder="https://sakura-gemini-support.yourname.workers.dev" value="' + esc(state.settings.aiProxyUrl || '') + '" /></div>' +
         '<div class="form-group"><label class="form-label">🌤️ WeatherAPI.com Key (Optional — Real-Time Ground Station Weather)</label><input id="set-weather-api-key" type="text" class="form-input" placeholder="Leave blank for free Open-Meteo" value="' + esc(state.settings.weatherApiKey || '') + '" /></div>' +
@@ -2828,6 +2894,11 @@ staffBody.addEventListener('submit', function (e) {
       var rawW = webUrlEl.value.trim();
       var lowRawW = rawW.toLowerCase();
       state.settings.websiteUrl = rawW ? ((lowRawW.indexOf('http://') === 0 || lowRawW.indexOf('https://') === 0) ? rawW : ('https://' + rawW)) : '';
+    }
+    var gRevEl = document.getElementById('set-google-review-url');
+    if (gRevEl) {
+      var rawG = gRevEl.value.trim();
+      state.settings.googleReviewUrl = rawG ? (/^https?:\/\//i.test(rawG) ? rawG : ('https://' + rawG)) : '';
     }
     var smartUrlEl = document.getElementById('set-smart-share-url');
     if (smartUrlEl) state.settings.smartShareUrl = smartUrlEl.value.trim() || DEFAULT_SMART_SHARE_URL;

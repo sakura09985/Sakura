@@ -1962,7 +1962,43 @@ function renderCustomerOrders() {
       '<button type="button" class="btn btn-royal btn-sm" style="white-space:nowrap;padding:7px 11px;font-size:11.5px;" data-open-gemini-support="1">💬 Support</button>' +
     '</div>';
 
-  list.innerHTML = supportHelpBarHtml + historyToolbarHtml + myOrders.map(function (ord) {
+  var unpaidBillOrders = myOrders.filter(function (o) {
+    return o && o.status !== 'Cancelled' && o.paymentStatus !== 'Paid' && o.finalBillAmount != null && Number(o.finalBillAmount) > 0;
+  });
+  var pendingBillsSummaryHtml = '';
+  if (unpaidBillOrders.length > 0) {
+    var totalUnpaidDue = 0;
+    var unpaidRowsHtml = unpaidBillOrders.map(function (uo) {
+      var uAmt = Number(uo.finalBillAmount || 0);
+      totalUnpaidDue += uAmt;
+      var uDate = uo.createdAt ? new Date(uo.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '';
+      return (
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px;border-radius:8px;background:rgba(255,255,255,0.65);border:1px solid rgba(245,158,11,0.35);font-size:12px;">' +
+          '<span style="font-weight:800;color:#78350F;">' + esc(uo.orderId) + (uDate ? (' <span style="font-weight:600;color:#92400E;">(' + esc(uDate) + ')</span>') : '') + '</span>' +
+          '<strong style="color:#92400E;">' + formatINR(uAmt) + '</strong>' +
+        '</div>'
+      );
+    }).join('');
+    var waPayNum = String((state.settings && state.settings.whatsappNumber) || '919350726785').replace(/\D/g, '');
+    var shareReceiptMsg = 'Hi Sakura Dry Cleaners, sharing payment receipt for my pending bill(s) totaling ' + formatINR(totalUnpaidDue) + ' (' + unpaidBillOrders.map(function (x) { return x.orderId; }).join(', ') + ').';
+    pendingBillsSummaryHtml =
+      '<div class="card" style="padding:12px;background:#FFFBEB;border:1.5px solid #F59E0B;">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">' +
+          '<div>' +
+            '<div style="font-size:13.5px;font-weight:900;color:#92400E;">⏳ Pending Bills (' + unpaidBillOrders.length + ')</div>' +
+            '<div style="font-size:11px;color:#B45309;font-weight:700;">Total unpaid balance across your bills</div>' +
+          '</div>' +
+          '<div style="font-size:17px;font-weight:900;color:#B45309;">' + formatINR(totalUnpaidDue) + '</div>' +
+        '</div>' +
+        '<div style="display:flex;flex-direction:column;gap:5px;margin-bottom:8px;">' + unpaidRowsHtml + '</div>' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+          '<span style="font-size:11px;color:#92400E;font-weight:700;">Paid already? Share receipt on WhatsApp to update status.</span>' +
+          '<a href="https://wa.me/' + esc(waPayNum) + '?text=' + encodeURIComponent(shareReceiptMsg) + '" target="_blank" rel="noopener" class="btn btn-whatsapp btn-sm" style="padding:5px 10px;font-size:11px;text-decoration:none;">💬 Share Receipt</a>' +
+        '</div>' +
+      '</div>';
+  }
+
+  list.innerHTML = pendingBillsSummaryHtml + supportHelpBarHtml + historyToolbarHtml + myOrders.map(function (ord) {
     var dateStr = new Date(ord.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
     var isCancelled = ord.status === 'Cancelled';
     var isDelivered = ord.status === 'Delivered';
@@ -2108,10 +2144,17 @@ function renderCustomerOrders() {
       if (ord.customerFeedback && ord.customerFeedback.rating) {
         var fStars = '';
         for (var fs = 0; fs < 5; fs++) fStars += fs < Number(ord.customerFeedback.rating) ? '★' : '☆';
+        var isFiveStar = Number(ord.customerFeedback.rating) === 5;
+        var gRevUrl = typeof getSakuraGoogleReviewUrl === 'function' ? getSakuraGoogleReviewUrl() : 'https://www.google.com/maps/search/?api=1&query=Sakura+Dry+Cleaners+Panipat';
         feedbackOrdHtml =
-          '<div style="margin-top:8px;padding:7px 10px;border-radius:9px;background:rgba(245,158,11,0.10);border:1px solid rgba(245,158,11,0.35);font-size:12px;font-weight:800;color:#B45309;display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
-            '<span>Your Rating: <strong style="color:#D97706;letter-spacing:1px;">' + fStars + '</strong> (' + Number(ord.customerFeedback.rating) + '/5)</span>' +
-            '<span style="font-size:11px;color:var(--green);">✓ Submitted</span>' +
+          '<div style="margin-top:8px;padding:8px 10px;border-radius:9px;background:rgba(245,158,11,0.10);border:1px solid rgba(245,158,11,0.35);font-size:12px;font-weight:800;color:#B45309;">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+              '<span>Your Rating: <strong style="color:#D97706;letter-spacing:1px;">' + fStars + '</strong> (' + Number(ord.customerFeedback.rating) + '/5)</span>' +
+              '<span style="font-size:11px;color:var(--green);">✓ Submitted</span>' +
+            '</div>' +
+            (isFiveStar
+              ? '<a href="' + esc(gRevUrl) + '" target="_blank" rel="noopener" class="btn btn-royal btn-sm btn-block" style="margin-top:7px;padding:6px 10px;font-size:11.5px;text-decoration:none;text-align:center;">⭐ Loved Sakura? Share on Google Maps</a>'
+              : '') +
           '</div>';
       } else {
         feedbackOrdHtml =
@@ -2236,6 +2279,33 @@ function renderAccountTab() {
   var refCount = refEntry ? Number(refEntry.count || 0) : 0;
   var refStatsEl = document.getElementById('referral-stats-text');
   if (refStatsEl) refStatsEl.textContent = refCount > 0 ? ('Referred: ' + refCount) : '1-tap invite';
+
+  var verEl = document.getElementById('acc-app-version-line');
+  if (verEl) {
+    var nativeVer = '';
+    try {
+      var brV = window.SakuraAndroid || window.Android || window.AndroidInterface;
+      if (brV && typeof brV.getNativeAppVersion === 'function') nativeVer = String(brV.getNativeAppVersion() || '').trim();
+    } catch (e) {}
+    verEl.textContent = nativeVer ? ('Version v23.43 • App ' + nativeVer) : 'Version v23.43 (Web/PWA)';
+  }
+  var repBtn = document.getElementById('report-issue-wa-btn');
+  if (repBtn && !repBtn.__sakuraReportBound) {
+    repBtn.__sakuraReportBound = true;
+    repBtn.addEventListener('click', function () {
+      var waNumR = String((state.settings && state.settings.whatsappNumber) || '919350726785').replace(/\D/g, '');
+      var verTxt = (document.getElementById('acc-app-version-line') && document.getElementById('acc-app-version-line').textContent) || 'v23.43';
+      var custNow = getCurrentCustomer();
+      var dbgMsg =
+        'Hi Sakura Support, I want to report an app issue.\n' +
+        'Name: ' + (custNow ? custNow.name : 'Customer') + '\n' +
+        'Phone: ' + (custNow ? custNow.phone : '') + '\n' +
+        'Build: ' + verTxt + '\n' +
+        'Theme: ' + (state.theme || 'light') + '\n' +
+        'Issue details: ';
+      window.open('https://wa.me/' + waNumR + '?text=' + encodeURIComponent(dbgMsg), '_blank', 'noopener');
+    });
+  }
 
 }
 
@@ -3332,7 +3402,11 @@ function checkAndShowPendingFeedbackModal(preferredOrderId, fromNotifTap) {
       activeFeedbackOrderId = '';
       closeModal('modal-customer-feedback');
       renderCustomerOrders();
-      showToast('🙏 Thank you for your ' + ord.customerFeedback.rating + '★ feedback!');
+      if (Number(ord.customerFeedback.rating) === 5) {
+        showToast('🌟 Thank you for 5★! Share your review on Google Maps from Orders.');
+      } else {
+        showToast('🙏 Thank you for your ' + ord.customerFeedback.rating + '★ feedback!');
+      }
     });
   }
 
