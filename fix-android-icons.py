@@ -44,6 +44,13 @@ def find_source_icon():
     raise FileNotFoundError("icon-512.png not found in repository root!")
 
 
+def find_dark_source_icon():
+    for candidate in ("icon-dark.png", "www/icon-dark.png", "icon-512.png", "icon-192.png"):
+        if os.path.isfile(candidate):
+            return candidate
+    return find_source_icon()
+
+
 def make_square_icon(src_img, size, padding_ratio=0.06):
     canvas = Image.new("RGBA", (size, size), BG_RGBA)
     inner = max(1, int(round(size * (1.0 - 2.0 * padding_ratio))))
@@ -77,7 +84,10 @@ def generate_icons():
         raise FileNotFoundError(f"Android res directory not found: {RES_DIR} (run after npx cap add/sync android)")
 
     src_img = Image.open(src_path).convert("RGBA")
-    print(f"[Sakura Icons] Source: {src_path} ({src_img.size[0]}x{src_img.size[1]})")
+    dark_src_path = find_dark_source_icon()
+    dark_src_img = Image.open(dark_src_path).convert("RGBA")
+    print(f"[Sakura Icons] Light Source: {src_path} ({src_img.size[0]}x{src_img.size[1]})")
+    print(f"[Sakura Icons] Dark Source : {dark_src_path} ({dark_src_img.size[0]}x{dark_src_img.size[1]})")
 
     for bad_vec in [
         os.path.join(RES_DIR, "drawable", "ic_launcher_foreground.xml"),
@@ -93,9 +103,12 @@ def generate_icons():
         os.makedirs(dpath, exist_ok=True)
         make_square_icon(src_img, px).save(os.path.join(dpath, "ic_launcher.png"), "PNG")
         make_round_icon(src_img, px).save(os.path.join(dpath, "ic_launcher_round.png"), "PNG")
+        make_square_icon(dark_src_img, px).save(os.path.join(dpath, "ic_launcher_dark.png"), "PNG")
+        make_round_icon(dark_src_img, px).save(os.path.join(dpath, "ic_launcher_dark_round.png"), "PNG")
         fg_px = ADAPTIVE_FG_SIZES[folder]
         make_adaptive_foreground(src_img, fg_px).save(os.path.join(dpath, "ic_launcher_foreground.png"), "PNG")
-        print(f"[Sakura Icons] Generated {folder}: launcher={px}px, foreground={fg_px}px")
+        make_adaptive_foreground(dark_src_img, fg_px).save(os.path.join(dpath, "ic_launcher_dark_foreground.png"), "PNG")
+        print(f"[Sakura Icons] Generated {folder}: light+dark launcher={px}px, foreground={fg_px}px")
 
     val_dir = os.path.join(RES_DIR, "values")
     os.makedirs(val_dir, exist_ok=True)
@@ -119,6 +132,17 @@ def generate_icons():
     for xml_name in ("ic_launcher.xml", "ic_launcher_round.xml"):
         with open(os.path.join(anydpi_dir, xml_name), "w", encoding="utf-8") as f:
             f.write(adaptive_xml)
+
+    dark_adaptive_xml = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+        '    <background android:drawable="@color/ic_launcher_background"/>\n'
+        '    <foreground android:drawable="@mipmap/ic_launcher_dark_foreground"/>\n'
+        '</adaptive-icon>\n'
+    )
+    for xml_name in ("ic_launcher_dark.xml", "ic_launcher_dark_round.xml"):
+        with open(os.path.join(anydpi_dir, xml_name), "w", encoding="utf-8") as f:
+            f.write(dark_adaptive_xml)
 
     print("[Sakura Icons] SUCCESS: All APK & AAB adaptive + legacy icons updated!")
 

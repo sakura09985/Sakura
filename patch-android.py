@@ -12,6 +12,7 @@ Sakura Dry Cleaners — Android Native & Play Store Patcher (v23.30)
 import os
 import re
 import glob
+import json
 
 # 1. Patch AndroidManifest.xml
 manifest_path = "android/app/src/main/AndroidManifest.xml"
@@ -81,6 +82,135 @@ if "SakuraNotifService" not in m:
         '    </application>'
     )
     m = m.replace("</application>", bg_components, 1)
+
+# Play Store security hardening: disable auto-backup & cleartext HTTP
+m = re.sub(r'android:allowBackup="true"', 'android:allowBackup="false"', m)
+if 'android:allowBackup=' not in m:
+    m = m.replace('<application', '<application android:allowBackup="false"', 1)
+m = re.sub(r'android:usesCleartextTraffic="true"', 'android:usesCleartextTraffic="false"', m)
+
+# Ensure Android 11+ <queries> includes smsto, tel, and https for 1-click WA / SMS / Call / Google Review
+extra_queries = (
+    '        <intent>\n'
+    '            <action android:name="android.intent.action.SENDTO" />\n'
+    '            <data android:scheme="smsto" />\n'
+    '        </intent>\n'
+    '        <intent>\n'
+    '            <action android:name="android.intent.action.SENDTO" />\n'
+    '            <data android:scheme="sms" />\n'
+    '        </intent>\n'
+    '        <intent>\n'
+    '            <action android:name="android.intent.action.DIAL" />\n'
+    '            <data android:scheme="tel" />\n'
+    '        </intent>\n'
+    '        <intent>\n'
+    '            <action android:name="android.intent.action.VIEW" />\n'
+    '            <data android:scheme="https" />\n'
+    '        </intent>\n'
+)
+if 'android:scheme="smsto"' not in m:
+    if '</queries>' in m:
+        m = m.replace('</queries>', extra_queries + '    </queries>', 1)
+    else:
+        m = m.replace('<application', '    <queries>\n' + extra_queries + '    </queries>\n    <application', 1)
+
+# Create res/xml/shortcuts.xml for Home Screen Long-Press Quick Shortcuts
+res_xml_dir = "android/app/src/main/res/xml"
+os.makedirs(res_xml_dir, exist_ok=True)
+app_pkg_for_shortcuts = "com.sakuradrycleaners.app"
+try:
+    with open("capacitor.config.json", "r", encoding="utf-8") as cf:
+        app_pkg_for_shortcuts = json.loads(cf.read()).get("appId") or app_pkg_for_shortcuts
+except Exception:
+    pass
+
+res_val_dir = "android/app/src/main/res/values"
+os.makedirs(res_val_dir, exist_ok=True)
+with open(os.path.join(res_val_dir, "sakura_shortcuts_strings.xml"), "w", encoding="utf-8") as sf:
+    sf.write(
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<resources>\n'
+        '    <string name="shortcut_instant_short">Instant Pickup</string>\n'
+        '    <string name="shortcut_instant_long">Book Instant Pickup</string>\n'
+        '    <string name="shortcut_orders_short">Track Order</string>\n'
+        '    <string name="shortcut_orders_long">Track My Orders</string>\n'
+        '</resources>\n'
+    )
+
+with open(os.path.join(res_xml_dir, "shortcuts.xml"), "w", encoding="utf-8") as scf:
+    scf.write(
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">\n'
+        '    <shortcut\n'
+        '        android:shortcutId="sakura_instant_pickup"\n'
+        '        android:enabled="true"\n'
+        '        android:icon="@mipmap/ic_launcher"\n'
+        '        android:shortcutShortLabel="@string/shortcut_instant_short"\n'
+        '        android:shortcutLongLabel="@string/shortcut_instant_long">\n'
+        '        <intent\n'
+        '            android:action="android.intent.action.VIEW"\n'
+        f'            android:targetPackage="{app_pkg_for_shortcuts}"\n'
+        f'            android:targetClass="{app_pkg_for_shortcuts}.MainActivity">\n'
+        '            <extra android:name="sakura_shortcut" android:value="instant" />\n'
+        '        </intent>\n'
+        '    </shortcut>\n'
+        '    <shortcut\n'
+        '        android:shortcutId="sakura_track_orders"\n'
+        '        android:enabled="true"\n'
+        '        android:icon="@mipmap/ic_launcher"\n'
+        '        android:shortcutShortLabel="@string/shortcut_orders_short"\n'
+        '        android:shortcutLongLabel="@string/shortcut_orders_long">\n'
+        '        <intent\n'
+        '            android:action="android.intent.action.VIEW"\n'
+        f'            android:targetPackage="{app_pkg_for_shortcuts}"\n'
+        f'            android:targetClass="{app_pkg_for_shortcuts}.MainActivity">\n'
+        '            <extra android:name="sakura_shortcut" android:value="orders" />\n'
+        '        </intent>\n'
+        '    </shortcut>\n'
+        '</shortcuts>\n'
+    )
+
+# Dynamic Light / Dark Home Screen Launcher Icon via activity-alias (Android 12+ exported="true")
+if "MainActivityDark" not in m and "MainActivity" in m:
+    launcher_filter_pat = re.compile(
+        r'<intent-filter>\s*<action\s+android:name="android\.intent\.action\.MAIN"\s*/>\s*<category\s+android:name="android\.intent\.category\.LAUNCHER"\s*/>\s*</intent-filter>',
+        re.S
+    )
+    if launcher_filter_pat.search(m):
+        m = launcher_filter_pat.sub('', m, count=1)
+        aliases_block = (
+            '        <activity-alias\n'
+            '            android:name=".MainActivityLight"\n'
+            '            android:targetActivity=".MainActivity"\n'
+            '            android:enabled="true"\n'
+            '            android:exported="true"\n'
+            '            android:icon="@mipmap/ic_launcher"\n'
+            '            android:roundIcon="@mipmap/ic_launcher_round"\n'
+            '            android:label="@string/app_name">\n'
+            '            <intent-filter>\n'
+            '                <action android:name="android.intent.action.MAIN" />\n'
+            '                <category android:name="android.intent.category.LAUNCHER" />\n'
+            '            </intent-filter>\n'
+            '            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />\n'
+            '        </activity-alias>\n'
+            '        <activity-alias\n'
+            '            android:name=".MainActivityDark"\n'
+            '            android:targetActivity=".MainActivity"\n'
+            '            android:enabled="false"\n'
+            '            android:exported="true"\n'
+            '            android:icon="@mipmap/ic_launcher_dark"\n'
+            '            android:roundIcon="@mipmap/ic_launcher_dark_round"\n'
+            '            android:label="@string/app_name">\n'
+            '            <intent-filter>\n'
+            '                <action android:name="android.intent.action.MAIN" />\n'
+            '                <category android:name="android.intent.category.LAUNCHER" />\n'
+            '            </intent-filter>\n'
+            '            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />\n'
+            '        </activity-alias>\n'
+            '    </application>'
+        )
+        m = m.replace("</application>", aliases_block, 1)
+        print("OK: Added Light/Dark launcher activity-alias & Home Screen Shortcuts")
 
 with open(manifest_path, "w", encoding="utf-8") as f:
     f.write(m)
@@ -647,7 +777,9 @@ import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
+import android.content.ComponentName;
 import android.webkit.WebView;
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -683,6 +815,7 @@ public class MainActivity extends BridgeActivity {
     private volatile double cachedLng = Double.NaN;
     private volatile String pendingTapRole = "";
     private volatile String pendingTapOrderId = "";
+    private volatile String pendingShortcutAction = "";
     private volatile boolean permRequestInFlight = false;
     private volatile boolean pendingNotifPermQueued = false;
     private volatile boolean pendingStoragePermQueued = false;
@@ -705,6 +838,30 @@ public class MainActivity extends BridgeActivity {
             }
         } catch (Exception ignored) {}
         SakuraNotificationHelper.syncServiceState(getApplicationContext());
+
+        // Native Android Back Button -> delegate cleanly to Sakura JS smart-back
+        try {
+            getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+                @Override
+                public void handleOnBackPressed() {
+                    try {
+                        WebView wvBack = getBridge().getWebView();
+                        if (wvBack != null) {
+                            wvBack.evaluateJavascript(
+                                "(function(){return (typeof window.__sakuraHandleNativeBack==='function')?window.__sakuraHandleNativeBack():'exit';})()",
+                                (String res) -> {
+                                    if (res != null && res.contains("exit")) {
+                                        runOnUiThread(() -> finish());
+                                    }
+                                }
+                            );
+                            return;
+                        }
+                    } catch (Exception ignored) {}
+                    finish();
+                }
+            });
+        } catch (Exception ignored) {}
 
         // BGMI-Style Local OTA Loader + Crash-Safe Auto-Rollback Watchdog
         String activeOtaDir = SakuraOtaUpdater.getActiveOtaDirIfValid(getApplicationContext());
@@ -756,6 +913,7 @@ public class MainActivity extends BridgeActivity {
         setIntent(intent);
         captureNotificationIntent(intent);
         dispatchPendingNotifTapToJs();
+        dispatchPendingShortcutToJs();
     }
 
     @Override
@@ -772,6 +930,10 @@ public class MainActivity extends BridgeActivity {
             if (role != null && !role.trim().isEmpty()) {
                 pendingTapRole = role.trim();
                 pendingTapOrderId = (oid != null) ? oid.trim() : "";
+            }
+            String sc = intent.getStringExtra("sakura_shortcut");
+            if (sc != null && !sc.trim().isEmpty()) {
+                pendingShortcutAction = sc.trim();
             }
         } catch (Exception ignored) {}
     }
@@ -1515,6 +1677,65 @@ public class MainActivity extends BridgeActivity {
             }
             return "";
         }
+
+        @JavascriptInterface
+        public String consumePendingShortcut() {
+            String sc = pendingShortcutAction;
+            pendingShortcutAction = "";
+            return sc != null ? sc : "";
+        }
+
+        @JavascriptInterface
+        public String getNativeAppVersion() {
+            try {
+                String vName = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+                int otaV = SakuraOtaUpdater.getEffectiveVersion(getApplicationContext());
+                return (vName != null ? vName : "2.3") + " (OTA #" + otaV + ")";
+            } catch (Exception e) {
+                return "2.3";
+            }
+        }
+
+        @JavascriptInterface
+        public void setAppIconMode(String mode) {
+            final boolean wantDark = "dark".equalsIgnoreCase(mode != null ? mode.trim() : "");
+            runOnUiThread(() -> {
+                try {
+                    PackageManager pm = getPackageManager();
+                    String pkg = getPackageName();
+                    ComponentName lightComp = new ComponentName(pkg, pkg + ".MainActivityLight");
+                    ComponentName darkComp = new ComponentName(pkg, pkg + ".MainActivityDark");
+                    int curDark = pm.getComponentEnabledSetting(darkComp);
+                    boolean isDarkNow = (curDark == PackageManager.COMPONENT_ENABLED_STATE_ENABLED);
+                    if (wantDark == isDarkNow) return;
+                    pm.setComponentEnabledSetting(
+                        wantDark ? darkComp : lightComp,
+                        PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                        PackageManager.DONT_KILL_APP
+                    );
+                    pm.setComponentEnabledSetting(
+                        wantDark ? lightComp : darkComp,
+                        PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        PackageManager.DONT_KILL_APP
+                    );
+                } catch (Exception ignored) {}
+            });
+        }
+    }
+
+    private void dispatchPendingShortcutToJs() {
+        final String sc = pendingShortcutAction;
+        if (sc == null || sc.isEmpty()) return;
+        runOnUiThread(() -> {
+            try {
+                WebView wv = getBridge().getWebView();
+                if (wv != null) {
+                    String safeSc = sc.replace("'", "").replace("\\", "");
+                    wv.evaluateJavascript("if(window.__sakuraHandleShortcut){window.__sakuraHandleShortcut('" + safeSc + "');}", null);
+                    pendingShortcutAction = "";
+                }
+            } catch (Exception ignored) {}
+        });
     }
 }
 """

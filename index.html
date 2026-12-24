@@ -12,11 +12,12 @@
   <link id="sakura-favicon" rel="icon" type="image/png" href="./icon-192.png" />
   <link id="sakura-apple-icon" rel="apple-touch-icon" href="./icon-192.png" />
   <link id="sakura-manifest" rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css?v=23-42" />
+  <link rel="stylesheet" href="./styles.css?v=23-43" />
 
   <script>
     (function () {
-      var DEFAULT_LOGO = './icon-192.png';
+      var DEFAULT_LOGO_LIGHT = './icon-192.png';
+      var DEFAULT_LOGO_DARK = './icon-dark.png';
       var savedLogo = null;
       var savedTheme = 'light';
       try {
@@ -25,7 +26,16 @@
         if (th === 'dark' || th === 'light') savedTheme = th;
       } catch (e) {}
 
-      var activeLogo = savedLogo && savedLogo.trim() ? savedLogo : DEFAULT_LOGO;
+      window.SAKURA_DEFAULT_LOGO_LIGHT = DEFAULT_LOGO_LIGHT;
+      window.SAKURA_DEFAULT_LOGO_DARK = DEFAULT_LOGO_DARK;
+      window.getSakuraThemeDefaultLogo = function (themeMode) {
+        var m = themeMode || document.documentElement.getAttribute('data-theme') || savedTheme || 'light';
+        return m === 'dark' ? DEFAULT_LOGO_DARK : DEFAULT_LOGO_LIGHT;
+      };
+      var DEFAULT_LOGO = window.getSakuraThemeDefaultLogo(savedTheme);
+      var activeLogo = (savedLogo && savedLogo.trim() && savedLogo !== DEFAULT_LOGO_LIGHT && savedLogo !== DEFAULT_LOGO_DARK)
+        ? savedLogo
+        : DEFAULT_LOGO;
       window.SAKURA_DEFAULT_LOGO = DEFAULT_LOGO;
       window.SAKURA_ACTIVE_LOGO = activeLogo;
       window.SAKURA_INITIAL_THEME = savedTheme;
@@ -47,20 +57,22 @@
       }
 
       window.sakuraApplyHeadIcons = function (logoSrc) {
-        var isCustom = logoSrc && logoSrc !== DEFAULT_LOGO;
+        var curThemeLogo = window.getSakuraThemeDefaultLogo ? window.getSakuraThemeDefaultLogo() : DEFAULT_LOGO_LIGHT;
+        var isCustom = !!(logoSrc && logoSrc !== DEFAULT_LOGO_LIGHT && logoSrc !== DEFAULT_LOGO_DARK);
+        var resolvedIcon = isCustom ? logoSrc : curThemeLogo;
         var fav = document.getElementById('sakura-favicon');
         var apple = document.getElementById('sakura-apple-icon');
-        if (fav) fav.href = isCustom ? logoSrc : './icon-192.png';
-        if (apple) apple.href = isCustom ? logoSrc : './icon-192.png';
+        if (fav) fav.href = resolvedIcon;
+        if (apple) apple.href = resolvedIcon;
 
         var manifestLink = document.getElementById('sakura-manifest');
         if (!manifestLink) return;
-        if (!isCustom) {
+        if (!isCustom && resolvedIcon === DEFAULT_LOGO_LIGHT) {
           manifestLink.href = './manifest.json';
           return;
         }
         try {
-          var absLogo = toAbsoluteUrl(logoSrc);
+          var absLogo = toAbsoluteUrl(resolvedIcon);
           var manifestObj = {
             id: './',
             name: 'Sakura Dry Cleaners',
@@ -493,7 +505,8 @@
             <footer class="acc-brand-watermark" aria-label="Sakura Brand Information">
               <div class="acc-wm-wordmark">SAKURA<sup class="acc-wm-tm">™</sup></div>
               <div class="acc-wm-enterprise">A Sakura Group Enterprise</div>
-              <div class="acc-wm-version">Version v1.1</div>
+              <div id="acc-app-version-line" class="acc-wm-version">Version v23.43</div>
+              <div style="margin-top:6px;"><button type="button" id="report-issue-wa-btn" class="btn btn-subtle btn-sm" style="padding:4px 10px;font-size:11px;">🛠️ Report App Issue</button></div>
               <div class="acc-wm-credit">Founded &amp; Developed by <strong>Naman Sharma</strong></div>
               <div class="acc-wm-meta">Crafted in Panipat, India &bull; &copy; 2026 Sakura Group</div>
             </footer>
@@ -1288,17 +1301,18 @@
   </div>
 
   <div id="edge-swipe-back-pill" class="edge-swipe-back-pill" aria-hidden="true">←</div>
+  <div id="offline-sync-queue-pill" style="display:none;position:fixed;bottom:74px;left:50%;transform:translateX(-50%);z-index:880;background:#1E293B;color:#F8FAFC;border:1px solid #3B82F6;border-radius:999px;padding:5px 12px;font-size:11px;font-weight:800;box-shadow:0 6px 18px rgba(0,0,0,0.28);pointer-events:none;">⏳ Syncing pending updates...</div>
   <div id="toast" class="toast"></div>
 
-  <script src="./js/catalog-data.js?v=23-42"></script>
-  <script src="./js/core.js?v=23-42"></script>
-  <script src="./js/map.js?v=23-42"></script>
-  <script src="./js/map-satellite.js?v=23-42"></script>
-  <script src="./js/weather.js?v=23-42"></script>
-  <script src="./js/customer.js?v=23-42"></script>
-  <script src="./js/chatbot.js?v=23-42"></script>
-  <script src="./js/boot.js?v=23-42"></script>
-  <script src="./js/ai-ops-bot.js?v=23-42" defer></script>
+  <script src="./js/catalog-data.js?v=23-43"></script>
+  <script src="./js/core.js?v=23-43"></script>
+  <script src="./js/map.js?v=23-43"></script>
+  <script src="./js/map-satellite.js?v=23-43"></script>
+  <script src="./js/weather.js?v=23-43"></script>
+  <script src="./js/customer.js?v=23-43"></script>
+  <script src="./js/chatbot.js?v=23-43"></script>
+  <script src="./js/boot.js?v=23-43"></script>
+  <script src="./js/ai-ops-bot.js?v=23-43" defer></script>
   <script>
     (function () {
       function forceHideSplashFallback() {
